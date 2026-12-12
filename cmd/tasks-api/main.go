@@ -7,6 +7,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -37,10 +38,11 @@ func run(argv []string) int {
 	flags.SetOutput(os.Stderr)
 	bind := flags.String("bind", "127.0.0.1", "Bind address (127.0.0.1 only)")
 	port := flags.Int("port", 4747, "Loopback port (default 4747)")
+	pathsJSON := flags.Bool("paths-json", false, "Print resolved library locations without opening the store, then exit")
 	stdio := flags.Bool("stdio", false, "Serve JSON lines on stdin/stdout without opening a socket")
 	version := flags.Bool("version", false, "Print version and exit")
 	flags.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Usage: tasks-api [--port PORT] [--stdio]")
+		fmt.Fprintln(os.Stderr, "Usage: tasks-api [--port PORT] [--stdio | --paths-json]")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(argv); err != nil {
@@ -68,6 +70,17 @@ func run(argv []string) int {
 
 	env := determinism.OSEnv()
 	paths := config.Resolve("", env, nil)
+	if *pathsJSON {
+		if *stdio {
+			fmt.Fprintln(os.Stderr, "choose either --stdio or --paths-json")
+			return 1
+		}
+		if err := printPaths(os.Stdout, paths); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
+	}
 	if !paths.Configured {
 		fmt.Fprintln(os.Stderr, config.ConfigurationRequiredMessage(paths))
 		return 1
@@ -220,4 +233,20 @@ func buildServer(paths config.Paths, env determinism.Env, port int, log io.Write
 		DateOrder:       paths.DateOrder,
 		Logger:          log,
 	})
+}
+
+// printPaths is a local startup probe. Paths must never enter HTTP responses.
+func printPaths(out io.Writer, paths config.Paths) error {
+	result := struct {
+		Configured bool   `json:"configured"`
+		Partial    bool   `json:"partial"`
+		File       string `json:"file,omitempty"`
+		Archive    string `json:"archive,omitempty"`
+	}{Configured: paths.Configured}
+	if paths.Configured {
+		result.File, result.Archive = paths.Org, paths.Archive
+	} else {
+		result.Partial = paths.Sources["org"] != "default" || paths.Sources["archive"] != "default"
+	}
+	return json.NewEncoder(out).Encode(result)
 }

@@ -1,93 +1,103 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-labelledby="sequence-title sequence-description" data-theme="graphite" data-theme-appearance="light">
-  <title id="sequence-title">Checking for Changes over a Private Pipe</title><desc id="sequence-description">A desktop app already has the latest task files and server description. A conditional meta request confirms that without parsing tasks or opening a port.</desc><metadata>{&quot;journeyId&quot;:&quot;stdio-change-check&quot;,&quot;provenance&quot;:&quot;Authored from cmd/tasks-api/main.go, cmd/tasks-api/stdio.go, internal/api/server.go, internal/api/read.go, internal/application/mutate.go and internal/store/history.go. The unchanged path is covered by cmd/tasks-api/stdio_test.go.&quot;,&quot;hiddenLanes&quot;:[],&quot;rows&quot;:[{&quot;id&quot;:&quot;poll&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;poll&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;host&quot;,&quot;pipe&quot;]},{&quot;id&quot;:&quot;serve&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;serve&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;pipe&quot;,&quot;gates&quot;]},{&quot;id&quot;:&quot;dispatch&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;dispatch&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;gates&quot;,&quot;meta&quot;]},{&quot;id&quot;:&quot;read&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;read&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;meta&quot;,&quot;app&quot;]},{&quot;id&quot;:&quot;hash&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;hash&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;app&quot;,&quot;revision&quot;]},{&quot;id&quot;:&quot;digest&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;digest&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;revision&quot;,&quot;app&quot;]},{&quot;id&quot;:&quot;answer&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;answer&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;app&quot;,&quot;meta&quot;]},{&quot;id&quot;:&quot;same&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;same&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;meta&quot;,&quot;gates&quot;]},{&quot;id&quot;:&quot;record&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;record&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;gates&quot;,&quot;pipe&quot;]},{&quot;id&quot;:&quot;reply&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;reply&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;pipe&quot;,&quot;host&quot;]}]}</metadata>
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-labelledby="sequence-title sequence-description" data-theme="grove" data-theme-appearance="light">
+  <title id="sequence-title">Checking for Changes over a Private Pipe</title><desc id="sequence-description">A desktop app already has the latest task files and server description. A conditional meta request confirms that without parsing tasks or opening a port.</desc><metadata>{&quot;journeyId&quot;:&quot;stdio-change-check&quot;,&quot;provenance&quot;:&quot;Authored from cmd/tasks-api/main.go, cmd/tasks-api/stdio.go, internal/api/server.go, internal/api/read.go, internal/application/mutate.go and internal/store/history.go. The unchanged path is covered by cmd/tasks-api/stdio_test.go.&quot;,&quot;hiddenLanes&quot;:[],&quot;rows&quot;:[{&quot;id&quot;:&quot;paths&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;paths&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;host&quot;,&quot;pipe&quot;]},{&quot;id&quot;:&quot;resolved&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;resolved&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;pipe&quot;,&quot;host&quot;]},{&quot;id&quot;:&quot;poll&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;poll&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;host&quot;,&quot;pipe&quot;]},{&quot;id&quot;:&quot;serve&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;serve&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;pipe&quot;,&quot;gates&quot;]},{&quot;id&quot;:&quot;dispatch&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;dispatch&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;gates&quot;,&quot;meta&quot;]},{&quot;id&quot;:&quot;read&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;read&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;meta&quot;,&quot;app&quot;]},{&quot;id&quot;:&quot;hash&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;hash&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;app&quot;,&quot;revision&quot;]},{&quot;id&quot;:&quot;digest&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;digest&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;revision&quot;,&quot;app&quot;]},{&quot;id&quot;:&quot;answer&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;answer&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;app&quot;,&quot;meta&quot;]},{&quot;id&quot;:&quot;same&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;same&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;meta&quot;,&quot;gates&quot;]},{&quot;id&quot;:&quot;record&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;record&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;gates&quot;,&quot;pipe&quot;]},{&quot;id&quot;:&quot;reply&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;reply&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;pipe&quot;,&quot;host&quot;]}]}</metadata>
   <defs>
-    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#85857f"/></marker>
-    <marker id="arrow-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10" fill="none" stroke="#85857f" stroke-width="1.5"/></marker>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#84948b"/></marker>
+    <marker id="arrow-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10" fill="none" stroke="#84948b" stroke-width="1.5"/></marker>
   </defs>
-  <rect width="1920" height="1080" fill="#f8f8f6"/>
+  <rect width="1920" height="1080" fill="#fafbf8"/>
   <g font-family="Arial, Helvetica, sans-serif" data-export-layer="title">
-    <text x="70" y="43" font-size="11" letter-spacing="2.5" fill="#626b6f">FRACTAL / SEQUENCE JOURNEY</text>
-    <text x="70" y="88" text-anchor="start" font-size="34" fill="#292927"><tspan x="70" dy="0">Checking for Changes over a Private Pipe</tspan></text>
-    <text x="70" y="126" text-anchor="start" font-size="15" fill="#74746f"><tspan x="70" dy="0">A desktop app already has the latest task files and server description. A conditional meta request confirms that without parsing tasks or opening a port.</tspan></text>
+    <text x="70" y="43" font-size="11" letter-spacing="2.5" fill="#607c69">FRACTAL / SEQUENCE JOURNEY</text>
+    <text x="70" y="88" text-anchor="start" font-size="34" fill="#243b34"><tspan x="70" dy="0">Checking for Changes over a Private Pipe</tspan></text>
+    <text x="70" y="126" text-anchor="start" font-size="15" fill="#6e7d72"><tspan x="70" dy="0">A desktop app already has the latest task files and server description. A conditional meta request confirms that without parsing tasks or opening a port.</tspan></text>
   </g>
-  <g font-family="Arial, Helvetica, sans-serif" transform="translate(133.45622119815675 190) scale(0.8755760368663594)"><g data-column="host" data-members="host" data-elements="external.stdio_client">
+  <g font-family="Arial, Helvetica, sans-serif" transform="translate(260.74074074074076 190) scale(0.7407407407407407)"><g data-column="host" data-members="host" data-elements="external.stdio_client">
     <rect x="102" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
-    <text x="224" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="224" dy="0">Desktop Host</tspan></text>
-    <path d="M224 76V798" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <text x="224" y="59" text-anchor="middle" font-size="15" fill="#243b34"><tspan x="224" dy="0">Desktop Host</tspan></text>
+    <path d="M224 76V956" stroke="#dce2db" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-column="pipe" data-members="pipe" data-elements="api.stdio">
     <rect x="390" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
-    <text x="512" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="512" dy="0">Private Pipes</tspan></text>
-    <path d="M512 76V798" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <text x="512" y="59" text-anchor="middle" font-size="15" fill="#243b34"><tspan x="512" dy="0">Private Pipes</tspan></text>
+    <path d="M512 76V956" stroke="#dce2db" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-column="gates" data-members="gates" data-elements="api.gates">
     <rect x="678" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
-    <text x="800" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="800" dy="0">Transport Gates</tspan></text>
-    <path d="M800 76V798" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <text x="800" y="59" text-anchor="middle" font-size="15" fill="#243b34"><tspan x="800" dy="0">Transport Gates</tspan></text>
+    <path d="M800 76V956" stroke="#dce2db" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-column="meta" data-members="meta" data-elements="api.routes">
     <rect x="966" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
-    <text x="1088" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1088" dy="0">Meta Route</tspan></text>
-    <path d="M1088 76V798" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <text x="1088" y="59" text-anchor="middle" font-size="15" fill="#243b34"><tspan x="1088" dy="0">Meta Route</tspan></text>
+    <path d="M1088 76V956" stroke="#dce2db" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-column="app" data-members="app" data-elements="application">
     <rect x="1254" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#739886" stroke-width="2"/>
-    <text x="1376" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1376" dy="0">Application</tspan></text>
-    <path d="M1376 76V798" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <text x="1376" y="59" text-anchor="middle" font-size="15" fill="#243b34"><tspan x="1376" dy="0">Application</tspan></text>
+    <path d="M1376 76V956" stroke="#dce2db" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-column="revision" data-members="revision" data-elements="store.revision">
     <rect x="1542" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
-    <text x="1664" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1664" dy="0">Store Revision</tspan></text>
-    <path d="M1664 76V798" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
-  </g><g data-row-id="poll" data-message-ids="poll" data-participant-ids="host,pipe" data-row-type="message" data-kind="call">
-      <rect x="188" y="118" width="360" height="49" rx="7" fill="#f8f8f6"/>
-      <text x="368" y="141" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="368" dy="0">GET /api/v1/meta with the previous etag in</tspan><tspan x="368" dy="17">if_none_match</tspan></text>
+    <text x="1664" y="59" text-anchor="middle" font-size="15" fill="#243b34"><tspan x="1664" dy="0">Store Revision</tspan></text>
+    <path d="M1664 76V956" stroke="#dce2db" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-row-id="paths" data-message-ids="paths" data-participant-ids="host,pipe" data-row-type="message" data-kind="call">
+      <rect x="188" y="118" width="360" height="49" rx="7" fill="#fafbf8"/>
+      <text x="368" y="141" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="368" dy="0">Resolve the configured library locally with</tspan><tspan x="368" dy="17">--paths-json</tspan></text>
 
-      <path d="M224 172H504" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+      <path d="M224 172H504" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="resolved" data-message-ids="resolved" data-participant-ids="pipe,host" data-row-type="message" data-kind="return">
+      <rect x="188" y="197" width="360" height="49" rx="7" fill="#fafbf8"/>
+      <text x="368" y="220" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="368" dy="0">Absolute task and archive paths for the new</tspan><tspan x="368" dy="17">session</tspan></text>
+
+      <path d="M512 251H232" fill="none" stroke="#84948b" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="poll" data-message-ids="poll" data-participant-ids="host,pipe" data-row-type="message" data-kind="call">
+      <rect x="188" y="276" width="360" height="49" rx="7" fill="#fafbf8"/>
+      <text x="368" y="299" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="368" dy="0">GET /api/v1/meta with the previous etag in</tspan><tspan x="368" dy="17">if_none_match</tspan></text>
+
+      <path d="M224 330H504" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
     </g><g data-row-id="serve" data-message-ids="serve" data-participant-ids="pipe,gates" data-row-type="message" data-kind="call">
-      <rect x="476" y="197" width="360" height="49" rx="7" fill="#f8f8f6"/>
-      <text x="656" y="220" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="656" dy="0">ServeHTTP with a local Host and quoted</tspan><tspan x="656" dy="17">If-None-Match</tspan></text>
+      <rect x="476" y="355" width="360" height="49" rx="7" fill="#fafbf8"/>
+      <text x="656" y="378" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="656" dy="0">ServeHTTP with a local Host and quoted</tspan><tspan x="656" dy="17">If-None-Match</tspan></text>
 
-      <path d="M512 251H792" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+      <path d="M512 409H792" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
     </g><g data-row-id="dispatch" data-message-ids="dispatch" data-participant-ids="gates,meta" data-row-type="message" data-kind="call">
-      <rect x="764" y="276" width="360" height="34" rx="7" fill="#f8f8f6"/>
-      <text x="944" y="299" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="944" dy="0">Dispatch the checked request</tspan></text>
+      <rect x="764" y="434" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="944" y="457" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="944" dy="0">Dispatch the checked request</tspan></text>
 
-      <path d="M800 315H1080" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+      <path d="M800 473H1080" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
     </g><g data-row-id="read" data-message-ids="read" data-participant-ids="meta,app" data-row-type="message" data-kind="call">
-      <rect x="1052" y="340" width="360" height="34" rx="7" fill="#f8f8f6"/>
-      <text x="1232" y="363" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1232" dy="0">Request the current file revision</tspan></text>
+      <rect x="1052" y="498" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="1232" y="521" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="1232" dy="0">Request the current file revision</tspan></text>
 
-      <path d="M1088 379H1368" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+      <path d="M1088 537H1368" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
     </g><g data-row-id="hash" data-message-ids="hash" data-participant-ids="app,revision" data-row-type="message" data-kind="call">
-      <rect x="1340" y="404" width="360" height="34" rx="7" fill="#f8f8f6"/>
-      <text x="1520" y="427" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1520" dy="0">Hash both files under a shared lock</tspan></text>
+      <rect x="1340" y="562" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="1520" y="585" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="1520" dy="0">Hash both files under a shared lock</tspan></text>
 
-      <path d="M1376 443H1656" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+      <path d="M1376 601H1656" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
     </g><g data-row-id="digest" data-message-ids="digest" data-participant-ids="revision,app" data-row-type="message" data-kind="return">
-      <rect x="1340" y="468" width="360" height="34" rx="7" fill="#f8f8f6"/>
-      <text x="1520" y="491" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1520" dy="0">Combined digest</tspan></text>
+      <rect x="1340" y="626" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="1520" y="649" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="1520" dy="0">Combined digest</tspan></text>
 
-      <path d="M1664 507H1384" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+      <path d="M1664 665H1384" fill="none" stroke="#84948b" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
     </g><g data-row-id="answer" data-message-ids="answer" data-participant-ids="app,meta" data-row-type="message" data-kind="return">
-      <rect x="1052" y="532" width="360" height="34" rx="7" fill="#f8f8f6"/>
-      <text x="1232" y="555" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1232" dy="0">Store revision</tspan></text>
+      <rect x="1052" y="690" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="1232" y="713" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="1232" dy="0">Store revision</tspan></text>
 
-      <path d="M1376 571H1096" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+      <path d="M1376 729H1096" fill="none" stroke="#84948b" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
     </g><g data-row-id="same" data-message-ids="same" data-participant-ids="meta,gates" data-row-type="message" data-kind="return">
-      <rect x="764" y="596" width="360" height="49" rx="7" fill="#f8f8f6"/>
-      <text x="944" y="619" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="944" dy="0">The file and configuration digests match the</tspan><tspan x="944" dy="17">previous token</tspan></text>
+      <rect x="764" y="754" width="360" height="49" rx="7" fill="#fafbf8"/>
+      <text x="944" y="777" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="944" dy="0">The file and configuration digests match the</tspan><tspan x="944" dy="17">previous token</tspan></text>
 
-      <path d="M1088 650H808" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+      <path d="M1088 808H808" fill="none" stroke="#84948b" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
     </g><g data-row-id="record" data-message-ids="record" data-participant-ids="gates,pipe" data-row-type="message" data-kind="return">
-      <rect x="476" y="675" width="360" height="34" rx="7" fill="#f8f8f6"/>
-      <text x="656" y="698" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="656" dy="0">304 with the unchanged ETag</tspan></text>
+      <rect x="476" y="833" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="656" y="856" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="656" dy="0">304 with the unchanged ETag</tspan></text>
 
-      <path d="M800 714H520" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+      <path d="M800 872H520" fill="none" stroke="#84948b" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
     </g><g data-row-id="reply" data-message-ids="reply" data-participant-ids="pipe,host" data-row-type="message" data-kind="return">
-      <rect x="188" y="739" width="360" height="49" rx="7" fill="#f8f8f6"/>
-      <text x="368" y="762" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="368" dy="0">One line with status 304, the raw token and a null</tspan><tspan x="368" dy="17">body</tspan></text>
+      <rect x="188" y="897" width="360" height="49" rx="7" fill="#fafbf8"/>
+      <text x="368" y="920" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="368" dy="0">One line with status 304, the raw token and a null</tspan><tspan x="368" dy="17">body</tspan></text>
 
-      <path d="M512 793H232" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+      <path d="M512 951H232" fill="none" stroke="#84948b" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
     </g></g>
   <g font-family="Arial, Helvetica, sans-serif" data-export-layer="footer">
-    <path d="M70 992H1850" stroke="#ddddda"/>
-    <text x="70" y="1027" font-size="12" font-weight="600" letter-spacing="1" fill="#626b6f">CURRENT · 10 INTERACTIONS</text>
-    <text x="620" y="1027" font-size="11" fill="#7d7d77">SOURCE · Authored from cmd/tasks-api/main.go, cmd/tasks-api/stdio.go, internal/api/server.go, internal/api/read.go, internal/application/mutate.go and internal/store/history.go. The unchanged path is covered by cmd/tasks-a…</text>
+    <path d="M70 992H1850" stroke="#dce2db"/>
+    <text x="70" y="1027" font-size="12" font-weight="600" letter-spacing="1" fill="#607c69">CURRENT · 12 INTERACTIONS</text>
+    <text x="620" y="1027" font-size="11" fill="#78867c">SOURCE · Authored from cmd/tasks-api/main.go, cmd/tasks-api/stdio.go, internal/api/server.go, internal/api/read.go, internal/application/mutate.go and internal/store/history.go. The unchanged path is covered by cmd/tasks-a…</text>
   </g>
   </svg>

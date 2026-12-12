@@ -15,6 +15,17 @@ printf '%s\n' '{"method":"GET","path":"/healthz"}' | tasks-api --stdio
 # {"status":200,"body":{"status":"ok"}}
 ```
 
+## Identify a library
+
+Before opening the pipes, a desktop host can run `tasks-api --paths-json`.
+This local command exits after resolving configuration. It opens no task
+files and starts no listener. A configured pair returns `configured: true`,
+`partial: false`, and absolute `file` and `archive` paths. Pass those back as
+`TASKS_FILE` and `TASKS_ARCHIVE` to keep the same library throughout a session.
+Without a complete configuration the paths are omitted. `partial: true`
+means the host should ask the owner to finish configuring the pair before use.
+Path discovery is never exposed to network clients.
+
 ## Read and write
 
 - Supply an uppercase HTTP `method` and root-relative `path`, including any

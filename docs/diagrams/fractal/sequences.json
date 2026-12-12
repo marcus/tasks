@@ -359,6 +359,8 @@
         { "id": "api-group", "title": "tasks-api", "participants": ["pipe", "gates", "meta"] }
       ],
       "steps": [
+        { "type": "message", "id": "paths", "from": "host", "to": "pipe", "title": "Resolve the configured library locally with --paths-json", "kind": "call" },
+        { "type": "message", "id": "resolved", "from": "pipe", "to": "host", "title": "Absolute task and archive paths for the new session", "kind": "return" },
         { "type": "message", "id": "poll", "from": "host", "to": "pipe", "title": "GET /api/v1/meta with the previous etag in if_none_match", "kind": "call" },
         { "type": "message", "id": "serve", "from": "pipe", "to": "gates", "title": "ServeHTTP with a local Host and quoted If-None-Match", "kind": "call" },
         { "type": "message", "id": "dispatch", "from": "gates", "to": "meta", "title": "Dispatch the checked request", "kind": "call" },

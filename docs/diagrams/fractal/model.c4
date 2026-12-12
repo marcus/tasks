@@ -363,7 +363,7 @@ model {
     }
 
     stdio_client = actor 'Desktop Host' {
-      description 'Runs tasks-api --stdio with its own input and output pipes. Polls meta for changes and sends guarded edits.'
+      description 'Can resolve the library locally with --paths-json before starting tasks-api --stdio on its own pipes. Polls meta for changes and sends guarded edits.'
       metadata { uid 'external.stdio_client' fractalColor '#B59669' evidence ['docs/api/stdio.md', 'cmd/tasks-api/stdio_test.go'] }
     }
 
