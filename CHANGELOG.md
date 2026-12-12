@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.21.0] - 2026-12-12
+
+### Features
+
+- **Read a whole library in one request.** The new snapshot endpoint reads tasks, projects and view memberships together. Each task appears once, even when several lists include it.
+- **Use Tasks on iPhone and iPad.** The iOS archive runs the same engine inside the app without opening a server port.
+- **Combine offline edits.** Private hosts can reconcile live and archived tasks under a revision guard. Ambiguous changes stop the merge. Undo stops before an incoming library checkpoint to protect other devices. Update all writers to this release before enabling sync on a shared library.
+
 ## [1.20.1] - 2026-12-12
 
 ### Bug fixes
