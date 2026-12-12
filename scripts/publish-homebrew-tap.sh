@@ -270,11 +270,18 @@ validate_formula() {
   # Homebrew will actually load, then remove it even when validation fails.
   (
     local validation_repo
+    # Keep trust local to this check. The parent already removes the
+    # directory holding the generated formula after publication.
+    export XDG_CONFIG_HOME
+    XDG_CONFIG_HOME=$(mktemp -d "$(dirname "$formula")/config.XXXXXX")
     trap 'brew untap --force "$validation_tap" >/dev/null 2>&1 || true' EXIT
     brew tap-new --no-git "$validation_tap" >/dev/null
     validation_repo=$(brew --repository "$validation_tap")
     mkdir -p "$validation_repo/Formula"
     cp "$formula" "$validation_repo/Formula/tasks.rb"
+    if brew trust --help >/dev/null 2>&1; then
+      brew trust --formula "$validation_tap/tasks" >/dev/null
+    fi
     brew style --formula "$validation_tap/tasks"
     brew audit --strict --online --formula "$validation_tap/tasks"
   )

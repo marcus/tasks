@@ -36,6 +36,29 @@ mkdir "$temporary/current" "$temporary/expected"
 sha=0000000000000000000000000000000000000000000000000000000000000000
 "$repo_root/scripts/render-homebrew-formula.sh" \
   v1.2.3 "$sha" "$temporary/expected/tasks.rb" >/dev/null
+(
+  export XDG_CONFIG_HOME="$temporary/original-settings"
+  brew() {
+    case "$1" in
+      tap-new) mkdir -p "$temporary/test-tap" ;;
+      --repository) echo "$temporary/test-tap" ;;
+      trust)
+        [[ $2 == --help ]] && return 0
+        [[ $2 == --formula && $3 == tasks-release/validation-*/tasks ]] || fail "unexpected trust target"
+        [[ $XDG_CONFIG_HOME == "$temporary/expected"/config.* ]] || fail "trust escaped temporary profile"
+        echo "$3" > "$XDG_CONFIG_HOME/test-trust"
+        ;;
+      style|audit)
+        [[ $(cat "$XDG_CONFIG_HOME/test-trust") == "${!#}" ]] || fail "unchecked formula"
+        ;;
+      untap) touch "$temporary/removed-test-tap" ;;
+      *) fail "unexpected Homebrew command" ;;
+    esac
+  }
+  validate_formula "$temporary/expected/tasks.rb" v1.2.3 "$sha"
+  [[ $XDG_CONFIG_HOME == "$temporary/original-settings" && -f "$temporary/removed-test-tap" ]] ||
+    fail "validation left persistent trust or tap state"
+)
 check_formula_transition \
   "$temporary/current/missing.rb" "$temporary/expected/tasks.rb" v1.2.3 ||
   fail "rejected the first formula publication"
