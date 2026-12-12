@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"regexp"
 
+	"github.com/marcus/tasks/internal/application"
 	"github.com/marcus/tasks/internal/jsonout"
 	"github.com/marcus/tasks/internal/store"
 )
@@ -77,11 +78,11 @@ func (s *Server) changeChain(request *http.Request, id string) (response, error)
 		return response{}, err
 	}
 	w := jsonout.New()
-	writeSuccess(w, func(w *jsonout.Writer) {
+	writeSuccessWithEffects(w, func(w *jsonout.Writer) {
 		w.BeginObject()
 		w.Key("task_ids")
 		w.Strings(outcome.TouchedIDs)
 		w.EndObject()
-	}, outcome.StoreRevision)
+	}, outcome.StoreRevision, outcome.Changed(), application.Effects{})
 	return response{status: 200, body: w.Bytes(), headers: map[string]string{"etag": etag(outcome.StoreRevision)}}, nil
 }

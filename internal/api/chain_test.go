@@ -21,6 +21,9 @@ func TestChainHTTPJourney(t *testing.T) {
 	assertError(t, h.json("PUT", path, setup, h.withIfMatch(original)), 412, "stale_revision")
 	retry := h.json("PUT", path, setup, h.withIfMatch(set.etag()))
 	assertStatus(t, retry, 200)
+	if set.dig("meta", "changed") != true || retry.dig("meta", "changed") != false {
+		t.Fatalf("wrong chain receipts: %s / %s", set.Body, retry.Body)
+	}
 	if retry.etag() != set.etag() {
 		t.Error("an identical edit should be a no-op")
 	}

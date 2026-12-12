@@ -765,6 +765,10 @@ paths:
         recurrence or lead whose last anchor went. Nulling a date the task does
         not carry stays a no-op.
 
+        **Write receipt.** `meta.changed` is true if this operation wrote to
+        the store. A successful no-op reports false, even if a different writer
+        advanced the global revision. A no-op adds no undo step.
+
         **Effects.** `meta.effects` reports what the write changed beyond the
         returned task: `rolled` when `state: DONE` rolled a recurring task
         forward instead of closing it, and `touched_ids` when the write changed
@@ -1160,9 +1164,11 @@ paths:
         `cascade=true` removes the whole contiguous subtree. Deletion never
         hoists or reparents children. Archived tasks are read-only and are not
         deletable: an archived-only id is `404` because the live file is the
-        namespace. `If-Match` is required and is checked against all three
-        revision components so a changed descendant, sibling, or the task itself
-        refuses a stale cascade.
+        namespace. `If-Match` guards the task's fields, location, subtree shape
+        and lifecycle. An edit to a descendant's notes can leave that task
+        revision unchanged. Send `store_revision` from the reviewed snapshot
+        to protect all content. This extra check runs under the delete lock
+        and also refuses unrelated changes to either file with `412`.
 
         A plain delete answers `204`. `cascade=true` answers `200` with
         `{deleted: [...]}`: every task the write removed, root first then its
@@ -1171,6 +1177,10 @@ paths:
         request, so `cascade=true` on a leaf is a `200` listing that one task.
       parameters:
         - $ref: "#/components/parameters/IfMatch"
+        - name: store_revision
+          in: query
+          description: Optional raw meta.store_revision from the reviewed library snapshot. If-Match is still required.
+          schema: { type: string, minLength: 1 }
         - name: cascade
           in: query
           description: Required to delete a task that still has descendants.
@@ -4398,8 +4408,15 @@ components:
         store_revision:
           type: string
           description: |
-            Opaque global change token. A refresh signal for browser queries,
-            not a per-task write precondition.
+            Opaque global change token for refresh and library-wide guards.
+            A task revision remains necessary for task If-Match checks.
+        changed:
+          type: boolean
+          description: |
+            Transaction receipt for an update to a task or chain. False
+            means the request made no change. Omission means that this
+            response does not report a receipt. A client must never infer
+            an undo entry from a change in the library revision alone.
         effects: { $ref: "#/components/schemas/WriteEffects" }
 
     WriteEffects:

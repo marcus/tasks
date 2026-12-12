@@ -351,7 +351,7 @@ func (s *Server) deleteTask(request *http.Request, id, requestID string) (respon
 	if err != nil {
 		return response{}, err
 	}
-	params, err := queryParams(request, "cascade")
+	params, err := queryParams(request, "cascade", "store_revision")
 	if err != nil {
 		return response{}, err
 	}
@@ -360,11 +360,14 @@ func (s *Server) deleteTask(request *http.Request, id, requestID string) (respon
 	if err != nil {
 		return response{}, err
 	}
+	pin := params.Get("store_revision")
+	if params.Has("store_revision") && strings.TrimSpace(pin) == "" {
+		return response{}, validationError(reason("store_revision", "must be a non-empty revision"))
+	}
 	// The readiness read doubles as the cascade's description of what it is
 	// about to remove: once the write lands there is nothing left to render.
-	// The If-Match guards every revision component, the subtree's membership
-	// included, so when this read carries the revision the client sent, a
-	// delete that succeeds removed exactly the tasks it holds.
+	// If-Match guards the parent, structure and lifecycle. A library pin
+	// additionally protects descendant content such as body text.
 	before, readErr := s.options.Read()
 	if readErr != nil || !before.OK() {
 		return response{}, readFailure(before, readErr)
@@ -374,7 +377,7 @@ func (s *Server) deleteTask(request *http.Request, id, requestID string) (respon
 		return response{}, err
 	}
 	outcome := s.options.App.DeleteTask(application.DeleteCommand{
-		ID: id, Cascade: *cascade, ExpectedRevision: expected,
+		ID: id, Cascade: *cascade, ExpectedRevision: expected, ExpectedStoreRevision: pin,
 	}, operation)
 	if err := s.mutationFailure(outcome, mutationRefusal{ID: id, SemanticInvalid: true}); err != nil {
 		return response{}, err
@@ -788,17 +791,7 @@ func (s *Server) delegationResponse(outcome application.Outcome, id string) (res
 	}); err != nil {
 		return response{}, err
 	}
-	item, resources, revision, err := s.resourceAfter(outcome, id)
-	if err != nil {
-		return response{}, err
-	}
-	w := jsonout.New()
-	writeSuccess(w, func(w *jsonout.Writer) { resources.writeTask(w, item) }, revision)
-	return response{
-		status:  200,
-		headers: map[string]string{"etag": etag(resources.revisionFor(item))},
-		body:    w.Bytes(),
-	}, nil
+	return s.taskWriteResponse(outcome, id)
 }
 
 // notImplemented is the honest refusal: 501, the operation, and the reason.

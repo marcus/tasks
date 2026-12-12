@@ -444,12 +444,13 @@ func TestMovingAParentReportsTheDescendantsItCarried(t *testing.T) {
 
 func TestAnOrdinaryWriteCarriesNoEffects(t *testing.T) {
 	h := newHarness(t)
-	for _, body := range []string{`{"title":"Retitled"}`, `{"title":"Retitled"}`} {
+	for _, changed := range []bool{true, false} {
+		const body = `{"title":"Retitled"}`
 		answered := h.json("PATCH", "/api/v1/tasks/"+fixPR, body, h.withIfMatch(h.etagOf(fixPR)))
 		assertStatus(t, answered, 200)
 		meta, _ := answered.dig("meta").(map[string]any)
-		if _, present := meta["effects"]; present || len(meta) != 1 {
-			t.Errorf("%s: meta = %v", body, meta)
+		if _, present := meta["effects"]; present || len(meta) != 2 || meta["changed"] != changed || meta["store_revision"] != h.storeRevision() {
+			t.Errorf("%s: expected changed=%t with no side effects, got %v", body, changed, meta)
 		}
 	}
 }

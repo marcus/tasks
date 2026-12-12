@@ -121,7 +121,9 @@ tasks history --json             # next undo/redo labels + store_revision, witho
 tasks undo                       # revert the last mutation; --json → {action, label, store_revision}
 tasks undo --store-revision <rev> # …only if nothing was written since `history` reported <rev>
 tasks redo                       # replay the last undone mutation; --json likewise
-tasks delete "<ref>"             # hard-delete a task (--cascade for subtasks); undoable
+tasks delete "<ref>"             # undoable hard delete
+# For a subtree, obtain REV from tasks history --json before reviewing it.
+tasks delete "<ref>" --cascade --store-revision "$REV"
 ```
 
 `PROPOSED` is separate from accepted open work. It stays out of the default

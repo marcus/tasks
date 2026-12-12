@@ -102,9 +102,8 @@ func (a *Application) PatchTask(patch Patch, operation *OperationContext) Outcom
 
 // DeleteTask is the undoable hard delete of one live task.
 //
-// A task with descendants is refused unless Cascade is set. ExpectedRevision is
-// optional — empty skips the concurrency check, which is the CLI convenience,
-// and a supplied value guards the whole subtree.
+// A task with descendants requires Cascade. Both optional revision checks
+// run under the store lock in the same transaction as the deletion.
 func (a *Application) DeleteTask(command DeleteCommand, _ *OperationContext) Outcome {
 	if trimmed(command.ID) == "" {
 		return invalid("task id is required")
@@ -113,8 +112,8 @@ func (a *Application) DeleteTask(command DeleteCommand, _ *OperationContext) Out
 	if !ok {
 		return unsupported("delete a task")
 	}
-	return Outcome{MutationResult: writer.DeleteTask(
-		command.ID, command.Cascade, command.ExpectedRevision, command.HistoryLabel)}
+	return Outcome{MutationResult: writer.DeleteTaskAt(
+		command.ID, command.Cascade, command.ExpectedRevision, command.HistoryLabel, command.ExpectedStoreRevision)}
 }
 
 // ApproveTask accepts a proposal.
