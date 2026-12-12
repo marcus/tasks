@@ -1,8 +1,16 @@
 # Changelog
 
-## [Unreleased]
+## [1.20.0] - 2026-12-12
 
 ### Features
+
+- **Create several follow-ups at once.** `tasks flow` gives a task a set of next steps. Each can wait a different number of days, include a checklist or wait for a weather check. A shared destination can receive a new task from each branch, or you can limit open copies. Completing a step creates its immediate follow-ups in one undoable change.
+- **Restore archived work.** Preview an individual task or project with `tasks restore ID --dry-run --json`. Run the same command without `--dry-run` to restore it with its descendants. For new archives, Tasks remembers the original parent. The preview shows the fallback for older entries. Use `--keep-closed` to preserve the original status.
+- **Guard project edits.** Clients can pin a project mutation to the store revision they reviewed. If another writer changes the list first, the API refuses the edit.
+
+- **Schedule the next task when you finish this one.** `tasks chain set aaaaaaaa:1 bbbbbbbb:1 cccccccc:90` sets up a loop. Finish the first task and the second starts one day later. The last task schedules the first 90 days after you finish it. Omit a delay for a same-day handoff or use `--once` to stop at the last task. One undo restores both sides of a handoff. Use `chain show` to inspect the order and `chain clear` to release the remaining steps.
+- **Upgrade every writer before creating a chain on a shared list.** Older versions can close a step without advancing the chain. Use Tasks 1.20 or later on every machine that writes the list.
+- **Private desktop connections.** `tasks-api --stdio` accepts JSON lines over pipes with the same validation and concurrency checks as the HTTP API. It opens no network port.
 
 - **`tasks show` reads archived tasks.** `tasks show --archived <ref>` (`-x`, as on `list`) resolves any ref (id, title, or `L<line>` in `archive.jsonl`) against the archive, and `tasks show <id>` falls back to the archive when the ref is an archived task's id and nothing in the live file — no id, no title — could match it. That fallback is a stricter form of the one `GET /api/v1/tasks/{id}` gained in 1.19.0, because a CLI ref can also be a title fragment. An archived task shows `source: archive`; `--json` already carried `source`.
 
