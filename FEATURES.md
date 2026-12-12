@@ -23,6 +23,9 @@ the human-readable tour of that contract.
   views in one read. Pass `?archive=true` for both archive lists. The same
   request works through `tasks-api --stdio`. Use the returned `meta_etag`
   to check for changes through `GET /api/v1/meta`.
+- [Private sync frames](docs/api/private-sync.md) export a checked library
+  and reconcile offline changes under a local revision guard. They work in
+  the embedded engine and over private pipes only.
 - An [iOS static library](docs/api/embedded.md) exposes the same JSON
   requests in process. The caller supplies a private directory and time
   zone for each request.

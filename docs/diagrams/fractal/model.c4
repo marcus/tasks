@@ -134,8 +134,8 @@ model {
     }
 
     stdio = adapter 'JSON Frames & Private Pipes' {
-      description 'Handles one request per stdin line or embedded call. Sets local headers and captures the response in memory. No listener or events stream.'
-      metadata { uid 'api.stdio' fractalColor '#B59669' evidence ['cmd/tasks-api/main.go', 'cmd/tasks-api/stdio.go', 'docs/api/stdio.md'] }
+      description 'Routes private sync frames directly to the application. Other frames use the HTTP handler in memory. No listener or events stream.'
+      metadata { uid 'api.stdio' fractalColor '#B59669' evidence ['cmd/tasks-api/main.go', 'cmd/tasks-api/stdio.go', 'cmd/tasks-api/sync.go', 'docs/api/stdio.md', 'docs/api/private-sync.md'] }
     }
 
     gates = component 'Transport Gates' {
@@ -172,8 +172,8 @@ model {
       metadata { uid 'application' fractalColor '#739886' evidence ['internal/application/application.go', 'docs/adr/0005-application-boundary.md'] }
 
       commands = component 'Typed Commands' {
-        description 'CreateTask, typed patches, changesets, DeleteTask, decisions, delegation, chain and follow-up configuration, archive sweep, targeted restore, projects.'
-        metadata { uid 'application.commands' fractalColor '#739886' evidence ['internal/application/command.go', 'internal/application/create.go', 'internal/application/mutate.go', 'internal/application/flow.go', 'internal/application/restore.go', 'internal/application/delegate.go', 'internal/application/project.go'] }
+        description 'CreateTask, typed patches, changesets, DeleteTask, decisions, delegation, chain and follow-up configuration, archive sweep, targeted restore, private sync, projects.'
+        metadata { uid 'application.commands' fractalColor '#739886' evidence ['internal/application/command.go', 'internal/application/create.go', 'internal/application/mutate.go', 'internal/application/flow.go', 'internal/application/restore.go', 'internal/application/sync.go', 'internal/application/delegate.go', 'internal/application/project.go'] }
       }
 
       readmodel = component 'Read Model & Queries' {
@@ -248,8 +248,8 @@ model {
     metadata { uid 'store' fractalColor '#89A579' evidence ['internal/store/store.go', 'internal/store/mutation.go', 'docs/conventions.md'] }
 
     core = component 'Store Transactions' {
-      description 'Exclusive lock, snapshot, preflight, plan and commit. A completion can schedule the next chain step or create distinct follow-up tasks. The same lock guards open limits and live-first restoration of archived subtrees.'
-      metadata { uid 'store.core' fractalColor '#89A579' evidence ['internal/store/write.go', 'internal/store/chain.go', 'internal/store/flow.go', 'internal/store/mutation.go', 'internal/store/delete.go', 'internal/store/patch.go', 'internal/store/changeset.go', 'internal/store/placement.go', 'internal/store/delegation.go', 'internal/store/archive.go', 'internal/store/restore.go', 'internal/store/project.go', 'internal/store/repair.go'] }
+      description 'Exclusive lock, snapshot, preflight, plan and commit. A completion can schedule the next chain step or create distinct follow-up tasks. The same lock guards open limits, archive restores and verified private sync with undo.'
+      metadata { uid 'store.core' fractalColor '#89A579' evidence ['internal/store/write.go', 'internal/store/chain.go', 'internal/store/flow.go', 'internal/store/mutation.go', 'internal/store/delete.go', 'internal/store/patch.go', 'internal/store/changeset.go', 'internal/store/placement.go', 'internal/store/delegation.go', 'internal/store/archive.go', 'internal/store/restore.go', 'internal/store/sync.go', 'internal/store/sync_merge.go', 'internal/store/project.go', 'internal/store/repair.go'] }
     }
 
     lock = component 'Advisory Store Lock' {
@@ -287,8 +287,8 @@ model {
       metadata { uid 'store.journal' fractalColor '#89A579' evidence ['internal/journal/journal.go', 'internal/journal/index.go', 'internal/journal/write.go', 'internal/store/history.go'] }
     }
 
-    merge = component 'Git Merge Driver' {
-      description 'Three-way merge by stable id: fields combine, tags union, closed states win, stamps settle conflicts; dumped text is checked before it replaces ours.'
+    merge = component 'Record Merge and Git Driver' {
+      description 'Merge reconciles records in memory. Git can use logged tie-breaks. Private sync refuses ambiguous edits before any replacement.'
       metadata { uid 'store.merge' fractalColor '#89A579' evidence ['internal/merge/merge.go', 'internal/merge/driver.go', 'internal/merge/order.go', 'docs/multi-device-sync.md'] }
     }
   }
@@ -473,7 +473,8 @@ model {
   // API internals
   api.listener .calls api.gates 'Serves each request' { metadata { uid 'listener-gates' } }
   api.embedded .calls api.stdio 'Dispatches a JSON frame' { metadata { uid 'embedded-frame' } }
-  api.stdio .calls api.gates 'Passes each request to ServeHTTP' { metadata { uid 'stdio-gates' } }
+  api.stdio .calls core.application.commands 'Private sync frames only' { metadata { uid 'private-sync-app' } }
+  api.stdio .calls api.gates 'Dispatches ordinary API frames' { metadata { uid 'stdio-gates' } }
   api.gates .calls api.routes 'Dispatches gated requests' { metadata { uid 'gates-routes' } }
   api.routes .calls api.precondition 'Requires If-Match on task writes' { metadata { uid 'routes-precondition' } }
   api.routes .calls core.application.commands 'Create, delete, decisions, delegation, chains, follow-ups, restore, projects' { metadata { uid 'routes-commands' } }
@@ -508,6 +509,7 @@ model {
   core.temporal.lead .calls core.temporal.values 'Gates on temporal dates' { metadata { uid 'lead-values' } }
 
   // Store internals
+  persistence.core .calls persistence.merge 'In-memory Merge for private sync' { metadata { uid 'core-sync-merge' } }
   persistence.core .calls persistence.lock 'Exclusive flock for every mutation' { metadata { uid 'core-lock' } }
   persistence.snapshot .calls persistence.lock 'Shared flock for every snapshot' { metadata { uid 'snapshot-lock' } }
   persistence.core .reads persistence.record 'Re-reads records under the lock' { metadata { uid 'core-record-read' } }

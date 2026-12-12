@@ -43,8 +43,8 @@ func daymarkJSON(root, timezone, frame string) (result string) {
 }
 
 func embeddedRequest(root, timezone, frame string) stdioResponse {
-	if len(frame) >= maxFrame {
-		return frameError(413, "payload_too_large", "The request exceeds 1 MiB.")
+	if len(frame) > maxSyncFrame {
+		return frameError(413, "payload_too_large", "The request exceeds 32 MiB.")
 	}
 	if !filepath.IsAbs(root) || filepath.Clean(root) == "/" {
 		return frameError(400, "malformed_request", "A private library directory is required.")

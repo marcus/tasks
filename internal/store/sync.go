@@ -1,0 +1,200 @@
+package store
+
+import (
+	"os"
+
+	"github.com/marcus/tasks/internal/check"
+	"github.com/marcus/tasks/internal/journal"
+	"github.com/marcus/tasks/internal/record"
+)
+
+// SyncPair contains only the two task files. The digest covers the original
+// bytes, including the distinction between a missing and a present archive.
+// No paths, configuration, undo history or other app data cross this boundary.
+type SyncPair struct {
+	Live     string  `json:"live"`
+	Archive  *string `json:"archive"`
+	Revision string  `json:"revision"`
+}
+
+type SyncMerge struct {
+	ExpectedRevision string
+	Base             *SyncPair // nil only for first link
+	Remote           SyncPair
+}
+
+type SyncResult struct {
+	Status MutationStatus
+	Pair   SyncPair
+}
+
+func (p SyncPair) snapshot() journal.Snapshot {
+	return journal.Snapshot{Org: &p.Live, Archive: p.Archive}
+}
+
+func syncPairFrom(snap journal.Snapshot) SyncPair {
+	return SyncPair{Live: *snap.Org, Archive: snap.Archive, Revision: revisionOfSnapshot(snap)}
+}
+
+type syncLibrary struct {
+	live, archive []record.Record
+}
+
+func (l syncLibrary) validFiles() bool {
+	live := recordsByID(l.live)
+	for _, row := range l.archive {
+		if _, dup := live[row.String("id")]; dup {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Store) syncInput(p SyncPair) (syncLibrary, bool) {
+	if p.Revision != revisionOfSnapshot(p.snapshot()) {
+		return syncLibrary{}, false
+	}
+	parse := func(text string) ([]record.Record, bool) {
+		parsed := record.Parse([]byte(text))
+		return parsed.Records, check.CheckParsedWith(parsed, s.checkOptions()).OK()
+	}
+	live, ok := parse(p.Live)
+	if !ok {
+		return syncLibrary{}, false
+	}
+	var archive []record.Record
+	if p.Archive != nil {
+		archive, ok = parse(*p.Archive)
+		if !ok {
+			return syncLibrary{}, false
+		}
+	}
+	lib := syncLibrary{live, archive}
+	return lib, lib.validFiles()
+}
+
+// SyncLibrary exports when request is nil. For a merge, the read, pin
+// comparison, reconciliation and verified transfer share one exclusive lock.
+func (s *Store) SyncLibrary(request *SyncMerge) SyncResult {
+	var answer SyncResult
+	lock := s.withSharedLock
+	if request != nil {
+		lock = s.withLock
+	}
+	err := lock(func() error {
+		live, err := captureReadSource(s.org, false, true, s.checkOptions())
+		if err != nil {
+			return err
+		}
+		archive, err := captureReadSource(s.archive, true, true, s.checkOptions())
+		if err != nil {
+			return err
+		}
+		local := syncLibrary{live.records, archive.records}
+		if !live.check.OK() || !archive.check.OK() || !local.validFiles() {
+			answer.Status = MutationStoreInvalid
+			return nil
+		}
+		text := string(live.raw)
+		before := journal.Snapshot{Org: &text}
+		if archive.raw != nil {
+			value := string(archive.raw)
+			before.Archive = &value
+		}
+		current := syncPairFrom(before)
+		if request == nil {
+			answer = SyncResult{MutationNoChange, current}
+			return nil
+		}
+		if request.ExpectedRevision != current.Revision {
+			answer.Status = MutationStale
+			return nil
+		}
+		remote, ok := s.syncInput(request.Remote)
+		if !ok {
+			answer.Status = MutationInvalid
+			return nil
+		}
+		base := syncLibrary{live: []record.Record{metaRecord()}}
+		if request.Base != nil {
+			base, ok = s.syncInput(*request.Base)
+			if !ok {
+				answer.Status = MutationInvalid
+				return nil
+			}
+		}
+		if request.Remote.Revision == current.Revision || (request.Base != nil && request.Base.Revision == request.Remote.Revision) {
+			answer = SyncResult{MutationNoChange, current}
+			return nil
+		}
+		after, ok := reconcileLibrary(base, local, remote)
+		if !ok {
+			answer.Status = MutationConflict
+			return nil
+		}
+		// A fast-forward must preserve the exact remote bytes and revision.
+		// Reconciliation above still checks placement and transfer direction.
+		if request.Base != nil && request.Base.Revision == current.Revision {
+			after = request.Remote.snapshot()
+		}
+		pair := syncPairFrom(after)
+		if _, valid := s.syncInput(pair); !valid {
+			answer.Status = MutationConflict
+			return nil
+		}
+		if pair.Revision == current.Revision {
+			answer = SyncResult{MutationNoChange, current}
+			return nil
+		}
+		if !s.installSync(before, after) {
+			answer.Status = MutationUnavailable
+			return nil
+		}
+		answer = SyncResult{MutationOK, pair}
+		return nil
+	})
+	if err != nil {
+		return SyncResult{Status: MutationUnavailable}
+	}
+	return answer
+}
+
+// For cross-file transfers write and verify the destination first, as in
+// archive and restore. Both directions at once would require a staging file
+// to guarantee this property on interruption, so reconciliation refuses it.
+func (s *Store) installSync(before, after journal.Snapshot) bool {
+	type step struct {
+		path     string
+		from, to *string
+	}
+	live := step{s.org, before.Org, after.Org}
+	archive := step{s.archive, before.Archive, after.Archive}
+	order := []step{live, archive}
+	if restoreArchiveFirst(before, after) {
+		order = []step{archive, live}
+	}
+	for _, write := range order {
+		if equalOptionalText(write.from, write.to) {
+			continue
+		}
+		if err := restoreFile(write.path, write.to); err != nil || !verifiedSyncFile(write.path, write.to) {
+			_ = s.restore(before)
+			return false
+		}
+	}
+	// Before replacing the local library with remote changes, the host
+	// requires a recoverable undo. Restore both files if it cannot be kept.
+	if s.postWriteFailure() != "" || !s.journal().Record("sync library", before, after, "", false) {
+		_ = s.restore(before)
+		return false
+	}
+	return true
+}
+
+func verifiedSyncFile(path string, want *string) bool {
+	raw, err := os.ReadFile(path)
+	if want == nil {
+		return os.IsNotExist(err)
+	}
+	return err == nil && string(raw) == *want
+}

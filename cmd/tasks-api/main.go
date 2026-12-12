@@ -119,7 +119,7 @@ func run(argv []string) int {
 	fmt.Printf("tasks source: %s; archive source: %s\n",
 		paths.Sources["org"], paths.Sources["archive"])
 
-	return serve(listener, server)
+	return serve(listener, server.Server)
 }
 
 // serve runs until SIGINT or SIGTERM, then drains. Both signals exit 0: the
@@ -171,7 +171,7 @@ func serveUntil(listener net.Listener, handler http.Handler, stop <-chan os.Sign
 // store value, and the coordination that does matter — the file lock, the
 // post-write validation, the revision precondition — lives inside the store
 // where one process's threads and a second process's CLI are equally covered.
-func buildServer(paths config.Paths, env determinism.Env, port int, log io.Writer) (*api.Server, error) {
+func buildServer(paths config.Paths, env determinism.Env, port int, log io.Writer) (*engine, error) {
 	writeOptions := store.Options{
 		JournalDir: journal.DirFor(paths.Org, env),
 		Device:     updatestamp.Device(env),
@@ -220,7 +220,7 @@ func buildServer(paths config.Paths, env determinism.Env, port int, log io.Write
 		return nil, err
 	}
 
-	return api.New(api.Options{
+	server, err := api.New(api.Options{
 		App:             app,
 		Read:            api.NewStoreReader(newStore, temporalContext, queryOptions...),
 		Changesets:      func() api.Changesets { return newStore() },
@@ -233,6 +233,10 @@ func buildServer(paths config.Paths, env determinism.Env, port int, log io.Write
 		DateOrder:       paths.DateOrder,
 		Logger:          log,
 	})
+	if err != nil {
+		return nil, err
+	}
+	return &engine{Server: server, app: app}, nil
 }
 
 // printPaths is a local startup probe. Paths must never enter HTTP responses.

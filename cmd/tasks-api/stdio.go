@@ -13,6 +13,7 @@ import (
 // One request in, one response out. A desktop client owns both pipes. The
 // transport never binds, dials or forwards a caller-supplied host.
 type stdioRequest struct {
+	Sync        string          `json:"sync"`
 	Method      string          `json:"method"`
 	Path        string          `json:"path"`
 	IfMatch     json.RawMessage `json:"if_match"`
@@ -29,16 +30,27 @@ type stdioResponse struct {
 // Leave room for the path and envelope around the API's 64 KiB body limit.
 const maxFrame = 1 << 20
 
-func serveStdio(in io.Reader, out io.Writer, host string, handler http.Handler) error {
+func serveStdio(in io.Reader, out io.Writer, host string, handler *engine) error {
 	reader := bufio.NewReaderSize(in, maxFrame)
 	encoder := json.NewEncoder(out)
 	encoder.SetEscapeHTML(false)
 	for {
 		line, err := reader.ReadSlice('\n')
-		oversize := err == bufio.ErrBufferFull
-		for err == bufio.ErrBufferFull {
-			// Drain the whole frame so its tail cannot become a new request.
-			_, err = reader.ReadSlice('\n')
+		oversize := false
+		if err == bufio.ErrBufferFull {
+			// Ordinary requests still have a 1 MiB limit. Grow on demand for
+			// paired transfers and drain oversized frames through the newline.
+			line = append([]byte(nil), line...)
+			for err == bufio.ErrBufferFull {
+				var part []byte
+				part, err = reader.ReadSlice('\n')
+				if len(line)+len(part) > maxSyncFrame {
+					oversize = true
+				}
+				if !oversize {
+					line = append(line, part...)
+				}
+			}
 		}
 		if err != nil && err != io.EOF {
 			return err
@@ -48,7 +60,7 @@ func serveStdio(in io.Reader, out io.Writer, host string, handler http.Handler) 
 		}
 		var response stdioResponse
 		if oversize {
-			response = frameError(413, "payload_too_large", "The request line exceeds 1 MiB.")
+			response = frameError(413, "payload_too_large", "The request line exceeds 32 MiB.")
 		} else {
 			response = dispatchFrame(line, host, handler)
 		}
@@ -58,12 +70,19 @@ func serveStdio(in io.Reader, out io.Writer, host string, handler http.Handler) 
 	}
 }
 
-func dispatchFrame(line []byte, host string, handler http.Handler) stdioResponse {
+func dispatchFrame(line []byte, host string, handler *engine) stdioResponse {
 	var frame stdioRequest
 	decoder := json.NewDecoder(bytes.NewReader(line))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&frame) != nil || decoder.Decode(new(any)) != io.EOF {
+	malformed := decoder.Decode(&frame) != nil || decoder.Decode(new(any)) != io.EOF
+	if len(bytes.TrimSuffix(line, []byte{'\n'})) >= maxFrame && (malformed || frame.Sync == "") {
+		return frameError(413, "payload_too_large", "The request line exceeds 1 MiB.")
+	}
+	if malformed {
 		return frameError(400, "malformed_request", "Expected one JSON request object per line.")
+	}
+	if frame.Sync != "" {
+		return handler.syncFrame(frame)
 	}
 	if frame.Method == "" || !strings.HasPrefix(frame.Path, "/") ||
 		strings.HasPrefix(frame.Path, "//") || strings.Contains(frame.Path, "#") {

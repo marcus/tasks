@@ -56,6 +56,11 @@ Example frames, with the task ID and revision supplied by an earlier read.
 {"method":"PATCH","path":"/api/v1/tasks/00000001","if_match":"<revision>","body":{"title":"Water the plants"}}
 ```
 
+## Private sync
+
+The [export and merge frames](private-sync.md) use a separate `sync` verb
+and a 32 MiB limit. The helper handles them directly before HTTP dispatch.
+
 ## Refresh
 
 Streaming `/api/v1/events` is available only over HTTP. On the pipe, request

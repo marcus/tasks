@@ -399,6 +399,34 @@
       ]
     },
     {
+      "id": "private-library-sync",
+      "title": "Reconcile Changes from Two Devices",
+      "description": "The app supplies authenticated library data and a shared base. Private frames reach the checked store directly. There is no HTTP route for sync.",
+      "provenance": "Authored from cmd/tasks-api/sync.go, internal/application/sync.go, internal/store/sync.go, internal/store/sync_merge.go and internal/store/sync_test.go.",
+      "status": "current",
+      "participants": [
+        { "id": "host", "element": "external.stdio_client", "title": "Host" },
+        { "id": "frame", "element": "api.stdio", "title": "Private Frame" },
+        { "id": "app", "element": "application.commands", "title": "Application" },
+        { "id": "store", "element": "store.core", "title": "Store Transaction" },
+        { "id": "merge", "element": "store.merge", "title": "In-Memory Merge" },
+        { "id": "journal", "element": "store.journal", "title": "Undo Journal" }
+      ],
+      "steps": [
+        { "type": "message", "id": "submit", "from": "host", "to": "frame", "title": "Send the base, remote pair and local revision", "kind": "call" },
+        { "type": "message", "id": "private", "from": "frame", "to": "app", "title": "Validate the private operation and required fields", "kind": "call" },
+        { "type": "message", "id": "lock", "from": "app", "to": "store", "title": "Lock and compare the local revision", "kind": "call" },
+        { "type": "message", "id": "validate", "from": "store", "to": "store", "title": "Check both file trees, revisions and cross-file identities", "kind": "call" },
+        { "type": "message", "id": "combine", "from": "store", "to": "merge", "title": "Reconcile each file against its shared base", "kind": "call" },
+        { "type": "message", "id": "records", "from": "merge", "to": "store", "title": "Candidate records and merge decisions", "kind": "return" },
+        { "type": "message", "id": "verify", "from": "store", "to": "store", "title": "Check all edits, install destinations first and verify bytes", "kind": "call" },
+        { "type": "message", "id": "undo", "from": "store", "to": "journal", "title": "Save the old and new file pairs as one undo step", "kind": "call" },
+        { "type": "message", "id": "outcome", "from": "store", "to": "app", "title": "Verified pair and local change status", "kind": "return" },
+        { "type": "message", "id": "reply", "from": "app", "to": "frame", "title": "Encode the resulting pair", "kind": "return" },
+        { "type": "message", "id": "handoff", "from": "frame", "to": "host", "title": "The host now owns encryption and conditional publication", "kind": "return" }
+      ]
+    },
+    {
       "id": "embedded-call",
       "title": "An iPhone App Reads Its Private Library",
       "description": "The app supplies a private directory, time zone and JSON frame. The embedded engine calls the standard snapshot route without a listener.",

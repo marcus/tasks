@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-labelledby="sequence-title sequence-description" data-theme="graphite" data-theme-appearance="light">
+  <title id="sequence-title">Reconcile Changes from Two Devices</title><desc id="sequence-description">The app supplies authenticated library data and a shared base. Private frames reach the checked store directly. There is no HTTP route for sync.</desc><metadata>{&quot;journeyId&quot;:&quot;private-library-sync&quot;,&quot;provenance&quot;:&quot;Authored from cmd/tasks-api/sync.go, internal/application/sync.go, internal/store/sync.go, internal/store/sync_merge.go and internal/store/sync_test.go.&quot;,&quot;hiddenLanes&quot;:[],&quot;rows&quot;:[{&quot;id&quot;:&quot;submit&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;submit&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;host&quot;,&quot;frame&quot;]},{&quot;id&quot;:&quot;private&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;private&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;frame&quot;,&quot;app&quot;]},{&quot;id&quot;:&quot;lock&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;lock&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;app&quot;,&quot;store&quot;]},{&quot;id&quot;:&quot;validate&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;validate&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;store&quot;]},{&quot;id&quot;:&quot;combine&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;combine&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;merge&quot;]},{&quot;id&quot;:&quot;records&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;records&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;merge&quot;,&quot;store&quot;]},{&quot;id&quot;:&quot;verify&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;verify&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;store&quot;]},{&quot;id&quot;:&quot;undo&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;undo&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;journal&quot;]},{&quot;id&quot;:&quot;outcome&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;outcome&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;app&quot;]},{&quot;id&quot;:&quot;reply&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;reply&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;app&quot;,&quot;frame&quot;]},{&quot;id&quot;:&quot;handoff&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;handoff&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;frame&quot;,&quot;host&quot;]}]}</metadata>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#85857f"/></marker>
+    <marker id="arrow-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10" fill="none" stroke="#85857f" stroke-width="1.5"/></marker>
+  </defs>
+  <rect width="1920" height="1080" fill="#f8f8f6"/>
+  <g font-family="Arial, Helvetica, sans-serif" data-export-layer="title">
+    <text x="70" y="43" font-size="11" letter-spacing="2.5" fill="#626b6f">FRACTAL / SEQUENCE JOURNEY</text>
+    <text x="70" y="88" text-anchor="start" font-size="34" fill="#292927"><tspan x="70" dy="0">Reconcile Changes from Two Devices</tspan></text>
+    <text x="70" y="126" text-anchor="start" font-size="15" fill="#74746f"><tspan x="70" dy="0">The app supplies authenticated library data and a shared base. Private frames reach the checked store directly. There is no HTTP route for sync.</tspan></text>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" transform="translate(210.32392894461861 190) scale(0.7941483803552769)"><g data-column="host" data-members="host" data-elements="external.stdio_client">
+    <rect x="102" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
+    <text x="224" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="224" dy="0">Host</tspan></text>
+    <path d="M224 76V887" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="frame" data-members="frame" data-elements="api.stdio">
+    <rect x="390" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
+    <text x="512" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="512" dy="0">Private Frame</tspan></text>
+    <path d="M512 76V887" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="app" data-members="app" data-elements="application.commands">
+    <rect x="678" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#739886" stroke-width="2"/>
+    <text x="800" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="800" dy="0">Application</tspan></text>
+    <path d="M800 76V887" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="store" data-members="store" data-elements="store.core">
+    <rect x="966" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="1088" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1088" dy="0">Store Transaction</tspan></text>
+    <path d="M1088 76V887" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="merge" data-members="merge" data-elements="store.merge">
+    <rect x="1254" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="1376" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1376" dy="0">In-Memory Merge</tspan></text>
+    <path d="M1376 76V887" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="journal" data-members="journal" data-elements="store.journal">
+    <rect x="1542" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="1664" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1664" dy="0">Undo Journal</tspan></text>
+    <path d="M1664 76V887" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-row-id="submit" data-message-ids="submit" data-participant-ids="host,frame" data-row-type="message" data-kind="call">
+      <rect x="188" y="118" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="368" y="141" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="368" dy="0">Send the base, remote pair and local revision</tspan></text>
+
+      <path d="M224 157H504" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="private" data-message-ids="private" data-participant-ids="frame,app" data-row-type="message" data-kind="call">
+      <rect x="476" y="182" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="656" y="205" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="656" dy="0">Validate the private operation and required fields</tspan></text>
+
+      <path d="M512 221H792" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="lock" data-message-ids="lock" data-participant-ids="app,store" data-row-type="message" data-kind="call">
+      <rect x="764" y="246" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="944" y="269" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="944" dy="0">Lock and compare the local revision</tspan></text>
+
+      <path d="M800 285H1080" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="validate" data-message-ids="validate" data-participant-ids="store,store" data-row-type="message" data-kind="call">
+      <rect x="908" y="310" width="360" height="69" rx="7" fill="#f8f8f6"/>
+      <text x="1088" y="333" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1088" dy="0">Check both file trees, revisions and cross-file</tspan><tspan x="1088" dy="17">identities</tspan></text>
+
+      <path d="M 1088 364 H 1136 Q 1142 364 1142 370 V 378 Q 1142 384 1136 384 H 1096" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="combine" data-message-ids="combine" data-participant-ids="store,merge" data-row-type="message" data-kind="call">
+      <rect x="1052" y="409" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="1232" y="432" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1232" dy="0">Reconcile each file against its shared base</tspan></text>
+
+      <path d="M1088 448H1368" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="records" data-message-ids="records" data-participant-ids="merge,store" data-row-type="message" data-kind="return">
+      <rect x="1052" y="473" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="1232" y="496" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1232" dy="0">Candidate records and merge decisions</tspan></text>
+
+      <path d="M1376 512H1096" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="verify" data-message-ids="verify" data-participant-ids="store,store" data-row-type="message" data-kind="call">
+      <rect x="908" y="537" width="360" height="69" rx="7" fill="#f8f8f6"/>
+      <text x="1088" y="560" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1088" dy="0">Check all edits, install destinations first and</tspan><tspan x="1088" dy="17">verify bytes</tspan></text>
+
+      <path d="M 1088 591 H 1136 Q 1142 591 1142 597 V 605 Q 1142 611 1136 611 H 1096" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="undo" data-message-ids="undo" data-participant-ids="store,journal" data-row-type="message" data-kind="call">
+      <rect x="1196" y="636" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="1376" y="659" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1376" dy="0">Save the old and new file pairs as one undo step</tspan></text>
+
+      <path d="M1088 675H1656" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="outcome" data-message-ids="outcome" data-participant-ids="store,app" data-row-type="message" data-kind="return">
+      <rect x="764" y="700" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="944" y="723" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="944" dy="0">Verified pair and local change status</tspan></text>
+
+      <path d="M1088 739H808" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="reply" data-message-ids="reply" data-participant-ids="app,frame" data-row-type="message" data-kind="return">
+      <rect x="476" y="764" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="656" y="787" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="656" dy="0">Encode the resulting pair</tspan></text>
+
+      <path d="M800 803H520" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="handoff" data-message-ids="handoff" data-participant-ids="frame,host" data-row-type="message" data-kind="return">
+      <rect x="188" y="828" width="360" height="49" rx="7" fill="#f8f8f6"/>
+      <text x="368" y="851" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="368" dy="0">The host now owns encryption and conditional</tspan><tspan x="368" dy="17">publication</tspan></text>
+
+      <path d="M512 882H232" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g></g>
+  <g font-family="Arial, Helvetica, sans-serif" data-export-layer="footer">
+    <path d="M70 992H1850" stroke="#ddddda"/>
+    <text x="70" y="1027" font-size="12" font-weight="600" letter-spacing="1" fill="#626b6f">CURRENT · 11 INTERACTIONS</text>
+    <text x="620" y="1027" font-size="11" fill="#7d7d77">SOURCE · Authored from cmd/tasks-api/sync.go, internal/application/sync.go, internal/store/sync.go, internal/store/sync_merge.go and internal/store/sync_test.go.</text>
+  </g>
+  </svg>

@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/marcus/tasks/internal/store"
 )
 
 // Exercise the same per-request path as the C export in a host-side test.
@@ -113,5 +115,24 @@ func TestDaymarkRefusalsAreFramed(t *testing.T) {
 		if err := json.Unmarshal([]byte(raw), &response); err != nil || response.Status != tc.status || response.Body.Error.Message == "" || strings.Contains(raw, root) {
 			t.Fatalf("unexpected error %s", raw)
 		}
+	}
+}
+
+func TestDaymarkEmbeddedSync(t *testing.T) {
+	_, root := transferFixture(t)
+	var first transferred
+	if err := json.Unmarshal([]byte(daymarkJSON(root, "UTC", `{"sync":"export"}`)), &first); err != nil || first.Status != 200 {
+		t.Fatalf("export failed: %d %v", first.Status, err)
+	}
+	remote := first.Body.Data
+	remote.Live = strings.Replace(remote.Live, "Measure the existing slab", "Measure twice", 1)
+	remote.Revision = store.StoreRevisionForContents([]byte(remote.Live), nil)
+	payload := transferBytes(t, map[string]any{
+		"sync": "merge", "if_match": first.Body.Data.Revision,
+		"body": map[string]any{"base": first.Body.Data, "remote": remote},
+	})
+	var merged transferred
+	if err := json.Unmarshal([]byte(daymarkJSON(root, "UTC", string(payload))), &merged); err != nil || merged.Status != 200 || !merged.Body.Meta.Changed || merged.Body.Data.Revision != remote.Revision {
+		t.Fatalf("embedded sync failed: %d %v", merged.Status, err)
 	}
 }
