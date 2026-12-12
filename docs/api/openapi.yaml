@@ -1892,15 +1892,18 @@ paths:
     put:
       tags: [tasks]
       operationId: setTaskChain
-      summary: Link open tasks in a repeating loop or replace the remaining order.
+      summary: Set or replace an ordered sequence of open tasks.
       description: |
         Put the current task first. The path id must match it. Each delay follows
         the named task. The final delay leads back to the first. Omit delay_days
         for immediate availability. Use distinct open leaf tasks without holds,
         delegation, recurrence, lead times or deadlines. Only the current step may
         have a start date. A replacement releases removed steps from their holds.
-        A PATCH to DONE on the current task keeps it open on hold with a completion
-        note and schedules its successor from the actual local completion date.
+        A PATCH to DONE on the current task schedules its successor from the local
+        completion date. By default the outgoing task stays open on hold with
+        a completion note. With repeat=false each completed task leaves the
+        sequence as DONE and can be archived. The last step in that mode has
+        a delay of zero and becomes an ordinary task when activated.
         Only the active task accepts DONE. The two edits share one undo step.
       requestBody:
         required: true
@@ -1911,6 +1914,10 @@ paths:
               required: [steps]
               additionalProperties: false
               properties:
+                repeat:
+                  type: boolean
+                  default: true
+                  description: False ends the chain after the final task.
                 steps:
                   type: array
                   minItems: 2
@@ -1940,7 +1947,7 @@ paths:
     delete:
       tags: [tasks]
       operationId: clearTaskChain
-      summary: Remove the whole loop by any member id and release its waiting steps.
+      summary: Remove the remaining sequence by any member id and release waiting steps.
       description: Keeps all task records, completion notes and the current start date.
       responses:
         "200": { $ref: "#/components/responses/ChainResult" }
@@ -3866,7 +3873,7 @@ components:
                   details: { reason: "journal_conflict", label: "capture: Weekly review" }
                   request_id: "req_1d2f"
     ChainResult:
-      description: The configured step ids in order, or the detached step ids starting with the selected task.
+      description: The configured step ids in order, or the detached step ids starting with the current task.
       headers:
         ETag:
           description: Quoted post-write store revision.
@@ -4255,7 +4262,7 @@ components:
               description: "`GET /tasks` accepts `link=<url>`."
             chains:
               type: boolean
-              description: Repeating chains with a wait after each step, managed through /chains/{id}.
+              description: One-time or repeating task chains with delays, managed through /chains/{id}.
             archive_fallback:
               type: boolean
               description: |
@@ -4803,10 +4810,16 @@ components:
           type: object
           readOnly: true
           description: Omitted for ordinary tasks. Manage membership through /chains/{id}.
-          required: [next_id, delay_days, active]
+          required: [next_id, delay_days, active, repeating]
           additionalProperties: false
           properties:
-            next_id: { $ref: "#/components/schemas/TaskId" }
+            next_id:
+              type: string
+              pattern: "^([0-9a-f]{8})?$"
+              description: Empty on the last waiting step of a one-time chain.
+            repeating:
+              type: boolean
+              description: True if completing the final task starts another cycle.
             delay_days:
               type: integer
               minimum: 0

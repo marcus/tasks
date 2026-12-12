@@ -41,7 +41,7 @@ type Item struct {
 	Lead          string
 	LeadSkip      string
 	Delegation    json.RawMessage
-	Chain         record.ChainLink
+	Chain         *record.ChainLink
 	FormalLinks   []links.FormalLink
 	// Updated is the stored last-write stamp (`<RFC3339 UTC>#<device>`)
 	// exactly as the record holds it, or "" when absent. It is read-only
@@ -151,6 +151,10 @@ func cloneItem(item Item) Item {
 	item.ScheduledTime = cloneRaw(item.ScheduledTime)
 	item.DeadlineTime = cloneRaw(item.DeadlineTime)
 	item.Delegation = cloneRaw(item.Delegation)
+	if item.Chain != nil {
+		chain := *item.Chain
+		item.Chain = &chain
+	}
 	return item
 }
 

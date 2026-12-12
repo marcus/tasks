@@ -142,12 +142,16 @@ func (s *surfaceContext) show(args []string) int {
 		out("  deadline:  " + label)
 	}
 	out("  availability: " + availabilitySummary(queries, queries.AvailabilityFor(item)))
-	if item.Chain.NextID != "" {
+	if item.Chain != nil {
 		position := "waiting"
 		if item.Chain.Active {
 			position = "current"
 		}
-		out(fmt.Sprintf("  chain:     %s → %s %s", position, item.Chain.NextID, chainWait(item.Chain.DelayDays)))
+		if item.Chain.NextID == "" {
+			out("  chain:     final step, waiting")
+		} else {
+			out(fmt.Sprintf("  chain:     %s → %s %s", position, item.Chain.NextID, chainWait(item.Chain.DelayDays)))
+		}
 	}
 	if item.Recur != "" {
 		out(fmt.Sprintf("  recur:     %s %s", item.Recur, dim("("+recurSummary(item.Recur)+")")))

@@ -2,8 +2,8 @@ package check
 
 import "github.com/marcus/tasks/internal/record"
 
-// ChainProblem validates the whole graph. Exactly one member in each closed
-// loop owns the current turn. All other members have the ordinary defer marker
+// ChainProblem validates the whole graph. Exactly one member per
+// chain owns the current turn. All other members have the ordinary defer marker
 // so every existing query, including older readers, sees them as unavailable.
 func ChainProblem(records []record.Record) *Entry {
 	links := make(map[string]record.ChainLink)
@@ -15,7 +15,11 @@ func ChainProblem(records []record.Record) *Entry {
 		link := row.Chain()
 		tags, _ := row.Get("tags")
 		switch {
-		case !idPattern.MatchString(link.NextID) || link.NextID == id || link.DelayDays < 0 || link.DelayDays > record.MaxChainDays:
+		case link == nil || link.DelayDays < 0 || link.DelayDays > record.MaxChainDays:
+			return &Entry{row.Line, "invalid chain delay or missing chain fields"}
+		case link.NextID == "" && (link.Repeating || link.Active || link.DelayDays != 0):
+			return &Entry{row.Line, "only a waiting final step with no delay may omit its successor"}
+		case link.NextID != "" && (!idPattern.MatchString(link.NextID) || link.NextID == id):
 			return &Entry{row.Line, "invalid chain link (expected another task id, a nonnegative day count and an active flag)"}
 		case row.String("type") != "task" || !contains(OpenStates, row.String("state")) ||
 			row.Has("closed") || row.Has("rejected") || row.Has("archived"):
@@ -30,34 +34,44 @@ func ChainProblem(records []record.Record) *Entry {
 		case contains(record.DecodeStrings(tags), "defer") == link.Active:
 			return &Entry{row.Line, "the chain controls which step is on hold"}
 		}
-		links[id] = link
+		links[id] = *link
 	}
 	if len(links) == 0 {
 		return nil
 	}
+	// Walk from each current step. A path must end at a terminal step, or
+	// return to its own start when repeating. No member may be shared.
 	visited := make(map[string]bool)
 	for _, row := range records {
 		if !row.Has("chain") {
 			continue
 		}
 		start := row.String("id")
-		if visited[start] {
+		if !links[start].Active {
 			continue
 		}
-		active, id := 0, start
-		for !visited[id] {
+		repeat := links[start].Repeating
+		id := start
+		for id != "" && !visited[id] {
 			link, exists := links[id]
 			if !exists {
 				return &Entry{row.Line, "chain points to a missing step"}
 			}
-			if link.Active {
-				active++
+			if link.Repeating != repeat || (id != start && link.Active) {
+				return &Entry{row.Line, "a chain must have one mode and one current step"}
 			}
 			visited[id] = true
 			id = link.NextID
 		}
-		if id != start || active != 1 {
-			return &Entry{row.Line, "a chain must form a loop with exactly one current step"}
+		if (repeat && id != start) || (!repeat && id != "") {
+			return &Entry{row.Line, "chain steps cannot overlap or form a partial loop"}
+		}
+	}
+	if len(visited) != len(links) {
+		for _, row := range records {
+			if row.Has("chain") && !visited[row.String("id")] {
+				return &Entry{row.Line, "chain step cannot be reached from a current step"}
+			}
 		}
 	}
 	return nil

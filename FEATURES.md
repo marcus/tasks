@@ -107,15 +107,17 @@ the human-readable tour of that contract.
 - `tasks list --unavailable` (and `--deferred`) to review what is
   hidden. `--someday` for your own indefinite holds.
 
-## Repeating chains
+## Task chains
 
 - `tasks chain set aaaaaaaa:3 bbbbbbbb cccccccc:5` makes three real tasks a loop.
   B starts three days after A, C starts as soon as B finishes and A returns
   five days after C. Future steps stay undated until their turn.
 - `tasks chain show bbbbbbbb --json` lists the current step first.
   `tasks done` advances once. One undo restores both steps.
-- `tasks chain clear cccccccc` removes the loop and keeps every task.
-  See [the chain commands](docs/cli-spec.md#repeating-chains) for eligibility
+- `tasks chain set --once aaaaaaaa:3 bbbbbbbb cccccccc` ends with C.
+  Completed tasks enter Done and can be archived independently.
+- `tasks chain clear cccccccc` releases the remaining tasks.
+  See [the chain commands](docs/cli-spec.md#task-chains) for eligibility
   and the matching API.
 
 ## Recurrence and lead time

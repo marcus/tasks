@@ -19,6 +19,7 @@ type ChainChange struct {
 	ID               string
 	Steps            []ChainStep
 	Dissolve         bool
+	Once             bool
 	ExpectedRevision string
 }
 
@@ -82,7 +83,41 @@ func (s *Store) ChangeChain(change ChainChange, today temporal.Date) MutationRes
 	return result
 }
 
-// The preflight has already proved every existing loop complete. Detach the
+// ChainIDs returns the remaining steps in display order, starting at the
+// current task even when the caller selected a waiting or terminal member.
+func (s *Snapshot) ChainIDs(member string) []string { return chainIDs(s.liveRecords, member) }
+
+func chainIDs(records []record.Record, member string) []string {
+	links := make(map[string]record.ChainLink)
+	previous := make(map[string]string)
+	for _, row := range records {
+		if link := row.Chain(); link != nil {
+			id := row.String("id")
+			links[id] = *link
+			if link.NextID != "" {
+				previous[link.NextID] = id
+			}
+		}
+	}
+	// Bound both walks for callers reading an unchecked snapshot.
+	first := member
+	for hops := 0; !links[first].Active; hops++ {
+		if first == "" || hops >= len(links) {
+			return nil
+		}
+		first = previous[first]
+	}
+	ids := []string{first}
+	for id := links[first].NextID; id != "" && id != first; id = links[id].NextID {
+		if len(ids) >= len(links) {
+			return nil
+		}
+		ids = append(ids, id)
+	}
+	return ids
+}
+
+// The preflight has already proved every existing chain complete. Detach the
 // old members on the working copy first, releasing only chain-owned holds.
 // This allows a host to add, remove or reorder future steps in one edit.
 func planChain(records []record.Record, change ChainChange, today temporal.Date) MutationResult {
@@ -101,18 +136,13 @@ func planChain(records []record.Record, change ChainChange, today temporal.Date)
 		if !change.Dissolve && !records[first].Chain().Active {
 			return chainInvalid("edit the chain starting at its current step")
 		}
-		id := change.ID
-		for {
+		old = chainIDs(records, change.ID)
+		for _, id := range old {
 			row := &records[index[id]]
 			link := row.Chain()
-			old = append(old, id)
 			row.Delete("chain")
 			if !link.Active {
 				row.SetOptional("tags", record.RawStrings(withoutTag(semanticTags(*row), DeferTag)))
-			}
-			id = link.NextID
-			if id == change.ID {
-				break
 			}
 		}
 	}
@@ -146,9 +176,11 @@ func planChain(records []record.Record, change ChainChange, today temporal.Date)
 		if i > 0 {
 			row.Set("tags", record.RawStrings(append(tags, DeferTag)))
 		}
-		link := record.ChainLink{
-			NextID:    change.Steps[(i+1)%len(change.Steps)].ID,
-			DelayDays: step.DelayDays, Active: i == 0,
+		link := record.ChainLink{DelayDays: step.DelayDays, Active: i == 0, Repeating: !change.Once}
+		if i+1 < len(change.Steps) || link.Repeating {
+			link.NextID = change.Steps[(i+1)%len(change.Steps)].ID
+		} else if step.DelayDays != 0 {
+			return chainInvalid("the last step of a one-time chain has no delay")
 		}
 		row.Set("chain", link.JSON())
 		ids = append(ids, step.ID)
@@ -166,7 +198,7 @@ func validChainDelay(today temporal.Date, days int) bool {
 func advanceChain(records []record.Record, index int, context patchContext) patchOutcome {
 	current := &records[index]
 	link := current.Chain()
-	if !link.Active {
+	if link == nil || !link.Active {
 		return patchInvalid("complete the current step of the chain first")
 	}
 	if issue := check.ChainProblem(records); issue != nil {
@@ -178,15 +210,28 @@ func advanceChain(records []record.Record, index int, context patchContext) patc
 	next := &records[locateStableIndex(records, link.NextID)]
 	successor := next.Chain()
 
-	link.Active = false
-	current.Set("chain", link.JSON())
-	current.Set("tags", record.RawStrings(append(semanticTags(*current), DeferTag)))
-	current.Delete("scheduled")
-	current.Delete("scheduled_time")
-	current.SetString("body", appendBodyLine(current.String("body"), "- Did ["+context.today.ISO()+"]."))
+	if link.Repeating {
+		link.Active = false
+		current.Set("chain", link.JSON())
+		current.Set("tags", record.RawStrings(append(semanticTags(*current), DeferTag)))
+		current.Delete("scheduled")
+		current.Delete("scheduled_time")
+		current.SetString("body", appendBodyLine(current.String("body"), "- Did ["+context.today.ISO()+"]."))
+	} else {
+		// A one-time step leaves the chain before normal closure. Nothing
+		// points back to it, so it can be archived independently.
+		current.Delete("chain")
+		if closed := patchState(records, index, TextValue("DONE"), context); closed.status != MutationOK {
+			return closed
+		}
+	}
 
-	successor.Active = true
-	next.Set("chain", successor.JSON())
+	if successor.NextID == "" {
+		next.Delete("chain")
+	} else {
+		successor.Active = true
+		next.Set("chain", successor.JSON())
+	}
 	next.SetOptional("tags", record.RawStrings(withoutTag(semanticTags(*next), DeferTag)))
 	next.SetString("scheduled", context.today.AddDays(link.DelayDays).ISO())
 	if next.String("state") == "INBOX" {

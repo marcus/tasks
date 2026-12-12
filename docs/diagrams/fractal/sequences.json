@@ -317,7 +317,7 @@
     {
       "id": "chain-completion",
       "title": "One Completion Advances Two Tasks",
-      "description": "A client completes the current task on June 11. Its successor starts three days later. One undo restores both steps.",
+      "description": "A client completes a repeating task on June 11. Its successor starts three days later. A one-time sequence closes A at the same point. One undo restores both steps.",
       "provenance": "Authored from internal/api/write.go, internal/store/changeset.go, internal/store/write.go, internal/store/chain.go, internal/store/mutation.go, internal/check/chain.go and internal/api/effects.go.",
       "status": "current",
       "participants": [

@@ -119,7 +119,7 @@
     {
       "id": "persistence-and-invariants",
       "title": "Persistence and Invariants",
-      "description": "Inside the store: exclusive lock, canonical records, invariant checks, atomic replacement with rollback, revisions, the undo journal, and the Git merge driver that reuses them. tasks.jsonl itself sits outside this focus; the cli-mutation journey shows a write landing.",
+      "description": "The shared store guards task chains, revisions and journal entries. Its lock, validation and atomic replacement keep a handoff together. The chain completion journey follows both task records.",
       "scope": "store",
       "expanded": [
         "store"

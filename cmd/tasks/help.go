@@ -113,9 +113,10 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"  propose     \"text\"       inert PROPOSED item for owner review. Capture flags" + "\n" +
 	"                           except --state/--recur; repeat --note for rationale" + "\n" +
 	"" + "\n" +
-	"Repeating chains (--json, optional --if-match <store_revision> on writes)" + "\n" +
+	"Task chains (--json, optional --if-match <store_revision> on writes)" + "\n" +
 	"  chain set <id>[:days] <id>[:days] ...   first is current, last leads back" + "\n" +
 	"                           days after completion, omitted means immediate" + "\n" +
+	"                           --once closes each step and ends after the last" + "\n" +
 	"  chain show <id>          show steps in order, starting with the current one" + "\n" +
 	"  chain clear <id>         remove the loop and release its waiting tasks" + "\n" +
 	"" + "\n" +

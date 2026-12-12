@@ -6,35 +6,43 @@ import "encoding/json"
 // before a caller checks the actual completion date.
 const MaxChainDays = 3652058
 
-// ChainLink belongs to one task. DelayDays is the interval from this task's
-// completion to the next task's start. A zero link means no membership.
+// ChainLink belongs to one task. A final step without a successor still
+// needs a marker while it waits. It becomes an ordinary task on activation.
 type ChainLink struct {
 	NextID    string `json:"next_id"`
 	DelayDays int    `json:"delay_days"`
 	Active    bool   `json:"active"`
+	Repeating bool   `json:"repeating"`
 }
 
-// Chain returns a zero link for a malformed marker. Check reports it, while a
-// tolerant reader must not mistake a missing active flag for an inactive step.
-func (r Record) Chain() ChainLink {
+// Check reports malformed markers. Older links without a mode repeat.
+func (r Record) Chain() *ChainLink {
 	raw, ok := r.Get("chain")
 	if !ok {
-		return ChainLink{}
+		return nil
 	}
 	var fields map[string]json.RawMessage
-	if json.Unmarshal(raw, &fields) != nil || len(fields) != 3 {
-		return ChainLink{}
+	if json.Unmarshal(raw, &fields) != nil || fields["delay_days"] == nil || fields["active"] == nil {
+		return nil
 	}
-	var link ChainLink
-	if json.Unmarshal(fields["next_id"], &link.NextID) != nil ||
-		string(fields["delay_days"]) == "null" || json.Unmarshal(fields["delay_days"], &link.DelayDays) != nil ||
-		string(fields["active"]) == "null" || json.Unmarshal(fields["active"], &link.Active) != nil {
-		return ChainLink{}
+	for key, value := range fields {
+		switch key {
+		case "next_id", "delay_days", "active", "repeating":
+			if string(value) == "null" {
+				return nil
+			}
+		default:
+			return nil
+		}
 	}
-	return link
+	link := ChainLink{Repeating: true}
+	if json.Unmarshal(raw, &link) != nil {
+		return nil
+	}
+	return &link
 }
 
 func (c ChainLink) JSON() json.RawMessage {
-	raw, _ := json.Marshal(c) // A string, an integer and a boolean.
+	raw, _ := json.Marshal(c)
 	return raw
 }

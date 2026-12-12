@@ -31,8 +31,15 @@ func (s *Server) changeChain(request *http.Request, id string) (response, error)
 		if err != nil {
 			return response{}, err
 		}
-		if err := rejectUnknownFields(body, []string{"steps"}); err != nil {
+		if err := rejectUnknownFields(body, []string{"steps", "repeat"}); err != nil {
 			return response{}, err
+		}
+		if body.has("repeat") {
+			var repeating bool
+			if body.isNull("repeat") || json.Unmarshal(body.raw("repeat"), &repeating) != nil {
+				return response{}, validationError(reason("repeat", "must be true or false"))
+			}
+			change.Once = !repeating
 		}
 		var steps []json.RawMessage
 		if err := json.Unmarshal(body.raw("steps"), &steps); err != nil || steps == nil {

@@ -57,7 +57,7 @@ func writeItemJSONWith(w *jsonout.Writer, queries *taskquery.Queries, item store
 	w.Strings(item.Tags)
 	w.Key("contexts")
 	w.Strings(item.Contexts)
-	if item.Chain.NextID != "" {
+	if item.Chain != nil {
 		w.Key("chain")
 		w.Raw(item.Chain.JSON())
 	}

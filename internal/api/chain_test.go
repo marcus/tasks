@@ -78,3 +78,40 @@ func TestChainRejectsInvalidStepsBeforeWriting(t *testing.T) {
 		}
 	}
 }
+
+func TestOneTimeChainAPI(t *testing.T) {
+	h := newHarness(t)
+	const path = "/api/v1/chains/aaaa0006"
+	const last = "/api/v1/chains/aaaa0002"
+	const steps = `[{"id":"aaaa0006"},{"id":"aaaa0007","delay_days":1},{"id":"aaaa0002"}]`
+	header := func() map[string]string {
+		return h.withIfMatch(fmt.Sprintf("%q", h.get("/api/v1/meta").dig("meta", "store_revision")))
+	}
+	for _, body := range []string{`{"repeat":null,"steps":` + steps + `}`, `{"repeat":"no","steps":` + steps + `}`, `{"repeat":false,"steps":[{"id":"aaaa0006"},{"id":"aaaa0007","delay_days":1}]}`} {
+		assertError(t, h.json("PUT", path, body, header()), 422, "validation_failed")
+	}
+	setup := `{"repeat":false,"steps":` + steps + `}`
+	assertStatus(t, h.json("PUT", path, setup, header()), 200)
+	terminal := h.get("/api/v1/tasks/aaaa0002")
+	if terminal.dig("data", "chain", "next_id") != "" || terminal.dig("data", "chain", "repeating") != false || terminal.dig("data", "available") != false {
+		t.Fatalf("terminal: %s", terminal.Body)
+	}
+	assertStatus(t, h.json("DELETE", last, "", header()), 200)
+	for _, id := range []string{"aaaa0006", "aaaa0007", "aaaa0002"} {
+		if task := h.get("/api/v1/tasks/" + id); task.dig("data", "chain") != nil || task.dig("data", "deferred") != false {
+			t.Fatalf("removal via terminal: %s", task.Body)
+		}
+	}
+	assertStatus(t, h.json("PUT", path, setup, header()), 200)
+	for _, id := range []string{"aaaa0006", "aaaa0007", "aaaa0002"} {
+		answer := h.json("PATCH", "/api/v1/tasks/"+id, `{"state":"DONE"}`, h.withIfMatch(h.etagOf(id)))
+		assertStatus(t, answer, 200)
+		if answer.dig("data", "state") != "DONE" || answer.dig("data", "chain") != nil || answer.dig("data", "closed") != "2026-07-15" {
+			t.Fatalf("finished: %s", answer.Body)
+		}
+	}
+	first := h.get("/api/v1/tasks/aaaa0006")
+	if first.dig("data", "state") != "DONE" || first.dig("data", "scheduled") != "2026-07-03" {
+		t.Fatal("final step restarted the chain")
+	}
+}

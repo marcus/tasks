@@ -382,7 +382,7 @@ func (a *Application) MoveTask(id string, placement store.Placement, label strin
 	})}, true
 }
 
-// ChangeChain configures a cycle or dissolves it, guarded by the store token.
+// ChangeChain configures a task sequence or dissolves it, guarded by the store token.
 func (a *Application) ChangeChain(change store.ChainChange) Outcome {
 	writer, ok := a.store().(ChainWriter)
 	if !ok {

@@ -172,7 +172,9 @@ task merely because it also contains task text.
   - repeat distinct tasks in order: `tasks chain set aaaaaaaa:3 bbbbbbbb cccccccc:5`
                       with real task IDs. The number after an ID is the delay
                       in days after completing it. Omit for immediate handoff.
-                      The final step leads back to the first. Inspect with
+                      The final step leads back to the first. For a sequence
+                      that ends, pass `--once` and omit the final delay.
+                      Completed steps then close normally. Inspect with
                       `tasks chain show <id> --json`. Complete the current step
                       with `done`. Remove the loop with `tasks chain clear <id>`.
   - make it recur:    `tasks recur "<ref>" weekly`  (intervals: 2w/.+1m/…;

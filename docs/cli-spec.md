@@ -808,7 +808,7 @@ deadlines become overdue strictly after their resolved instant and sort by that
 instant; same-day all-day deadlines sort after timed ones. Times affect task
 semantics only. They do not schedule reminders or notifications.
 
-#### Repeating chains
+#### Task chains
 
 ```sh
 tasks chain set aaaaaaaa:3 bbbbbbbb cccccccc:5 --json
@@ -829,20 +829,30 @@ Waiting steps remain undated and unavailable. The chain owns their hold.
 in its notes, remove its start date and time and put it back on hold. The
 successor gets an all-day scheduled date based on the actual local completion
 day. An inbox successor becomes TODO as with ordinary scheduling. The current
-step may be completed early. No task is closed or recreated.
+step may be completed early. In a repeating chain each task keeps its identity
+and stays open.
+
+For a one-time sequence, use `tasks chain set --once aaaaaaaa:3 bbbbbbbb
+cccccccc --json`. Omit the last delay or set it to zero. Completed steps leave
+the chain, enter DONE and can be archived normally. The last step becomes an
+ordinary scheduled task as soon as its predecessor is complete. Completing
+it ends the sequence. One undo restores both sides of a handoff.
 
 Run `set` again with the same current step first to reorder, add or remove
 waiting steps. `clear` takes any member ID. Removed steps become ordinary
 open tasks. Remove the chain before deleting or closing a member or its
 project. Each edit, completion or removal takes one undo.
 
-`chain show --json` returns `store_revision` and `steps` in order starting
-with the current one. Each step has `id`, `title` and `delay_days`. Pass
+`chain show --json` returns `store_revision`, `repeat` and `steps` in order starting
+with the current one. Pass `--once` again when replacing a one-time chain.
+Each step has `id`, `title` and `delay_days`. Pass
 `--if-match <store_revision>` to `set` or `clear` when you want to guard
 the edit against intervening changes. Both return `touched` task resources
 and the new `store_revision` under `--json`. Task JSON carries optional
-`chain` metadata with `next_id`, `delay_days` and `active`.
-HTTP clients use `PUT` or `DELETE /api/v1/chains/{id}`.
+`chain` metadata with `next_id`, `delay_days`, `active` and `repeating`. A one-time
+terminal's `next_id` is empty. HTTP clients use `PUT` or
+`DELETE /api/v1/chains/{id}`. The PUT body accepts `"repeat": false` for
+a sequence that ends.
 
 **Recurrence.** A task *recurs* when it carries a `recur` schedule alongside a
 `scheduled`/`deadline` date. The stamp on the task **is** the next occurrence;

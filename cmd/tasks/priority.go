@@ -135,7 +135,7 @@ func (s *surfaceContext) changeState(args []string, options stateOptions) int {
 	recurringDone := options.recurAware && target == "DONE" && recur.Cookie(item.Recur)
 	noteText := strings.Join(options.notes, "\n")
 
-	chainDone := target == "DONE" && item.Chain.NextID != ""
+	chainDone := target == "DONE" && item.Chain != nil
 	if flags["--dry-run"] && chainDone {
 		if !item.Chain.Active {
 			return abort("complete the current step of the chain first")
@@ -334,7 +334,7 @@ func (s *surfaceContext) patchAndReport(args []string, queries *taskquery.Querie
 	baselines, _ := queries.Snapshot().FieldBaselines(item.ID, []store.PatchField{field})
 	result := settlePatch(writer.PatchTask(item.ID, field, value, baselines[field], label, today))
 	if !result.OK() {
-		if result.Status == store.MutationInvalid && item.Chain.NextID != "" {
+		if result.Status == store.MutationInvalid && item.Chain != nil {
 			summary = defaultText(result.FirstError(), summary)
 		}
 		return mutationResultFailed(result, args, action, summary)

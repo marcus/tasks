@@ -276,8 +276,9 @@ immediately after B and A five days after C. Use real stable IDs and
 distinct open leaf tasks. Only the first can already be scheduled. Do not
 remove deadlines, ordinary repeats, delegation, lead times or existing holds
 to force eligibility. Inspect `tasks chain show <id> --json`. Completing the
-current step with `done` schedules its successor. `tasks chain clear <id>`
-dissolves the loop without deleting any tasks.
+current step with `done` schedules its successor. For a sequence that ends,
+pass `--once` to `chain set` and omit the last delay. Each completed task
+enters DONE. `tasks chain clear <id>` detaches the remaining tasks.
 
 Recurrence is a `recur` cookie alongside the task's date (`.+1w`, `++1m`, `+2d`).
 `recur "<ref>" weekly` (or `2w`, `.+1m`, `every 3 days`) sets it; `off` clears it.

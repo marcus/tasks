@@ -195,7 +195,7 @@ var nestedKeyOrder = map[string][]string{
 	"scheduled_time": {"local", "timezone", "fold"},
 	"deadline_time":  {"local", "timezone", "fold"},
 	DelegationField:  DelegationKeyOrder,
-	"chain":          {"next_id", "delay_days", "active"},
+	"chain":          {"next_id", "delay_days", "active", "repeating"},
 }
 
 // nestedObject applies Ruby's one-level canonical nested-object rule. Temporal

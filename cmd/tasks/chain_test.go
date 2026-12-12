@@ -109,3 +109,69 @@ func TestChainRefusesDamagingEdits(t *testing.T) {
 		}
 	}
 }
+
+func TestOneTimeChainClosesAndArchivesIndependentSteps(t *testing.T) {
+	dir := seedStore(t, chainFixture)
+	run := func(args ...string) cliResult {
+		t.Helper()
+		res := runCLI(t, dir, args...)
+		if res.status != 0 {
+			t.Fatalf("%v: %d %s %s", args, res.status, res.stdout, res.stderr)
+		}
+		return res
+	}
+	show := func(id string) map[string]any {
+		t.Helper()
+		var doc map[string]any
+		res := run("show", id, "--include-done", "--json")
+		if err := json.Unmarshal([]byte(res.stdout), &doc); err != nil {
+			t.Fatal(err)
+		}
+		return doc
+	}
+	run("chain", "set", "--once", "00000001:3", "00000002", "00000003", "--json")
+	initial := storeBytes(t, dir)
+	terminal := show("00000003")
+	marker := terminal["chain"].(map[string]any)
+	if terminal["scheduled"] != nil || terminal["available"] != false || marker["next_id"] != "" || marker["repeating"] != false {
+		t.Fatalf("terminal must wait for its predecessor: %+v", terminal)
+	}
+	view := run("chain", "show", "00000003", "--json")
+	var chain struct {
+		Repeat bool
+		Steps  []struct{ ID string }
+	}
+	if err := json.Unmarshal([]byte(view.stdout), &chain); err != nil || chain.Repeat || len(chain.Steps) != 3 || chain.Steps[0].ID != "00000001" {
+		t.Fatalf("lookup via terminal: %s", view.stdout)
+	}
+	run("done", "00000001")
+	after := storeBytes(t, dir)
+	if a := show("00000001"); a["state"] != "DONE" || a["closed"] != "2026-07-20" || a["chain"] != nil {
+		t.Fatalf("first step: %+v", a)
+	}
+	if b := show("00000002"); b["scheduled"] != "2026-07-23" || b["chain"].(map[string]any)["active"] != true {
+		t.Fatalf("second step: %+v", b)
+	}
+	run("undo")
+	if storeBytes(t, dir) != initial {
+		t.Fatal("undo did not restore the closed task and both links")
+	}
+	run("redo")
+	if storeBytes(t, dir) != after {
+		t.Fatal("redo changed chain state")
+	}
+	run("archive")
+	if strings.Contains(storeBytes(t, dir), `"id":"00000001"`) {
+		t.Fatal("completed step remained live after archive")
+	}
+	run("chain", "show", "00000003")
+	run("state", "00000002", "DONE")
+	if c := show("00000003"); c["scheduled"] != "2026-07-20" || c["chain"] != nil || c["available"] != true {
+		t.Fatalf("final step should be an ordinary task: %+v", c)
+	}
+	run("done", "00000003")
+	if c := show("00000003"); c["state"] != "DONE" || c["chain"] != nil {
+		t.Fatalf("final step should stay done: %+v", c)
+	}
+	run("check", "--all-files")
+}

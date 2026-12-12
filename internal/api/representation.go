@@ -231,7 +231,7 @@ func (c *resourceContext) writeTask(w *jsonout.Writer, item store.Item) {
 	w.Strings(item.Contexts)
 	w.Key("tags")
 	w.Strings(ordinaryTags(item.Tags))
-	if item.Chain.NextID != "" {
+	if item.Chain != nil {
 		w.Key("chain")
 		w.Raw(item.Chain.JSON())
 	}

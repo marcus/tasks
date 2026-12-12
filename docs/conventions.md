@@ -97,15 +97,17 @@ type id parent state priority title tags scheduled scheduled_time deadline deadl
   A fixed value stores a full IANA zone. `fold: 1` selects the later instant
   during a daylight-saving overlap and is omitted otherwise. These objects
   never appear without their matching date.
-- **`chain`** holds `{"next_id":"bbbbbbbb","delay_days":3,"active":true}`
-  in that order. A chain forms a directed loop of at least two distinct open
-  leaf tasks. Exactly one step is active and may have a scheduled start. All
+- **`chain`** holds `{"next_id":"bbbbbbbb","delay_days":3,"active":true,"repeating":true}`
+  in that order. Earlier markers without `repeating` mean true. At least two
+  distinct open leaf tasks form a loop or a one-time sequence. Exactly one step is active and may have a scheduled start. All
   others are undated and carry the `defer` tag. A step cannot also have a
   deadline, recurrence, lead window, delegation, close or rejection marker.
-  A completion puts the current task on hold, removes its start and time,
-  records a completion note and schedules the next step. The next start is the
-  local completion date plus this step's delay in calendar days. See
-  [the CLI contract](cli-spec.md#repeating-chains).
+  In a loop, completion records a note, puts the task on hold and removes
+  its start and time. In a one-time sequence it closes the task and detaches
+  it. The terminal marker omits `next_id`, carries zero delay and detaches
+  when that step starts. Every handoff schedules the successor on the local
+  completion date plus the outgoing delay in calendar days. See
+  [the CLI contract](cli-spec.md#task-chains).
 - **`recur`** — a recurrence schedule on a dated task, in one canonical
   spelling: an org-style interval cookie (`.+1w`, `++1m`, `+2d`) or a calendar
   schedule (`w:mon,wed`, `m:15`, `y:07-04`). Never on a `PROPOSED` task:

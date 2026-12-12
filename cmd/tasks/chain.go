@@ -10,7 +10,7 @@ import (
 	"github.com/marcus/tasks/internal/store"
 )
 
-const chainUsage = "usage: tasks chain set <id>[:days] <id>[:days] ... | chain clear <id> | chain show <id>"
+const chainUsage = "usage: tasks chain set [--once] <id>[:days] <id>[:days] ... | chain clear <id> | chain show <id>"
 
 var chainID = regexp.MustCompile(`^[a-f0-9]{8}$`)
 
@@ -21,7 +21,7 @@ func (s *surfaceContext) chain(args []string) int {
 	if status != 0 {
 		return status
 	}
-	flags, rest, err := takeFlags(rest, "--json")
+	flags, rest, err := takeFlags(rest, "--json", "--once")
 	if err != nil {
 		return abort(err.Error())
 	}
@@ -33,7 +33,10 @@ func (s *surfaceContext) chain(args []string) int {
 	if code := s.refuseUnsupportedSchema(args, action); code != 0 {
 		return code
 	}
-	change := store.ChainChange{Dissolve: verb == "clear"}
+	if flags["--once"] && verb != "set" {
+		return abort(chainUsage)
+	}
+	change := store.ChainChange{Dissolve: verb == "clear", Once: flags["--once"]}
 	switch verb {
 	case "set":
 		for _, text := range rest[1:] {
@@ -72,26 +75,19 @@ func (s *surfaceContext) chain(args []string) int {
 		for _, item := range read.Snapshot.Items() {
 			byID[item.ID] = item
 		}
-		if byID[change.ID].Chain.NextID == "" {
+		ids := read.Snapshot.ChainIDs(change.ID)
+		if len(ids) == 0 {
 			return abort("this task is not part of a chain")
 		}
-		id := change.ID
-		for !byID[id].Chain.Active {
-			id = byID[id].Chain.NextID
-		}
-		ordered := []store.Item{}
-		for first := id; ; {
-			item := byID[id]
-			ordered = append(ordered, item)
-			id = item.Chain.NextID
-			if id == first {
-				break
-			}
+		ordered := make([]store.Item, 0, len(ids))
+		for _, id := range ids {
+			ordered = append(ordered, byID[id])
 		}
 		if flags["--json"] {
 			w := jsonout.New()
 			w.BeginObject()
 			w.KeyStr("store_revision", read.StoreRevision)
+			w.KeyBool("repeat", ordered[0].Chain.Repeating)
 			w.Key("steps")
 			w.BeginArray()
 			for _, item := range ordered {
@@ -106,7 +102,11 @@ func (s *surfaceContext) chain(args []string) int {
 			out(w.String())
 		} else {
 			for i, item := range ordered {
-				out(fmt.Sprintf("%d. %s  %s  → %s", i+1, item.ID, item.Title, chainWait(item.Chain.DelayDays)))
+				line := fmt.Sprintf("%d. %s  %s", i+1, item.ID, item.Title)
+				if item.Chain.NextID != "" {
+					line += "  → " + chainWait(item.Chain.DelayDays)
+				}
+				out(line)
 			}
 		}
 		return 0
@@ -125,7 +125,7 @@ func (s *surfaceContext) chain(args []string) int {
 	}
 	if !flags["--json"] {
 		if change.Dissolve {
-			out("Removed chain. The tasks remain open.")
+			out("Removed chain. Remaining tasks stay open.")
 		} else {
 			out("Current step: " + change.ID)
 		}
