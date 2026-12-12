@@ -128,15 +128,15 @@ func (c CreateCommand) partitionTags() (contexts, ordinary []string) {
 // DeleteCommand is one immutable request to hard-delete a live task —
 // lib/tasks/delete_task.rb.
 //
-// ExpectedRevision is an opaque store-produced value: nil-equivalent ("") skips
-// the optimistic-concurrency check, which is the CLI convenience, while a
-// supplied value guards the whole subtree. Cascade opts into removing a task
-// that still has descendants; deleting never reparents children.
+// ExpectedRevision guards the task, subtree shape and lifecycle. An optional
+// ExpectedStoreRevision also guards edits to descendant content. Cascade
+// opts into removing the whole subtree without reparenting children.
 type DeleteCommand struct {
-	ID               string
-	Cascade          bool
-	ExpectedRevision string
-	HistoryLabel     string
+	ExpectedStoreRevision string
+	ID                    string
+	Cascade               bool
+	ExpectedRevision      string
+	HistoryLabel          string
 }
 
 // ProposalAction is the closed approve/reject vocabulary.

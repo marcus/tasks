@@ -17,12 +17,19 @@ import (
 // BEFORE the mutation and the report is printed from that snapshot — there is
 // nothing left to read them from afterwards.
 func (s *surfaceContext) deleteTask(args []string) int {
-	flags, rest, err := takeFlags(args, "--cascade", "--dry-run", "--json", "--include-done")
+	pin, remaining, pinned, status := takeFlagValue(args, "--store-revision")
+	if status != 0 {
+		return status
+	}
+	if pinned && strings.TrimSpace(pin) == "" {
+		return abort("--store-revision needs a revision (see tasks history --json)")
+	}
+	flags, rest, err := takeFlags(remaining, "--cascade", "--dry-run", "--json", "--include-done")
 	if err != nil {
 		return abort(err.Error())
 	}
 	if len(rest) == 0 || strings.TrimSpace(rest[0]) == "" {
-		return abort("usage: tasks delete <ref> [--cascade] [--dry-run] [--json] [--include-done]")
+		return abort("usage: tasks delete <ref> [--cascade] [--store-revision REV] [--dry-run] [--json] [--include-done]")
 	}
 	ref := rest[0]
 
@@ -54,7 +61,10 @@ func (s *surfaceContext) deleteTask(args []string) int {
 		return 0
 	}
 
-	result := s.writeStore().DeleteTask(item.ID, flags["--cascade"], expectedRevision, "")
+	result := s.writeStore().DeleteTaskAt(item.ID, flags["--cascade"], expectedRevision, "", pin)
+	if pinned && result.Status == store.MutationStale {
+		return mutationResultFailed(result, args, "delete", "the library changed. Review the subtree again before deleting.")
+	}
 	if result.Status == store.MutationConflict {
 		return abort(fmt.Sprintf(
 			"refusing to delete: %s has %s (%d open). Re-run with --cascade to remove the whole subtree.",

@@ -16,20 +16,28 @@ import (
 //     record; a delete may not, because the record it would fix is the one it
 //     is about to remove, and "the file validates now" would then be true for
 //     the wrong reason. Any preflight failure refuses outright.
-//   - The archive is never consulted or written. An archived-only id is simply
-//     not found here, and this is not an alias for CANCELLED.
+//   - The archive contributes to the library revision but is never a delete
+//     target. An archived-only id is absent from the live file.
 //
-// `expectedRevision` is optional; empty skips the concurrency check, which is
-// the CLI's convenience. A supplied revision guards ALL THREE components,
-// unlike an ordinary field edit, because a cascading delete must be refused if
-// the task, its siblings, or any descendant changed since it was read.
+// The optional task revision guards the task, location and subtree lifecycle.
 func (s *Store) DeleteTask(id string, cascade bool, expectedRevision, historyLabel string) MutationResult {
+	return s.DeleteTaskAt(id, cascade, expectedRevision, historyLabel, "")
+}
+
+// DeleteTaskAt additionally checks a supplied library revision inside the
+// lock. This includes descendant notes, which ordinary status changes must
+// leave untouched rather than treating as lifecycle conflicts.
+func (s *Store) DeleteTaskAt(id string, cascade bool, expectedRevision, historyLabel, expectedStoreRevision string) MutationResult {
 	var result MutationResult
 	err := s.withLock(func() error {
 		s.clearRollback()
 		before := s.fileSnapshot()
 		if refusal := s.unsupportedSchemaRefusal(); refusal != nil {
 			result = *refusal
+			return nil
+		}
+		if expectedStoreRevision != "" && expectedStoreRevision != revisionOfSnapshot(before) {
+			result = MutationResult{Status: MutationStale}
 			return nil
 		}
 		if id == "" {
@@ -134,10 +142,8 @@ func (s *Store) DeleteTask(id string, cascade bool, expectedRevision, historyLab
 	return result
 }
 
-// deleteRevisionError compares all three revision components. A cascading
-// delete removes a whole subtree and changes its parent's sibling list, so
-// every part of the fingerprint is in scope — unlike a field edit, which
-// compares only the components its own fields can invalidate.
+// deleteRevisionError compares all three task revision components.
+// Only the optional store token covers every byte of every descendant.
 func deleteRevisionError(current, expected string) MutationStatus {
 	want, ok := revisionParts(expected)
 	if !ok {

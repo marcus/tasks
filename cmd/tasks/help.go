@@ -172,10 +172,10 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"  defer   snooze <ref> [date/time] defer until exact value; omitted means On Hold" + "\n" +
 	"  someday        <ref>             put on indefinite hold (Someday/Maybe)" + "\n" +
 	"  activate       <ref>             make available now (undefer, resume)" + "\n" +
-	"  delete         <ref>             hard-delete a task (no archive). Needs --cascade" + "\n" +
-	"                                   if it has subtasks. Undoable via `undo`;" + "\n" +
-	"                                   usually prefer cancel/archive — this is for" + "\n" +
-	"                                   true mistakes." + "\n" +
+	"  delete         <ref>             remove a mistaken task, undoable via undo" + "\n" +
+	"                                   --cascade also deletes every descendant" + "\n" +
+	"                                   --store-revision REV guards all task content" + "\n" +
+	"                                   For ordinary work use cancel or archive." + "\n" +
 	"" + "\n" +
 	"Delegation (hand a task to a person or to the agent pool):" + "\n" +
 	"  delegate <ref> " + modesPlaceholder + "   agent-ready at that authority" + "\n" +

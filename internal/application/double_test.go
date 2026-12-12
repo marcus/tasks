@@ -362,7 +362,7 @@ func (s *scriptedStore) LastRollback() (string, store.RollbackStage) {
 
 func (s *scriptedStore) LastLockError() string { return s.lockError }
 
-func (s *scriptedStore) DeleteTask(id string, cascade bool, expectedRevision, historyLabel string) store.MutationResult {
+func (s *scriptedStore) DeleteTaskAt(id string, cascade bool, expectedRevision, historyLabel, expectedStoreRevision string) store.MutationResult {
 	detail := "cascade=false"
 	if cascade {
 		detail = "cascade=true"

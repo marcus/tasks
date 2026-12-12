@@ -15,10 +15,10 @@ import (
 // the application's report of what the store did inside the transaction,
 // translated here, never re-derived by comparing reads.
 
-// writeSuccessWithEffects is writeSuccess plus an optional `meta.effects`,
-// present only when the write did something the resource does not show.
+// changed comes from the transaction, even for a successful no-op. The
+// returned library revision alone may belong to a different writer.
 func writeSuccessWithEffects(w *jsonout.Writer, data func(*jsonout.Writer), revision string,
-	effects application.Effects) {
+	changed bool, effects application.Effects) {
 
 	w.BeginObject()
 	w.Key("data")
@@ -26,6 +26,7 @@ func writeSuccessWithEffects(w *jsonout.Writer, data func(*jsonout.Writer), revi
 	w.Key("meta")
 	w.BeginObject()
 	w.KeyStrOrNull("store_revision", revision)
+	w.KeyBool("changed", changed)
 	if effects.Any() {
 		w.Key("effects")
 		writeEffects(w, effects)
@@ -63,7 +64,7 @@ func (s *Server) taskWriteResponse(outcome application.Outcome, id string) (resp
 	}
 	w := jsonout.New()
 	writeSuccessWithEffects(w, func(w *jsonout.Writer) { resources.writeTask(w, item) }, revision,
-		outcome.EffectsFor(id))
+		outcome.Changed(), outcome.EffectsFor(id))
 	return response{
 		status:  200,
 		headers: map[string]string{"etag": etag(resources.revisionFor(item))},

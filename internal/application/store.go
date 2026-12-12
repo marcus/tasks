@@ -172,7 +172,7 @@ type Placer interface {
 
 // Deleter is the undoable hard delete of one live task.
 type Deleter interface {
-	DeleteTask(id string, cascade bool, expectedRevision, historyLabel string) store.MutationResult
+	DeleteTaskAt(id string, cascade bool, expectedRevision, historyLabel, expectedStoreRevision string) store.MutationResult
 }
 
 // ProposalDecider approves or declines one proposal.

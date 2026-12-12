@@ -139,13 +139,13 @@ model {
     }
 
     routes = component 'Routes & Representation' {
-      description 'Explicit dispatch: health, meta (If-None-Match 304 from the revision digest), sections, tasks, chains, follow-up templates, weather confirmations, activate, decisions, delegation, notes, projects and section actions, views (agenda, next, quadrants, inbox, outline), the taskless previews (recurrence explain, date parse, lead explain), history peek and revision-pinned undo/redo, archive preview, sweep and targeted restore, and a capped /events SSE stream. Write effects include touched tasks, skipped follow-ups and recurrence rolls.'
+      description 'Explicit dispatch: health, meta (If-None-Match 304 from the revision digest), sections, tasks, chains, follow-up templates, weather confirmations, activate, decisions, delegation, notes, projects and section actions, views (agenda, next, quadrants, inbox, outline), the taskless previews (recurrence explain, date parse, lead explain), history peek and revision-pinned undo/redo, archive preview, sweep and targeted restore, and a capped /events SSE stream. Task and chain updates report whether they changed the store. Effects cover touched tasks, skipped follow-ups and recurrence rolls.'
       metadata { uid 'api.routes' fractalColor '#B59669' evidence ['internal/api/server.go', 'internal/api/read.go', 'internal/api/parse.go', 'internal/api/write.go', 'internal/api/activate.go', 'internal/api/chain.go', 'internal/api/flow.go', 'internal/api/restore.go', 'internal/api/effects.go', 'internal/api/history.go', 'internal/api/events.go', 'internal/api/views.go', 'internal/api/representation.go', 'internal/api/validate.go', 'docs/api/openapi.yaml'] }
     }
 
     precondition = component 'ETag / If-Match Precondition' {
-      description 'Every task-resource write needs a quoted If-Match (428 missing, 422 malformed); stale is 412 with the current resource. A PATCH of delta members only may send If-Match: * and applies under the store lock. Chain membership and targeted restore use the global revision. Project writes accept an optional global revision.'
-      metadata { uid 'api.precondition' fractalColor '#B59669' evidence ['internal/api/request.go', 'internal/api/write.go', 'internal/api/deltas.go', 'internal/store/project.go', 'docs/api/openapi.yaml', 'docs/adr/0007-concurrency-and-revisions.md'] }
+      description 'Every task-resource write needs a quoted If-Match (428 missing, 422 malformed); stale is 412 with the current resource. A PATCH of delta members only may send If-Match: * and applies under the store lock. Chain membership and targeted restore use the global revision. Project writes and deletes accept an optional global revision, checked inside the write lock.'
+      metadata { uid 'api.precondition' fractalColor '#B59669' evidence ['internal/api/request.go', 'internal/api/write.go', 'internal/api/deltas.go', 'internal/store/project.go', 'internal/store/delete.go', 'docs/api/openapi.yaml', 'docs/adr/0007-concurrency-and-revisions.md'] }
     }
 
     seams = adapter 'Checked Reader & Changeset Seams' {
@@ -244,7 +244,7 @@ model {
 
     core = component 'Store Transactions' {
       description 'Exclusive lock, snapshot, preflight, plan and commit. A completion can schedule the next chain step or create distinct follow-up tasks. The same lock guards open limits and live-first restoration of archived subtrees.'
-      metadata { uid 'store.core' fractalColor '#89A579' evidence ['internal/store/write.go', 'internal/store/chain.go', 'internal/store/flow.go', 'internal/store/mutation.go', 'internal/store/patch.go', 'internal/store/changeset.go', 'internal/store/placement.go', 'internal/store/delegation.go', 'internal/store/archive.go', 'internal/store/restore.go', 'internal/store/project.go', 'internal/store/repair.go'] }
+      metadata { uid 'store.core' fractalColor '#89A579' evidence ['internal/store/write.go', 'internal/store/chain.go', 'internal/store/flow.go', 'internal/store/mutation.go', 'internal/store/delete.go', 'internal/store/patch.go', 'internal/store/changeset.go', 'internal/store/placement.go', 'internal/store/delegation.go', 'internal/store/archive.go', 'internal/store/restore.go', 'internal/store/project.go', 'internal/store/repair.go'] }
     }
 
     lock = component 'Advisory Store Lock' {

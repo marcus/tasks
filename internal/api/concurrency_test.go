@@ -367,3 +367,69 @@ func TestRollbackStageIsSurfacedRatherThanFlattened(t *testing.T) {
 		t.Error("the read refusal leaks the store path")
 	}
 }
+
+// A client must not treat an unrelated writer's journal tip as a receipt
+// for a no-op. The global revision changed since it loaded the task.
+func TestNoOpPatchReportsWhoChangedTheStore(t *testing.T) {
+	h := newHarness(t)
+	other := newHarnessSharing(t, h)
+	path := "/api/v1/tasks/" + fixEval
+	first := h.get(path)
+	changed := other.json("PATCH", "/api/v1/tasks/"+fixTravel, `{"append_body":"other writer"}`, other.withIfMatch(other.etagOf(fixTravel)))
+	assertStatus(t, changed, 200)
+	if changed.dig("meta", "changed") != true {
+		t.Fatal(changed.Body)
+	}
+	history := h.get("/api/v1/history")
+	noop := h.json("PATCH", path, `{"title":"Midyear self-eval"}`, h.withIfMatch(first.etag()))
+	assertStatus(t, noop, 200)
+	if noop.dig("meta", "changed") != false || noop.dig("meta", "store_revision") != changed.dig("meta", "store_revision") || noop.dig("meta", "store_revision") == first.dig("meta", "store_revision") {
+		t.Fatalf("a different writer changed the library, but this write did nothing: %s", noop.Body)
+	}
+	if after := h.get("/api/v1/history"); after.Body != history.Body {
+		t.Fatal("no-op moved journal tip")
+	}
+}
+
+// Change a grandchild's notes after the handler's final read. Checking the
+// store revision in the HTTP layer alone would lose this edit.
+func TestCascadeDeleteGuardsInterveningChildContentInsideLock(t *testing.T) {
+	h := newHarness(t)
+	other := newHarnessSharing(t, h)
+	path := "/api/v1/tasks/" + fixPR
+	parent := h.get(path)
+	pin := parent.dig("meta", "store_revision").(string)
+	for _, suffix := range []string{"", "%20"} {
+		assertError(t, h.json("DELETE", path+"?cascade=true&store_revision="+suffix, "", h.withIfMatch(parent.etag())), 422, "validation_failed")
+	}
+	original := h.server.options.Read
+	edited := ""
+	h.server.options.Read = func() (CheckedRead, error) {
+		h.server.options.Read = original
+		before, err := original()
+		note := other.json("PATCH", "/api/v1/tasks/"+fixGrand, `{"append_body":"important new notes"}`, other.withIfMatch(other.etagOf(fixGrand)))
+		assertStatus(t, note, 200)
+		edited = string(other.storeBytes())
+		return before, err
+	}
+	stale := h.json("DELETE", path+"?cascade=true&store_revision="+pin, "", h.withIfMatch(parent.etag()))
+	assertError(t, stale, 412, "stale_revision")
+	if edited == "" || !strings.Contains(edited, "important new notes") || string(h.storeBytes()) != edited {
+		t.Fatal("deleted a concurrent edit")
+	}
+	if got := h.etagOf(fixPR); got != parent.etag() {
+		t.Fatal("a child note changed the parent's task revision")
+	}
+
+	// Scope stays narrow for a state change, which preserves those notes.
+	closed := h.json("PATCH", path, `{"state":"DONE"}`, h.withIfMatch(parent.etag()))
+	assertStatus(t, closed, 200)
+	if !strings.Contains(string(h.storeBytes()), "important new notes") {
+		t.Fatal("closing overwrote the note")
+	}
+	deleted := h.json("DELETE", path+"?cascade=true&store_revision="+h.storeRevision(), "", h.withIfMatch(closed.etag()))
+	assertStatus(t, deleted, 200)
+	if !strings.Contains(deleted.Body, "important new notes") {
+		t.Fatal("deleted response omitted the confirmed notes")
+	}
+}

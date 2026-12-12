@@ -210,7 +210,9 @@ task merely because it also contains task text.
   - delete a task:    `tasks delete "<ref>"`  (hard delete; add `--cascade`
                       if it has subtasks) — usually `cancel`/`archive` is the
                       right call; reach for `delete` only for a true mistake.
-                      Undoable via `tasks undo`.
+                      Undoable via `tasks undo`. For a cascade take
+                      `store_revision` from `tasks history --json` before
+                      review and pass it with `--store-revision`.
   (full command set + roadmap: `docs/cli-spec.md`)
 - When you give an `INBOX` item a date, the CLI already promotes it to `TODO`
   (dated = processed) — no extra step.
