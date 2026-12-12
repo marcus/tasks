@@ -77,6 +77,9 @@ func (j *Journal) Record(label string, before, after Snapshot, coalesceKey strin
 		return false
 	}
 	state.Label = &label
+	// A normal edit discards the redo tail. Keep evidence of an undone
+	// legacy sync in the new branch so it cannot publish accidental deletes.
+	state.SyncDetached = index.SyncBlocked()
 	if repair {
 		yes := true
 		state.Repair = &yes
@@ -212,6 +215,9 @@ func (j *Journal) renderIndex(cursor int, states []State) string {
 		}
 		if state.CoalesceKey != nil && *state.CoalesceKey != "" {
 			members = append(members, [2]string{"coalesce_key", quote(*state.CoalesceKey)})
+		}
+		if state.SyncDetached {
+			members = append(members, [2]string{"sync_detached", "true"})
 		}
 		if state.CoalesceScope != nil && *state.CoalesceScope != "" {
 			members = append(members, [2]string{"coalesce_scope", quote(*state.CoalesceScope)})

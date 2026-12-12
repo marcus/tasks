@@ -124,3 +124,20 @@ func TestSyncFrameLimitKeepsOrdinaryRequestsSmall(t *testing.T) {
 		}
 	}
 }
+
+func TestSyncExportRequiresPriorArchiveWhenPresent(t *testing.T) {
+	host, _ := transferFixture(t)
+	pair := transferCall(t, host, map[string]any{"sync": "export"}, 200).Body.Data
+	archive := "{\"type\":\"meta\",\"version\":2}\n"
+	base := store.SyncPair{Live: pair.Live, Archive: &archive, Revision: store.StoreRevisionForContents([]byte(pair.Live), []byte(archive))}
+	checked := func(value any, status int) transferred {
+		return transferCall(t, host, map[string]any{"sync": "export", "body": map[string]any{"base": value}}, status)
+	}
+	checked(nil, 200)
+	checked(pair, 200)
+	if refused := checked(base, 409); refused.Body.Error.Code != "archive_missing" || refused.Body.Data.Live != "" {
+		t.Fatal("lost archive was published")
+	}
+	base.Revision = "invalid"
+	checked(base, 422)
+}

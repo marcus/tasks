@@ -18,6 +18,7 @@ const Version = 1
 // that moment, plus the label of the mutation that produced it. states[0] is
 // the baseline and carries no label.
 type State struct {
+	SyncDetached  bool    `json:"sync_detached,omitempty"`
 	OrgSHA        *string `json:"org_sha"`
 	ArchiveSHA    *string `json:"archive_sha"`
 	Label         *string `json:"label,omitempty"`
@@ -31,6 +32,24 @@ type State struct {
 type Index struct {
 	Cursor int
 	States []State
+}
+
+// SyncCheckpoint is the label used by both current and older clients.
+// Keep the snapshots as a recovery point but never turn received records
+// into local deletions through an ordinary undo.
+const SyncCheckpoint = "sync library"
+
+func (s State) syncCheckpoint() bool { return s.Label != nil && *s.Label == SyncCheckpoint }
+
+// SyncBlocked catches an older client's undo even after later edits have
+// replaced the redo branch. Redoing the original sync clears a pending undo.
+func (index Index) SyncBlocked() bool {
+	for i, s := range index.States {
+		if s.SyncDetached || (i > index.Cursor && s.syncCheckpoint()) {
+			return true
+		}
+	}
+	return false
 }
 
 // Snapshot is the bytes of both files at one moment. A nil half means that file
@@ -163,6 +182,13 @@ func (j *Journal) Plan(delta int) (Step, bool) {
 	if to < 0 || to > len(index.States)-1 {
 		return Step{}, false
 	}
+	if to < from {
+		for _, state := range index.States[to+1 : from+1] {
+			if state.syncCheckpoint() {
+				return Step{}, false
+			}
+		}
+	}
 	// The label lives on the higher-indexed of the two states — the mutation
 	// that sits BETWEEN them, which undo reverts and redo replays.
 	tipIndex := from
@@ -206,7 +232,7 @@ func equalIndex(left, right Index) bool {
 }
 
 func equalState(left, right State) bool {
-	if !equalOptional(left.OrgSHA, right.OrgSHA) ||
+	if left.SyncDetached != right.SyncDetached || !equalOptional(left.OrgSHA, right.OrgSHA) ||
 		!equalOptional(left.ArchiveSHA, right.ArchiveSHA) ||
 		!equalOptional(left.Label, right.Label) ||
 		!equalOptional(left.CoalesceKey, right.CoalesceKey) ||

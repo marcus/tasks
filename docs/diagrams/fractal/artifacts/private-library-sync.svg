@@ -10,30 +10,30 @@
     <text x="70" y="88" text-anchor="start" font-size="34" fill="#292927"><tspan x="70" dy="0">Reconcile Changes from Two Devices</tspan></text>
     <text x="70" y="126" text-anchor="start" font-size="15" fill="#74746f"><tspan x="70" dy="0">The app supplies authenticated library data and a shared base. Private frames reach the checked store directly. There is no HTTP route for sync.</tspan></text>
   </g>
-  <g font-family="Arial, Helvetica, sans-serif" transform="translate(210.32392894461861 190) scale(0.7941483803552769)"><g data-column="host" data-members="host" data-elements="external.stdio_client">
+  <g font-family="Arial, Helvetica, sans-serif" transform="translate(221.8930041152263 190) scale(0.7818930041152263)"><g data-column="host" data-members="host" data-elements="external.stdio_client">
     <rect x="102" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
     <text x="224" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="224" dy="0">Host</tspan></text>
-    <path d="M224 76V887" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <path d="M224 76V902" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-column="frame" data-members="frame" data-elements="api.stdio">
     <rect x="390" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
     <text x="512" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="512" dy="0">Private Frame</tspan></text>
-    <path d="M512 76V887" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <path d="M512 76V902" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-column="app" data-members="app" data-elements="application.commands">
     <rect x="678" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#739886" stroke-width="2"/>
     <text x="800" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="800" dy="0">Application</tspan></text>
-    <path d="M800 76V887" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <path d="M800 76V902" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-column="store" data-members="store" data-elements="store.core">
     <rect x="966" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
     <text x="1088" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1088" dy="0">Store Transaction</tspan></text>
-    <path d="M1088 76V887" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <path d="M1088 76V902" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-column="merge" data-members="merge" data-elements="store.merge">
     <rect x="1254" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
     <text x="1376" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1376" dy="0">In-Memory Merge</tspan></text>
-    <path d="M1376 76V887" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <path d="M1376 76V902" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-column="journal" data-members="journal" data-elements="store.journal">
     <rect x="1542" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
     <text x="1664" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1664" dy="0">Undo Journal</tspan></text>
-    <path d="M1664 76V887" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <path d="M1664 76V902" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-row-id="submit" data-message-ids="submit" data-participant-ids="host,frame" data-row-type="message" data-kind="call">
       <rect x="188" y="118" width="360" height="34" rx="7" fill="#f8f8f6"/>
       <text x="368" y="141" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="368" dy="0">Send the base, remote pair and local revision</tspan></text>
@@ -70,25 +70,25 @@
 
       <path d="M 1088 591 H 1136 Q 1142 591 1142 597 V 605 Q 1142 611 1136 611 H 1096" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
     </g><g data-row-id="undo" data-message-ids="undo" data-participant-ids="store,journal" data-row-type="message" data-kind="call">
-      <rect x="1196" y="636" width="360" height="34" rx="7" fill="#f8f8f6"/>
-      <text x="1376" y="659" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1376" dy="0">Save the old and new file pairs as one undo step</tspan></text>
+      <rect x="1196" y="636" width="360" height="49" rx="7" fill="#f8f8f6"/>
+      <text x="1376" y="659" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1376" dy="0">Save the old and new pairs at a protected</tspan><tspan x="1376" dy="17">checkpoint</tspan></text>
 
-      <path d="M1088 675H1656" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+      <path d="M1088 690H1656" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
     </g><g data-row-id="outcome" data-message-ids="outcome" data-participant-ids="store,app" data-row-type="message" data-kind="return">
-      <rect x="764" y="700" width="360" height="34" rx="7" fill="#f8f8f6"/>
-      <text x="944" y="723" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="944" dy="0">Verified pair and local change status</tspan></text>
+      <rect x="764" y="715" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="944" y="738" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="944" dy="0">Verified pair and local change status</tspan></text>
 
-      <path d="M1088 739H808" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+      <path d="M1088 754H808" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
     </g><g data-row-id="reply" data-message-ids="reply" data-participant-ids="app,frame" data-row-type="message" data-kind="return">
-      <rect x="476" y="764" width="360" height="34" rx="7" fill="#f8f8f6"/>
-      <text x="656" y="787" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="656" dy="0">Encode the resulting pair</tspan></text>
+      <rect x="476" y="779" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="656" y="802" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="656" dy="0">Encode the resulting pair</tspan></text>
 
-      <path d="M800 803H520" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+      <path d="M800 818H520" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
     </g><g data-row-id="handoff" data-message-ids="handoff" data-participant-ids="frame,host" data-row-type="message" data-kind="return">
-      <rect x="188" y="828" width="360" height="49" rx="7" fill="#f8f8f6"/>
-      <text x="368" y="851" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="368" dy="0">The host now owns encryption and conditional</tspan><tspan x="368" dy="17">publication</tspan></text>
+      <rect x="188" y="843" width="360" height="49" rx="7" fill="#f8f8f6"/>
+      <text x="368" y="866" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="368" dy="0">The host now owns encryption and conditional</tspan><tspan x="368" dy="17">publication</tspan></text>
 
-      <path d="M512 882H232" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+      <path d="M512 897H232" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
     </g></g>
   <g font-family="Arial, Helvetica, sans-serif" data-export-layer="footer">
     <path d="M70 992H1850" stroke="#ddddda"/>

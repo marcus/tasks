@@ -57,11 +57,6 @@ func reconcileLibrary(base, local, remote syncLibrary) (journal.Snapshot, bool) 
 		default:
 			return empty, false
 		}
-		// Archive records leave by restoration. An unexplained missing
-		// archive must never delete the other side’s only historical copy.
-		if b[id] == SourceArchive && dest == "" && (local.archive == nil || remote.archive == nil) {
-			return empty, false
-		}
 		if dest != "" {
 			expected[id] = dest
 		}

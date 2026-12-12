@@ -420,7 +420,7 @@
         { "type": "message", "id": "combine", "from": "store", "to": "merge", "title": "Reconcile each file against its shared base", "kind": "call" },
         { "type": "message", "id": "records", "from": "merge", "to": "store", "title": "Candidate records and merge decisions", "kind": "return" },
         { "type": "message", "id": "verify", "from": "store", "to": "store", "title": "Check all edits, install destinations first and verify bytes", "kind": "call" },
-        { "type": "message", "id": "undo", "from": "store", "to": "journal", "title": "Save the old and new file pairs as one undo step", "kind": "call" },
+        { "type": "message", "id": "undo", "from": "store", "to": "journal", "title": "Save the old and new pairs at a protected checkpoint", "kind": "call" },
         { "type": "message", "id": "outcome", "from": "store", "to": "app", "title": "Verified pair and local change status", "kind": "return" },
         { "type": "message", "id": "reply", "from": "app", "to": "frame", "title": "Encode the resulting pair", "kind": "return" },
         { "type": "message", "id": "handoff", "from": "frame", "to": "host", "title": "The host now owns encryption and conditional publication", "kind": "return" }

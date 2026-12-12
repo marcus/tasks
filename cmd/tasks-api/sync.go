@@ -50,8 +50,23 @@ func (e *engine) syncFrame(frame stdioRequest) stdioResponse {
 	var request *store.SyncMerge
 	switch frame.Sync {
 	case "export":
-		if frame.Body != nil || frame.IfMatch != nil {
-			return frameError(400, "malformed_request", "Export accepts no body or precondition.")
+		if frame.IfMatch != nil {
+			return frameError(400, "malformed_request", "Export takes no precondition.")
+		}
+		if frame.Body != nil {
+			var body struct {
+				Base json.RawMessage `json:"base"`
+			}
+			if !strictObject(frame.Body, &body) || body.Base == nil {
+				return frameError(422, "validation_failed", "Supply the last shared library as base.")
+			}
+			if string(body.Base) != "null" {
+				base, ok := decodePair(body.Base)
+				if !ok {
+					return frameError(422, "validation_failed", "The base pair is incomplete.")
+				}
+				request = &store.SyncMerge{Base: &base, ExportOnly: true}
+			}
 		}
 	case "merge":
 		request = &store.SyncMerge{}
@@ -91,6 +106,10 @@ func (e *engine) syncFrame(frame stdioRequest) stdioResponse {
 		return frameError(412, "stale_revision", "The local library changed. Read it again.")
 	case store.MutationInvalid:
 		return frameError(422, "validation_failed", "A sync pair failed validation or its revision does not match.")
+	case store.SyncArchiveMissing:
+		return frameError(409, "archive_missing", "An archive is missing. Recover the missing file before syncing.")
+	case store.SyncDetached:
+		return frameError(409, "sync_detached", "A previous sync was undone. Restore the synced library before publishing.")
 	case store.MutationConflict:
 		return frameError(409, "sync_conflict", "The libraries contain conflicting changes. Review both before syncing.")
 	case store.MutationStoreInvalid:

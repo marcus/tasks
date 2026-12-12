@@ -17,7 +17,11 @@ type SyncPair struct {
 	Revision string  `json:"revision"`
 }
 
+const SyncArchiveMissing MutationStatus = "archive_missing"
+const SyncDetached MutationStatus = "sync_detached"
+
 type SyncMerge struct {
+	ExportOnly       bool
 	ExpectedRevision string
 	Base             *SyncPair // nil only for first link
 	Remote           SyncPair
@@ -73,12 +77,37 @@ func (s *Store) syncInput(p SyncPair) (syncLibrary, bool) {
 	return lib, lib.validFiles()
 }
 
-// SyncLibrary exports when request is nil. For a merge, the read, pin
-// comparison, reconciliation and verified transfer share one exclusive lock.
+// A missing archive is ambiguous unless all prior records demonstrably
+// moved back to the live file, as when undoing an initial archive sweep.
+func missingSyncArchive(base, side syncLibrary) bool {
+	if base.archive == nil {
+		return false
+	}
+	archive := recordsByID(side.archive)
+	live := recordsByID(side.live)
+	proved := false
+	for _, prior := range base.archive {
+		if prior.String("type") == "meta" {
+			continue
+		}
+		if preserved, ok := archive[prior.String("id")]; ok && preserved.String("type") == prior.String("type") {
+			continue
+		}
+		row, ok := live[prior.String("id")]
+		if !ok || row.String("type") != prior.String("type") || row.Has("archived") || row.Has("archived_parent") {
+			return true
+		}
+		proved = true
+	}
+	return side.archive == nil && !proved
+}
+
+// SyncLibrary exports when request is nil or ExportOnly is true. For a
+// merge the read, pin comparison, reconciliation and transfer share one lock.
 func (s *Store) SyncLibrary(request *SyncMerge) SyncResult {
 	var answer SyncResult
 	lock := s.withSharedLock
-	if request != nil {
+	if request != nil && !request.ExportOnly {
 		lock = s.withLock
 	}
 	err := lock(func() error {
@@ -102,19 +131,19 @@ func (s *Store) SyncLibrary(request *SyncMerge) SyncResult {
 			before.Archive = &value
 		}
 		current := syncPairFrom(before)
+		if s.journal().Load().SyncBlocked() {
+			answer.Status = SyncDetached
+			return nil
+		}
 		if request == nil {
 			answer = SyncResult{MutationNoChange, current}
 			return nil
 		}
-		if request.ExpectedRevision != current.Revision {
+		if !request.ExportOnly && request.ExpectedRevision != current.Revision {
 			answer.Status = MutationStale
 			return nil
 		}
-		remote, ok := s.syncInput(request.Remote)
-		if !ok {
-			answer.Status = MutationInvalid
-			return nil
-		}
+		var ok bool
 		base := syncLibrary{live: []record.Record{metaRecord()}}
 		if request.Base != nil {
 			base, ok = s.syncInput(*request.Base)
@@ -122,6 +151,23 @@ func (s *Store) SyncLibrary(request *SyncMerge) SyncResult {
 				answer.Status = MutationInvalid
 				return nil
 			}
+		}
+		if missingSyncArchive(base, local) {
+			answer.Status = SyncArchiveMissing
+			return nil
+		}
+		if request.ExportOnly {
+			answer = SyncResult{MutationNoChange, current}
+			return nil
+		}
+		remote, ok := s.syncInput(request.Remote)
+		if !ok {
+			answer.Status = MutationInvalid
+			return nil
+		}
+		if missingSyncArchive(base, remote) {
+			answer.Status = SyncArchiveMissing
+			return nil
 		}
 		if request.Remote.Revision == current.Revision || (request.Base != nil && request.Base.Revision == request.Remote.Revision) {
 			answer = SyncResult{MutationNoChange, current}
@@ -184,7 +230,7 @@ func (s *Store) installSync(before, after journal.Snapshot) bool {
 	}
 	// Before replacing the local library with remote changes, the host
 	// requires a recoverable undo. Restore both files if it cannot be kept.
-	if s.postWriteFailure() != "" || !s.journal().Record("sync library", before, after, "", false) {
+	if s.postWriteFailure() != "" || !s.journal().Record(journal.SyncCheckpoint, before, after, "", false) {
 		_ = s.restore(before)
 		return false
 	}
