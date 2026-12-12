@@ -322,6 +322,8 @@ func (s *Server) dispatch(request *http.Request, requestID string) (response, er
 		return s.historyStep(request, -1, "undo")
 	case method == http.MethodPost && path == "/api/v1/history/redo":
 		return s.historyStep(request, 1, "redo")
+	case method == http.MethodGet && path == "/api/v1/archive/sections":
+		return s.archiveSections(request)
 	case method == http.MethodGet && path == "/api/v1/archive-preview":
 		return s.archivePreview(request, requestID)
 	case method == http.MethodPost && path == "/api/v1/archive-sweeps":
@@ -332,6 +334,9 @@ func (s *Server) dispatch(request *http.Request, requestID string) (response, er
 		return s.explainLead(request)
 	}
 
+	if match := restorePath.FindStringSubmatch(path); match != nil && (method == http.MethodGet || method == http.MethodPost) {
+		return s.restoreArchived(request, match[1])
+	}
 	if match := flowPath.FindStringSubmatch(path); match != nil && (method == http.MethodPut || method == http.MethodDelete) {
 		return s.changeFollowups(request, match[1])
 	}
@@ -479,7 +484,7 @@ var literalRoutes = map[string]bool{
 	"/healthz": true, "/readyz": true, "/api/v1/meta": true, "/api/v1/sections": true,
 	"/api/v1/tasks": true, "/api/v1/projects": true, explainPath: true,
 	"/api/v1/history": true, "/api/v1/history/undo": true, "/api/v1/history/redo": true,
-	"/api/v1/archive-preview": true, "/api/v1/archive-sweeps": true, eventsPath: true,
+	"/api/v1/archive/sections": true, "/api/v1/archive-preview": true, "/api/v1/archive-sweeps": true, eventsPath: true,
 	datesParsePath: true, leadExplainPath: true,
 }
 
@@ -491,6 +496,9 @@ func routeName(path string) string {
 	}
 	if match := actionRoute.FindStringSubmatch(path); match != nil {
 		return "/api/v1/tasks/{id}/" + match[1]
+	}
+	if restorePath.MatchString(path) {
+		return "/api/v1/archive/{id}/restore"
 	}
 	if flowPath.MatchString(path) {
 		return "/api/v1/flows/{id}"

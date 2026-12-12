@@ -293,8 +293,7 @@ func archivePlanFor(records []record.Record, today string) archivePlan {
 
 		// The root leaves its parent behind — it no longer hangs under a live
 		// section — and gains the day it was swept.
-		group[0].Delete("parent")
-		group[0].SetString("archived", today)
+		detachForArchive(&group[0], today)
 
 		tasks := 0
 		for _, child := range group {
@@ -397,6 +396,10 @@ func archiveRetryRecord(expected, actual record.Record) bool {
 	want.Delete(record.LineKey)
 	have.Delete(record.LineKey)
 	if want.Has("archived") && have.Has("archived") {
+		// An interrupted pre-upgrade sweep has no destination metadata.
+		if !have.Has("archived_parent") {
+			want.Delete("archived_parent")
+		}
 		value, _ := have.Get("archived")
 		want.Set("archived", value)
 	}

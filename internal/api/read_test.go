@@ -121,6 +121,9 @@ func TestAdvertisedCapabilitiesAreReallyRouted(t *testing.T) {
 	assertStatus(t, h.get("/api/v1/tasks?link=https://example.com/"), 200)
 	assertStatus(t, h.get("/api/v1/tasks/dddd0001"), 200)
 
+	assertStatus(t, h.get("/api/v1/archive/sections"), 200)
+	assertStatus(t, h.get("/api/v1/archive/dddd0001/restore"), 200)
+	assertError(t, h.json("POST", "/api/v1/archive/dddd0001/restore", "", nil), 428, "missing_precondition")
 	assertError(t, h.json("PUT", "/api/v1/flows/"+fixPlants, "{}", nil), 428, "missing_precondition")
 	assertError(t, h.json("DELETE", "/api/v1/flows/"+fixPlants, "", nil), 428, "missing_precondition")
 	assertError(t, h.json("POST", "/api/v1/tasks/"+fixPlants+"/weather_ready", "", nil), 428, "missing_precondition")
@@ -135,7 +138,7 @@ func TestAdvertisedCapabilitiesAreReallyRouted(t *testing.T) {
 	proven := map[string]bool{
 		"undo": true, "redo": true, "archive_sweep": true, "events": true, "projects": true,
 		"views": true, "outline": true, "date_parse": true, "lead_explain": true,
-		"activate": true, "patch_deltas": true, "link_filter": true, "archive_fallback": true, "chains": true, "flows": true,
+		"activate": true, "patch_deltas": true, "link_filter": true, "archive_fallback": true, "chains": true, "flows": true, "archive_restore": true,
 	}
 	for capability, value := range capabilities {
 		if value == true && !proven[capability] {

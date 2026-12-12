@@ -270,6 +270,12 @@ occurrence** rather than today, so `capture "clean gutters" --recur y:06-01
 --lead 17d` needs no date flag: it anchors on June 1 and hides until May 15.
 Without a lead, a dateless recurring capture still starts repeating today.
 
+To restore a specific archived task or section, inspect `tasks restore <id>
+--dry-run --json`. Review the destination, state and descendants and pass
+the returned `meta.store_revision` via `--if-match` when applying. Use
+`--keep-closed` on both calls to retain the root's status. List sections
+with `tasks restore --sections --json`. Restore only the requested subtree.
+
 For branching follow-ups, inspect `tasks flow show <id> --json`. Use
 `tasks flow set <id> --file -` with a JSON graph of `current_id` and `steps`.
 Each step has `id`, `title`, optional `checklist`, `max_open` and `next` edges

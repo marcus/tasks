@@ -399,8 +399,7 @@ func (s *Store) ArchiveProjectAt(id, today, expected string) ([]string, Mutation
 				return false
 			}
 		}
-		span[0].Delete("parent")
-		span[0].SetString("archived", today)
+		detachForArchive(&span[0], today)
 		kept := append(append([]record.Record{}, records[:index]...), records[end:]...)
 
 		archived := freshRecords(s.archive)

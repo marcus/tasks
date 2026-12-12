@@ -81,6 +81,12 @@ func validate(records []record.Record, errors *[]Entry, warnings *[]Entry, dupli
 		}
 
 		checkID(parsed, errors, duplicates)
+		if parsed.Has("archived_parent") {
+			parent := parsed.String("archived_parent")
+			if !parsed.Truthy("archived") || parsed.Truthy("parent") || (parent != "root" && !idPattern.MatchString(parent)) {
+				*errors = append(*errors, Entry{line, "archived_parent must identify the former parent of an archived root"})
+			}
+		}
 		checkKeys(parsed, warnings)
 		stack = checkParent(parsed, seen, stack, errors)
 

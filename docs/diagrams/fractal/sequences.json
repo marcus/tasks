@@ -315,6 +315,35 @@
       ]
     },
     {
+      "id": "archive-restore",
+      "title": "Restore One Archived Subtree",
+      "description": "A project survives. A task returns to it with its descendants and original IDs. The archive copy remains until the destination is verified.",
+      "provenance": "Authored from internal/api/restore.go, internal/application/restore.go, internal/store/restore.go and internal/store/restore_test.go.",
+      "status": "current",
+      "participants": [
+        { "id": "client", "element": "external.http_client", "title": "Local Client" },
+        { "id": "api", "element": "api.routes", "title": "Restore API" },
+        { "id": "app", "element": "application.commands", "title": "Application" },
+        { "id": "store", "element": "store.core", "title": "Checked Store" },
+        { "id": "atomic", "element": "store.atomic", "title": "File Replacement" },
+        { "id": "journal", "element": "store.journal", "title": "Undo Journal" }
+      ],
+      "steps": [
+        { "type": "message", "id": "preview", "from": "client", "to": "api", "title": "GET the archived task’s restore preview", "kind": "call" },
+        { "type": "message", "id": "request-plan", "from": "api", "to": "app", "title": "Preview the selected ID", "kind": "call" },
+        { "type": "message", "id": "plan", "from": "app", "to": "store", "title": "Find the original parent under a shared lock", "kind": "call" },
+        { "type": "message", "id": "plan-result", "from": "store", "to": "app", "title": "Destination, subtree and library revision", "kind": "return" },
+        { "type": "message", "id": "summary", "from": "app", "to": "api", "title": "Verified restore plan", "kind": "return" },
+        { "type": "message", "id": "inspect", "from": "api", "to": "client", "title": "Show project, new state and descendant count", "kind": "return" },
+        { "type": "message", "id": "post", "from": "client", "to": "api", "title": "POST with the preview’s store revision", "kind": "call" },
+        { "type": "message", "id": "guard", "from": "api", "to": "app", "title": "Require If-Match", "kind": "call" },
+        { "type": "message", "id": "write", "from": "app", "to": "store", "title": "Recheck the revision and plan under an exclusive lock", "kind": "call" },
+        { "type": "message", "id": "live", "from": "store", "to": "atomic", "title": "Install the live subtree first and verify the bytes", "kind": "call" },
+        { "type": "message", "id": "archive", "from": "store", "to": "atomic", "title": "Remove only those records from the archive and verify", "kind": "call" },
+        { "type": "message", "id": "history", "from": "store", "to": "journal", "title": "Keep both file pairs in one undo step", "kind": "call" }
+      ]
+    },
+    {
       "id": "flow-completion",
       "title": "Two Branches Can Create the Same Follow-Up",
       "description": "A has already created B and C. Each branch points to template D. Without an open limit both completions produce distinct tasks.",

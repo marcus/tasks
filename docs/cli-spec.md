@@ -808,6 +808,34 @@ deadlines become overdue strictly after their resolved instant and sort by that
 instant; same-day all-day deadlines sort after timed ones. Times affect task
 semantics only. They do not schedule reminders or notifications.
 
+#### Restore an archived task or section
+
+```sh
+tasks restore --sections --json
+tasks restore aaaaaaaa --dry-run --json
+tasks restore aaaaaaaa --if-match "$revision" --json
+```
+
+Use the archived ID of the task or section. Preview with `--dry-run`.
+Inspect `data.destination_title`, `data.fallback`, `data.state` and
+`data.descendant_count`. Pass the preview’s `meta.store_revision` to
+`--if-match` to reject intervening changes. Without that flag the CLI
+reads the revision immediately before writing. `--keep-closed` preserves
+the selected record's status. Use the same flags when previewing and
+applying. HTTP offers `GET /archive/sections` plus `GET` and `POST` on
+`/archive/{id}/restore` with optional `?keep_closed=true`. POST requires
+the quoted preview revision in If-Match and an empty body.
+
+Restoring moves that record and its descendants. IDs, notes, dates and
+descendant statuses survive. A selected closed task reopens in TODO or
+INBOX. A declined proposal returns to PROPOSED. A selected closed section
+reopens. The original parent is preferred when present, open and eligible.
+If absent, still archived or unknown on a legacy record, tasks go to Inbox
+and sections go to Projects. The write can create a missing fallback
+heading. A name collision between sections, duplicate live ID, unusable
+fallback or excessive subtree depth stops the move. One undo restores
+both files.
+
 #### Follow-up tasks
 
 ```sh

@@ -182,6 +182,7 @@ paths:
                         undo: true
                         redo: true
                         archive_sweep: true
+                        archive_restore: true
                         events: true
                         views: true
                         activate: true
@@ -3377,6 +3378,86 @@ paths:
         "503":
           $ref: "#/components/responses/StoreInvalid"
 
+  /archive/sections:
+    get:
+      tags: [archive]
+      operationId: archivedSections
+      summary: List archived sections, including empty projects and nested headings.
+      responses:
+        "200":
+          description: Sections in physical order, with counts across each subtree.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, title, parent_id, state, archived_on, task_count]
+                      properties:
+                        id: { $ref: "#/components/schemas/TaskId" }
+                        title: { type: string }
+                        parent_id: { type: [string, "null"], description: Parent within the archive. }
+                        state: { type: [string, "null"] }
+                        archived_on: { type: [string, "null"], format: date }
+                        task_count: { type: integer, minimum: 0 }
+                  meta: { $ref: "#/components/schemas/ResponseMeta" }
+        "503": { $ref: "#/components/responses/StoreInvalid" }
+
+  /archive/{id}/restore:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+      - name: keep_closed
+        in: query
+        description: Preserve the selected root’s current state and close date.
+        schema: { type: boolean, default: false }
+    get:
+      tags: [archive]
+      operationId: previewRestore
+      summary: Preview the destination and resulting state for a selected task or section.
+      description: |
+        Includes all descendants and no ancestors. Uses the original live
+        parent if eligible. The fallback is Inbox for tasks and Projects
+        for sections. New top-level records return to the top level.
+        The preview creates no sections or task IDs.
+      responses:
+        "200": { $ref: "#/components/responses/RestoreResult" }
+        "400": { $ref: "#/components/responses/MalformedRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/RestoreConflict" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "503": { $ref: "#/components/responses/StoreInvalid" }
+    post:
+      tags: [archive]
+      operationId: restoreArchived
+      summary: Restore the selected archived subtree with its existing IDs in one undo step.
+      description: |
+        Send the same keep_closed value as the preview and no request body.
+        By default reopen only the selected closed root. A rejected proposal
+        returns to PROPOSED. The states of all descendants are preserved.
+        A 412 means the library changed and the caller must preview again.
+      parameters:
+        - name: If-Match
+          in: header
+          required: true
+          description: Quoted meta.store_revision from the preview.
+          schema: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/RestoreResult" }
+        "400": { $ref: "#/components/responses/MalformedRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/RestoreConflict" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "503": { $ref: "#/components/responses/StoreInvalid" }
+        "403": { $ref: "#/components/responses/ForbiddenOrigin" }
+        "412": { $ref: "#/components/responses/StaleRevision" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "428": { $ref: "#/components/responses/MissingPrecondition" }
+
   /archive-preview:
     get:
       tags: [archive]
@@ -4009,6 +4090,45 @@ components:
               data: { $ref: "#/components/schemas/Task" }
               meta: { $ref: "#/components/schemas/ResponseMeta" }
 
+    RestoreConflict:
+      description: An ID or section name collides, the subtree is too deep, or no unambiguous destination is available.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+
+    RestoreResult:
+      description: Preview or completed transfer, with the current store revision.
+      headers:
+        ETag:
+          schema: { type: string }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data, meta]
+            properties:
+              data:
+                type: object
+                required: [id, title, kind, original_parent_id, destination_id, destination_title, fallback, state, descendant_count, task_ids, keep_closed, restored]
+                properties:
+                  id: { $ref: "#/components/schemas/TaskId" }
+                  title: { type: string }
+                  kind: { type: string, enum: [task, section] }
+                  original_parent_id: { type: [string, "null"] }
+                  destination_id:
+                    type: [string, "null"]
+                    description: Null for top level or a fallback heading the preview would create.
+                  destination_title: { type: string }
+                  fallback: { type: boolean }
+                  state: { type: [string, "null"], description: Resulting root state. }
+                  descendant_count: { type: integer, minimum: 0 }
+                  task_ids:
+                    type: array
+                    items: { $ref: "#/components/schemas/TaskId" }
+                  keep_closed: { type: boolean }
+                  restored: { type: boolean }
+              meta: { $ref: "#/components/schemas/ResponseMeta" }
+
     ChainResult:
       description: The configured step ids in order, or the detached step ids starting with the current task.
       headers:
@@ -4426,6 +4546,9 @@ components:
             redo:
               type: boolean
               description: "`GET /history` and `POST /history/redo`."
+            archive_restore:
+              type: boolean
+              description: Targeted restore with preview and archived section listing.
             archive_sweep:
               type: boolean
               description: "`GET /archive-preview` and `POST /archive-sweeps`."

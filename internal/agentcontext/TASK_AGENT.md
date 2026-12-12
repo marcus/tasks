@@ -169,6 +169,10 @@ task merely because it also contains task text.
                       its deadline, else its Available from date; `off` clears.
                       Units d/w/m/y, plus `h` for hours — `m` is months)
   - preview a window: `tasks lead "<ref>"`  (span + the date it opens)
+  - restore from the archive: `tasks restore <id> --dry-run --json` previews
+                      the destination, selected root state and descendant
+                      count. Use `--if-match` with the preview revision when
+                      applying. `--keep-closed` preserves the root status.
   - start follow-ups on completion: `tasks flow show <id> --json` inspects
                       the rules. `tasks flow set <id> --file -` takes a graph
                       with current_id and steps. Each step names id, title

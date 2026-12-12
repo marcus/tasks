@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-labelledby="sequence-title sequence-description" data-theme="graphite" data-theme-appearance="light">
+  <title id="sequence-title">Restore One Archived Subtree</title><desc id="sequence-description">A project survives. A task returns to it with its descendants and original IDs. The archive copy remains until the destination is verified.</desc><metadata>{&quot;journeyId&quot;:&quot;archive-restore&quot;,&quot;provenance&quot;:&quot;Authored from internal/api/restore.go, internal/application/restore.go, internal/store/restore.go and internal/store/restore_test.go.&quot;,&quot;hiddenLanes&quot;:[],&quot;rows&quot;:[{&quot;id&quot;:&quot;preview&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;preview&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;client&quot;,&quot;api&quot;]},{&quot;id&quot;:&quot;request-plan&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;request-plan&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;api&quot;,&quot;app&quot;]},{&quot;id&quot;:&quot;plan&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;plan&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;app&quot;,&quot;store&quot;]},{&quot;id&quot;:&quot;plan-result&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;plan-result&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;app&quot;]},{&quot;id&quot;:&quot;summary&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;summary&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;app&quot;,&quot;api&quot;]},{&quot;id&quot;:&quot;inspect&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;inspect&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;api&quot;,&quot;client&quot;]},{&quot;id&quot;:&quot;post&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;post&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;client&quot;,&quot;api&quot;]},{&quot;id&quot;:&quot;guard&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;guard&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;api&quot;,&quot;app&quot;]},{&quot;id&quot;:&quot;write&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;write&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;app&quot;,&quot;store&quot;]},{&quot;id&quot;:&quot;live&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;live&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;atomic&quot;]},{&quot;id&quot;:&quot;archive&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;archive&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;atomic&quot;]},{&quot;id&quot;:&quot;history&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;history&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;journal&quot;]}]}</metadata>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#85857f"/></marker>
+    <marker id="arrow-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10" fill="none" stroke="#85857f" stroke-width="1.5"/></marker>
+  </defs>
+  <rect width="1920" height="1080" fill="#f8f8f6"/>
+  <g font-family="Arial, Helvetica, sans-serif" data-export-layer="title">
+    <text x="70" y="43" font-size="11" letter-spacing="2.5" fill="#626b6f">FRACTAL / SEQUENCE JOURNEY</text>
+    <text x="70" y="88" text-anchor="start" font-size="34" fill="#292927"><tspan x="70" dy="0">Restore One Archived Subtree</tspan></text>
+    <text x="70" y="126" text-anchor="start" font-size="15" fill="#74746f"><tspan x="70" dy="0">A project survives. A task returns to it with its descendants and original IDs. The archive copy remains until the destination is verified.</tspan></text>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" transform="translate(228.66462793068297 190) scale(0.7747196738022426)"><g data-column="client" data-members="client" data-elements="external.http_client">
+    <rect x="102" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
+    <text x="224" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="224" dy="0">Local Client</tspan></text>
+    <path d="M224 76V911" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="api" data-members="api" data-elements="api.routes">
+    <rect x="390" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
+    <text x="512" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="512" dy="0">Restore API</tspan></text>
+    <path d="M512 76V911" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="app" data-members="app" data-elements="application.commands">
+    <rect x="678" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#739886" stroke-width="2"/>
+    <text x="800" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="800" dy="0">Application</tspan></text>
+    <path d="M800 76V911" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="store" data-members="store" data-elements="store.core">
+    <rect x="966" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="1088" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1088" dy="0">Checked Store</tspan></text>
+    <path d="M1088 76V911" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="atomic" data-members="atomic" data-elements="store.atomic">
+    <rect x="1254" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="1376" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1376" dy="0">File Replacement</tspan></text>
+    <path d="M1376 76V911" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="journal" data-members="journal" data-elements="store.journal">
+    <rect x="1542" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="1664" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1664" dy="0">Undo Journal</tspan></text>
+    <path d="M1664 76V911" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-row-id="preview" data-message-ids="preview" data-participant-ids="client,api" data-row-type="message" data-kind="call">
+      <rect x="188" y="118" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="368" y="141" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="368" dy="0">GET the archived task’s restore preview</tspan></text>
+
+      <path d="M224 157H504" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="request-plan" data-message-ids="request-plan" data-participant-ids="api,app" data-row-type="message" data-kind="call">
+      <rect x="476" y="182" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="656" y="205" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="656" dy="0">Preview the selected ID</tspan></text>
+
+      <path d="M512 221H792" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="plan" data-message-ids="plan" data-participant-ids="app,store" data-row-type="message" data-kind="call">
+      <rect x="764" y="246" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="944" y="269" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="944" dy="0">Find the original parent under a shared lock</tspan></text>
+
+      <path d="M800 285H1080" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="plan-result" data-message-ids="plan-result" data-participant-ids="store,app" data-row-type="message" data-kind="return">
+      <rect x="764" y="310" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="944" y="333" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="944" dy="0">Destination, subtree and library revision</tspan></text>
+
+      <path d="M1088 349H808" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="summary" data-message-ids="summary" data-participant-ids="app,api" data-row-type="message" data-kind="return">
+      <rect x="476" y="374" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="656" y="397" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="656" dy="0">Verified restore plan</tspan></text>
+
+      <path d="M800 413H520" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="inspect" data-message-ids="inspect" data-participant-ids="api,client" data-row-type="message" data-kind="return">
+      <rect x="188" y="438" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="368" y="461" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="368" dy="0">Show project, new state and descendant count</tspan></text>
+
+      <path d="M512 477H232" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="post" data-message-ids="post" data-participant-ids="client,api" data-row-type="message" data-kind="call">
+      <rect x="188" y="502" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="368" y="525" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="368" dy="0">POST with the preview’s store revision</tspan></text>
+
+      <path d="M224 541H504" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="guard" data-message-ids="guard" data-participant-ids="api,app" data-row-type="message" data-kind="call">
+      <rect x="476" y="566" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="656" y="589" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="656" dy="0">Require If-Match</tspan></text>
+
+      <path d="M512 605H792" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="write" data-message-ids="write" data-participant-ids="app,store" data-row-type="message" data-kind="call">
+      <rect x="764" y="630" width="360" height="49" rx="7" fill="#f8f8f6"/>
+      <text x="944" y="653" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="944" dy="0">Recheck the revision and plan under an exclusive</tspan><tspan x="944" dy="17">lock</tspan></text>
+
+      <path d="M800 684H1080" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="live" data-message-ids="live" data-participant-ids="store,atomic" data-row-type="message" data-kind="call">
+      <rect x="1052" y="709" width="360" height="49" rx="7" fill="#f8f8f6"/>
+      <text x="1232" y="732" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1232" dy="0">Install the live subtree first and verify the</tspan><tspan x="1232" dy="17">bytes</tspan></text>
+
+      <path d="M1088 763H1368" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="archive" data-message-ids="archive" data-participant-ids="store,atomic" data-row-type="message" data-kind="call">
+      <rect x="1052" y="788" width="360" height="49" rx="7" fill="#f8f8f6"/>
+      <text x="1232" y="811" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1232" dy="0">Remove only those records from the archive and</tspan><tspan x="1232" dy="17">verify</tspan></text>
+
+      <path d="M1088 842H1368" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="history" data-message-ids="history" data-participant-ids="store,journal" data-row-type="message" data-kind="call">
+      <rect x="1196" y="867" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="1376" y="890" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1376" dy="0">Keep both file pairs in one undo step</tspan></text>
+
+      <path d="M1088 906H1656" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g></g>
+  <g font-family="Arial, Helvetica, sans-serif" data-export-layer="footer">
+    <path d="M70 992H1850" stroke="#ddddda"/>
+    <text x="70" y="1027" font-size="12" font-weight="600" letter-spacing="1" fill="#626b6f">CURRENT · 12 INTERACTIONS</text>
+    <text x="620" y="1027" font-size="11" fill="#7d7d77">SOURCE · Authored from internal/api/restore.go, internal/application/restore.go, internal/store/restore.go and internal/store/restore_test.go.</text>
+  </g>
+  </svg>

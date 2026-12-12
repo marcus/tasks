@@ -107,6 +107,14 @@ the human-readable tour of that contract.
 - `tasks list --unavailable` (and `--deferred`) to review what is
   hidden. `--someday` for your own indefinite holds.
 
+## Restore from the archive
+
+- `tasks restore --sections --json` includes empty projects. Preview a task
+  or section with `tasks restore <id> --dry-run`. The destination and affected
+  descendants are explicit. One undo reverses the transfer.
+- [Restore options](docs/cli-spec.md#restore-an-archived-task-or-section)
+  include retaining closed status and guarding against a stale preview.
+
 ## Branching follow-ups
 
 - `tasks flow set <id> --file graph.json` attaches follow-ups. When a task

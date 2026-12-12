@@ -43,7 +43,7 @@ One record per line. Records serialize with a fixed key order (nil/empty fields
 are omitted), so a single field change is a one-line diff:
 
 ```
-type id parent state priority title tags scheduled scheduled_time deadline deadline_time recur lead lead_skip delegation chain flow flow_origin weather_hold closed rejected archived links body
+type id parent state priority title tags scheduled scheduled_time deadline deadline_time recur lead lead_skip delegation chain flow flow_origin weather_hold closed rejected archived archived_parent links body
 ```
 
 ```json
@@ -84,7 +84,11 @@ type id parent state priority title tags scheduled scheduled_time deadline deadl
   available-from/start/defer-until date. `deadline` is the separate due date;
   `closed` is stamped
   when a task enters DONE/CANCELLED; `archived` is stamped on a subtree root
-  when it's swept to `archive.jsonl`.
+  when it's swept to `archive.jsonl`. **`archived_parent`** on a detached
+  root records its original parent ID or `root` for a top-level item.
+  Ancestors inside the archive keep their own tree links. A targeted
+  [restore](cli-spec.md#restore-an-archived-task-or-section) removes the
+  archive markers when the records return to the live file.
 - **`rejected`** — `"YYYY-MM-DD"`, the day a `PROPOSED` task was declined by
   `tasks reject`. It is what separates a declined proposal from an ordinary
   cancellation, which `CANCELLED` alone cannot express, and it is only ever

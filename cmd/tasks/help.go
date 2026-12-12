@@ -215,6 +215,10 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"                           (refs: id · L<line> · title substring · --json/--dry-run)" + "\n" +
 	"" + "\n" +
 	"Lifecycle:" + "\n" +
+	"  restore <id>            restore one archived task or section with descendants" + "\n" +
+	"                           --dry-run previews the destination and new state" + "\n" +
+	"                           --keep-closed preserves status, --if-match REV pins" + "\n" +
+	"  restore --sections      list archived sections, including empty projects" + "\n" +
 	"  archive   x              sweep DONE/CANCELLED to archive.jsonl" + "\n" +
 	"                           (--json: {roots, records, moved_ids};" + "\n" +
 	"                           --dry-run previews it, blocked roots included)" + "\n" +
@@ -321,6 +325,7 @@ var helpCommands = []helpCommand{
 	{name: "someday", json: true, gate: true},
 	{name: "activate", aliases: []string{"undefer", "resume"}, json: true, gate: true},
 	{name: "archive", aliases: []string{"x"}, json: true, gate: true},
+	{name: "restore", json: true, gate: true},
 	{name: "repair", aliases: []string{"fix"}, json: true, gate: true},
 	{name: "history", json: true, gate: true},
 	{name: "undo", json: true, gate: true},
