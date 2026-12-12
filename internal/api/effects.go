@@ -43,6 +43,10 @@ func writeEffects(w *jsonout.Writer, effects application.Effects) {
 		w.KeyStr("to", effects.Rolled.To)
 		w.EndObject()
 	}
+	if len(effects.SkippedSteps) > 0 {
+		w.Key("skipped_steps")
+		w.Strings(effects.SkippedSteps)
+	}
 	if len(effects.TouchedIDs) > 0 {
 		w.Key("touched_ids")
 		w.Strings(effects.TouchedIDs)

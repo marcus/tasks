@@ -231,6 +231,18 @@ func (c *resourceContext) writeTask(w *jsonout.Writer, item store.Item) {
 	w.Strings(item.Contexts)
 	w.Key("tags")
 	w.Strings(ordinaryTags(item.Tags))
+	if len(item.Flow) > 0 {
+		w.Key("flow")
+		w.Raw(item.Flow)
+	}
+	if len(item.FlowOrigin) > 0 {
+		w.Key("flow_origin")
+		w.Raw(item.FlowOrigin)
+	}
+	if len(item.WeatherHold) > 0 {
+		w.Key("weather_hold")
+		w.Raw(item.WeatherHold)
+	}
 	if item.Chain != nil {
 		w.Key("chain")
 		w.Raw(item.Chain.JSON())

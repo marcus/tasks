@@ -808,6 +808,53 @@ deadlines become overdue strictly after their resolved instant and sort by that
 instant; same-day all-day deadlines sort after timed ones. Times affect task
 semantics only. They do not schedule reminders or notifications.
 
+#### Follow-up tasks
+
+```sh
+tasks flow show aaaaaaaa --json
+tasks flow set aaaaaaaa --file - --json <<'JSON'
+{"current_id":"a","steps":[
+  {"id":"a","title":"Plant","next":[{"id":"b"},{"id":"c"}]},
+  {"id":"b","title":"Water","next":[{"id":"d","delay_days":3}]},
+  {"id":"c","title":"Mulch","next":[{"id":"d"}]},
+  {"id":"d","title":"Inspect","checklist":["Roots","Stems"]}
+]}
+JSON
+tasks done aaaaaaaa --json
+```
+
+Give an open leaf task a template graph using its stable task ID and a file
+path or stdin. The current step must have an outgoing edge. Step IDs are
+unique within this graph. Titles and checklist entries each take a single
+nonblank line. Existing notes stay intact. Chains and ordinary recurrence
+cannot share a task with follow-up rules.
+
+Completion closes this task and creates one fresh TODO sibling per outgoing
+edge, in order, scheduled for the completion day plus `delay_days` (default
+zero). New tasks get their template titles and checklist notes. In the
+example B and C can each create a distinct D. Cycles are allowed. Only an
+explicit completion advances a step. One undo restores the whole handoff.
+Each instance with future steps carries its own graph. Editing one leaves
+other branches alone. `tasks flow clear <id>` removes its future rules.
+
+Set a step's `max_open` to a positive integer to cap open instances of that
+step within the same flow. Omitted or zero allows any number. Refused edges
+are skipped, never queued. `done --json` returns `touched` tasks and any
+`skipped_steps` template IDs. Closing an instance frees its slot.
+
+An edge can include `"weather":{"city":"2988507","condition":"dry"}`.
+Supply a numeric GeoNames city ID and one of `clear`, `dry`, `rain`, `snow`,
+`frost`. That task starts on hold. A person or authorized weather client
+confirms the condition with `tasks flow weather-ready <id>`, preserving the
+scheduled date. Tasks performs no network lookup or script execution.
+
+`flow show --json` returns `id`, `revision` and any `flow`, `flow_origin` or
+`weather_hold`. Pass `--if-match <revision>` to guard any flow mutation or
+let the CLI read the token itself. HTTP clients use a task If-Match on
+`PUT` or `DELETE /api/v1/flows/{id}` and
+`POST /api/v1/tasks/{id}/weather_ready`. Read the graph from the task.
+Completion returns fresh IDs and skips under `meta.effects` when applicable.
+
 #### Task chains
 
 ```sh

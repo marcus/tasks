@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-labelledby="sequence-title sequence-description" data-theme="graphite" data-theme-appearance="light">
+  <title id="sequence-title">Two Branches Can Create the Same Follow-Up</title><desc id="sequence-description">A has already created B and C. Each branch points to template D. Without an open limit both completions produce distinct tasks.</desc><metadata>{&quot;journeyId&quot;:&quot;flow-completion&quot;,&quot;provenance&quot;:&quot;Authored from internal/api/flow_test.go, internal/store/flow.go, internal/store/patch.go, internal/store/changeset.go, internal/check/flow.go and internal/store/mutation.go.&quot;,&quot;hiddenLanes&quot;:[],&quot;rows&quot;:[{&quot;id&quot;:&quot;b&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;b&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;client&quot;,&quot;api&quot;]},{&quot;id&quot;:&quot;complete-b&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;complete-b&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;api&quot;,&quot;store&quot;]},{&quot;id&quot;:&quot;acquire-b&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;acquire-b&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;lock&quot;]},{&quot;id&quot;:&quot;d1&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;d1&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;store&quot;]},{&quot;id&quot;:&quot;record-b&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;record-b&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;journal&quot;]},{&quot;id&quot;:&quot;result-b&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;result-b&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;api&quot;]},{&quot;id&quot;:&quot;c&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;c&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;client&quot;,&quot;api&quot;]},{&quot;id&quot;:&quot;complete-c&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;complete-c&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;api&quot;,&quot;store&quot;]},{&quot;id&quot;:&quot;acquire-c&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;acquire-c&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;lock&quot;]},{&quot;id&quot;:&quot;d2&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;d2&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;store&quot;]},{&quot;id&quot;:&quot;record-c&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;record-c&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;journal&quot;]},{&quot;id&quot;:&quot;result-c&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;result-c&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;api&quot;]}]}</metadata>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#85857f"/></marker>
+    <marker id="arrow-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10" fill="none" stroke="#85857f" stroke-width="1.5"/></marker>
+  </defs>
+  <rect width="1920" height="1080" fill="#f8f8f6"/>
+  <g font-family="Arial, Helvetica, sans-serif" data-export-layer="title">
+    <text x="70" y="43" font-size="11" letter-spacing="2.5" fill="#626b6f">FRACTAL / SEQUENCE JOURNEY</text>
+    <text x="70" y="88" text-anchor="start" font-size="34" fill="#292927"><tspan x="70" dy="0">Two Branches Can Create the Same Follow-Up</tspan></text>
+    <text x="70" y="126" text-anchor="start" font-size="15" fill="#74746f"><tspan x="70" dy="0">A has already created B and C. Each branch points to template D. Without an open limit both completions produce distinct tasks.</tspan></text>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" transform="translate(346.47830474268414 190) scale(0.7669021190716448)"><g data-column="client" data-members="client" data-elements="external.http_client">
+    <rect x="102" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
+    <text x="224" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="224" dy="0">Local Client</tspan></text>
+    <path d="M224 76V921" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="api" data-members="api" data-elements="api.routes">
+    <rect x="390" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
+    <text x="512" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="512" dy="0">Task API</tspan></text>
+    <path d="M512 76V921" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="store" data-members="store" data-elements="store.core">
+    <rect x="678" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="800" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="800" dy="0">Store Transaction</tspan></text>
+    <path d="M800 76V921" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="lock" data-members="lock" data-elements="store.lock">
+    <rect x="966" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="1088" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1088" dy="0">Exclusive Lock</tspan></text>
+    <path d="M1088 76V921" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="journal" data-members="journal" data-elements="store.journal">
+    <rect x="1254" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="1376" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1376" dy="0">Undo Journal</tspan></text>
+    <path d="M1376 76V921" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-row-id="b" data-message-ids="b" data-participant-ids="client,api" data-row-type="message" data-kind="call">
+      <rect x="188" y="118" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="368" y="141" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="368" dy="0">Complete B with its task revision</tspan></text>
+
+      <path d="M224 157H504" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="complete-b" data-message-ids="complete-b" data-participant-ids="api,store" data-row-type="message" data-kind="call">
+      <rect x="476" y="182" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="656" y="205" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="656" dy="0">Apply the checked state change for B</tspan></text>
+
+      <path d="M512 221H792" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="acquire-b" data-message-ids="acquire-b" data-participant-ids="store,lock" data-row-type="message" data-kind="call">
+      <rect x="764" y="246" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="944" y="269" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="944" dy="0">Serialize the edit and the open count</tspan></text>
+
+      <path d="M800 285H1080" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="d1" data-message-ids="d1" data-participant-ids="store,store" data-row-type="message" data-kind="call">
+      <rect x="620" y="310" width="360" height="54" rx="7" fill="#f8f8f6"/>
+      <text x="800" y="333" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="800" dy="0">Close B and create D1 with a fresh task id</tspan></text>
+
+      <path d="M 800 349 H 848 Q 854 349 854 355 V 363 Q 854 369 848 369 H 808" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="record-b" data-message-ids="record-b" data-participant-ids="store,journal" data-row-type="message" data-kind="call">
+      <rect x="908" y="394" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="1088" y="417" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1088" dy="0">Record B and D1 in one undo step</tspan></text>
+
+      <path d="M800 433H1368" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="result-b" data-message-ids="result-b" data-participant-ids="store,api" data-row-type="message" data-kind="return">
+      <rect x="476" y="458" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="656" y="481" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="656" dy="0">Release the lock and return both ids</tspan></text>
+
+      <path d="M800 497H520" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="c" data-message-ids="c" data-participant-ids="client,api" data-row-type="message" data-kind="call">
+      <rect x="188" y="522" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="368" y="545" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="368" dy="0">Complete C with its own revision</tspan></text>
+
+      <path d="M224 561H504" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="complete-c" data-message-ids="complete-c" data-participant-ids="api,store" data-row-type="message" data-kind="call">
+      <rect x="476" y="586" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="656" y="609" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="656" dy="0">Apply the checked state change for C</tspan></text>
+
+      <path d="M512 625H792" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="acquire-c" data-message-ids="acquire-c" data-participant-ids="store,lock" data-row-type="message" data-kind="call">
+      <rect x="764" y="650" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="944" y="673" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="944" dy="0">Count D1 as open within this flow</tspan></text>
+
+      <path d="M800 689H1080" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="d2" data-message-ids="d2" data-participant-ids="store,store" data-row-type="message" data-kind="call">
+      <rect x="620" y="714" width="360" height="69" rx="7" fill="#f8f8f6"/>
+      <text x="800" y="737" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="800" dy="0">No limit applies. Close C and create D2</tspan><tspan x="800" dy="17">independently.</tspan></text>
+
+      <path d="M 800 768 H 848 Q 854 768 854 774 V 782 Q 854 788 848 788 H 808" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="record-c" data-message-ids="record-c" data-participant-ids="store,journal" data-row-type="message" data-kind="call">
+      <rect x="908" y="813" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="1088" y="836" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1088" dy="0">Record C and D2 in one undo step</tspan></text>
+
+      <path d="M800 852H1368" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="result-c" data-message-ids="result-c" data-participant-ids="store,api" data-row-type="message" data-kind="return">
+      <rect x="476" y="877" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="656" y="900" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="656" dy="0">Return C and D2. D1 remains open.</tspan></text>
+
+      <path d="M800 916H520" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g></g>
+  <g font-family="Arial, Helvetica, sans-serif" data-export-layer="footer">
+    <path d="M70 992H1850" stroke="#ddddda"/>
+    <text x="70" y="1027" font-size="12" font-weight="600" letter-spacing="1" fill="#626b6f">CURRENT · 12 INTERACTIONS</text>
+    <text x="620" y="1027" font-size="11" fill="#7d7d77">SOURCE · Authored from internal/api/flow_test.go, internal/store/flow.go, internal/store/patch.go, internal/store/changeset.go, internal/check/flow.go and internal/store/mutation.go.</text>
+  </g>
+  </svg>

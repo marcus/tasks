@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 
+	"github.com/marcus/tasks/internal/jsonout"
 	"github.com/marcus/tasks/internal/recur"
 	"github.com/marcus/tasks/internal/store"
 	"github.com/marcus/tasks/internal/taskquery"
@@ -136,6 +137,13 @@ func (s *surfaceContext) changeState(args []string, options stateOptions) int {
 	noteText := strings.Join(options.notes, "\n")
 
 	chainDone := target == "DONE" && item.Chain != nil
+	if flags["--dry-run"] && target == "DONE" && len(item.WeatherHold) > 0 {
+		return abort("confirm the weather condition before completing this task")
+	}
+	if flags["--dry-run"] && target == "DONE" && len(item.Flow) > 0 {
+		out("would complete " + item.Title + " and create its follow-ups subject to their open limits")
+		return 0
+	}
 	if flags["--dry-run"] && chainDone {
 		if !item.Chain.Active {
 			return abort("complete the current step of the chain first")
@@ -334,7 +342,7 @@ func (s *surfaceContext) patchAndReport(args []string, queries *taskquery.Querie
 	baselines, _ := queries.Snapshot().FieldBaselines(item.ID, []store.PatchField{field})
 	result := settlePatch(writer.PatchTask(item.ID, field, value, baselines[field], label, today))
 	if !result.OK() {
-		if result.Status == store.MutationInvalid && item.Chain != nil {
+		if result.Status == store.MutationInvalid && (item.Chain != nil || len(item.Flow) > 0 || len(item.WeatherHold) > 0) {
 			summary = defaultText(result.FirstError(), summary)
 		}
 		return mutationResultFailed(result, args, action, summary)
@@ -345,6 +353,15 @@ func (s *surfaceContext) patchAndReport(args []string, queries *taskquery.Querie
 	touched := result.TouchedIDs
 	if len(touched) == 0 {
 		touched = []string{item.ID}
+	}
+	if len(result.Summary.SkippedSteps) > 0 {
+		if !asJSON {
+			out("At open limit: " + strings.Join(result.Summary.SkippedSteps, ", "))
+		}
+		return s.reportTouchedSnapshot(result.ReadSnapshot, touched, asJSON, func(w *jsonout.Writer) {
+			w.Key("skipped_steps")
+			w.Strings(result.Summary.SkippedSteps)
+		})
 	}
 	return s.reportTouched(result, touched, asJSON)
 }

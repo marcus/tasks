@@ -332,6 +332,12 @@ func (s *Server) dispatch(request *http.Request, requestID string) (response, er
 		return s.explainLead(request)
 	}
 
+	if match := flowPath.FindStringSubmatch(path); match != nil && (method == http.MethodPut || method == http.MethodDelete) {
+		return s.changeFollowups(request, match[1])
+	}
+	if match := weatherReadyPath.FindStringSubmatch(path); match != nil && method == http.MethodPost {
+		return s.changeFollowups(request, match[1])
+	}
 	if match := chainPath.FindStringSubmatch(path); match != nil && (method == http.MethodPut || method == http.MethodDelete) {
 		id, err := validTaskID(match[1])
 		if err != nil {
@@ -485,6 +491,12 @@ func routeName(path string) string {
 	}
 	if match := actionRoute.FindStringSubmatch(path); match != nil {
 		return "/api/v1/tasks/{id}/" + match[1]
+	}
+	if flowPath.MatchString(path) {
+		return "/api/v1/flows/{id}"
+	}
+	if weatherReadyPath.MatchString(path) {
+		return "/api/v1/tasks/{id}/weather_ready"
 	}
 	if chainPath.MatchString(path) {
 		return "/api/v1/chains/{id}"

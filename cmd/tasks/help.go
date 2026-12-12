@@ -113,6 +113,12 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"  propose     \"text\"       inert PROPOSED item for owner review. Capture flags" + "\n" +
 	"                           except --state/--recur; repeat --note for rationale" + "\n" +
 	"" + "\n" +
+	"Follow-up templates (--json, optional --if-match <task_revision> on writes)" + "\n" +
+	"  flow set <id> --file <path|->   spawn fresh tasks when this task is done" + "\n" +
+	"  flow show <id>                  show the graph, origin and weather hold" + "\n" +
+	"  flow clear <id>                 remove future follow-ups from one task" + "\n" +
+	"  flow weather-ready <id>         release the weather hold, keep the start" + "\n" +
+	"" + "\n" +
 	"Task chains (--json, optional --if-match <store_revision> on writes)" + "\n" +
 	"  chain set <id>[:days] <id>[:days] ...   first is current, last leads back" + "\n" +
 	"                           days after completion, omitted means immediate" + "\n" +
@@ -302,6 +308,10 @@ var helpCommands = []helpCommand{
 	{name: "note", json: true, gate: true},
 	{name: "move", json: true, gate: true},
 	{name: "delete", json: true, gate: true},
+	{name: "flow set", json: true, gate: true},
+	{name: "flow clear", json: true, gate: true},
+	{name: "flow show", json: true, gate: true},
+	{name: "flow weather-ready", json: true, gate: true},
 	{name: "chain set", json: true, gate: true},
 	{name: "chain show", json: true, gate: true},
 	{name: "chain clear", json: true, gate: true},

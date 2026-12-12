@@ -142,6 +142,7 @@ func (s *surfaceContext) show(args []string) int {
 		out("  deadline:  " + label)
 	}
 	out("  availability: " + availabilitySummary(queries, queries.AvailabilityFor(item)))
+	describeFollowups(item)
 	if item.Chain != nil {
 		position := "waiting"
 		if item.Chain.Active {

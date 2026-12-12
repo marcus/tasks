@@ -59,6 +59,7 @@ var fieldOrder = []PatchField{
 	FieldRecurrence,
 	FieldLead,
 	FieldLocation,
+	FieldFlow, FieldWeatherReady,
 	FieldState,
 }
 
@@ -365,7 +366,7 @@ func (s *Store) ApplyChangeset(changeset Changeset) MutationResult {
 				result = MutationResult{Status: MutationNotFound}
 				return nil
 			}
-			applied := applyFieldPatch(working, position, change.Field, change.Value, context)
+			applied := s.applyFieldPatch(&working, position, change.Field, change.Value, context)
 			if applied.status != MutationOK {
 				result = MutationResult{
 					Status: applied.status, Errors: applied.errors,

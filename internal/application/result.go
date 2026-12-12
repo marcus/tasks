@@ -100,6 +100,8 @@ type Outcome struct {
 // means an adapter translates them rather than re-deriving them by diffing two
 // reads.
 type Effects struct {
+	// SkippedSteps lists edges suppressed by a destination's open-instance cap.
+	SkippedSteps []string
 	// Rolled is the recurrence roll, or nil when the write rolled nothing.
 	Rolled *Roll
 	// TouchedIDs is every task id the write changed, the subject first. It is
@@ -116,7 +118,9 @@ type Roll struct {
 }
 
 // Any reports an effect worth telling a client about.
-func (e Effects) Any() bool { return e.Rolled != nil || len(e.TouchedIDs) > 0 }
+func (e Effects) Any() bool {
+	return e.Rolled != nil || len(e.TouchedIDs) > 0 || len(e.SkippedSteps) > 0
+}
 
 // EffectsFor reports the effects of a successful write on the task id it was
 // aimed at. A refusal has none.
@@ -125,6 +129,7 @@ func (o Outcome) EffectsFor(id string) Effects {
 	if !o.Changed() {
 		return effects
 	}
+	effects.SkippedSteps = o.Summary.SkippedSteps
 	if o.Summary.Action == store.ActionRecurrenceAdvanced && o.Summary.TaskID == id {
 		effects.Rolled = &Roll{From: o.Summary.From, To: o.Summary.To}
 	}

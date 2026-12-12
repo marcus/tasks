@@ -270,6 +270,16 @@ occurrence** rather than today, so `capture "clean gutters" --recur y:06-01
 --lead 17d` needs no date flag: it anchors on June 1 and hides until May 15.
 Without a lead, a dateless recurring capture still starts repeating today.
 
+For branching follow-ups, inspect `tasks flow show <id> --json`. Use
+`tasks flow set <id> --file -` with a JSON graph of `current_id` and `steps`.
+Each step has `id`, `title`, optional `checklist`, `max_open` and `next` edges
+with destination `id`, `delay_days` and optional `weather`. Completing one
+step creates fresh tasks for its outgoing edges. Branches that converge
+create separate instances unless the destination has reached its open limit.
+Use `flow clear` to remove future rules. Confirm a weather hold with
+`tasks flow weather-ready <id>` only on explicit instruction or verified
+conditions. Never infer that the weather has changed from the start date.
+
 For distinct tasks that repeat in sequence, `tasks chain set aaaaaaaa:3
 bbbbbbbb cccccccc:5` starts B three calendar days after completing A, C
 immediately after B and A five days after C. Use real stable IDs and
