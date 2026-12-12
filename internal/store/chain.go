@@ -240,12 +240,12 @@ func advanceChain(records []record.Record, index int, context patchContext) patc
 	return patchOutcome{status: MutationOK, touchedIDs: []string{current.String("id"), link.NextID}}
 }
 
-// ContainsChain reports whether a section or parent contains chain steps.
-func (s *Snapshot) ContainsChain(id string) bool {
+// ContainsFollowups reports whether a section or parent contains active chains, flows or weather holds.
+func (s *Snapshot) ContainsFollowups(id string) bool {
 	index := locateStableIndex(s.liveRecords, id)
-	return index >= 0 && hasChain(s.liveRecords[index:subtreeEnd(s.liveRecords, index)])
+	return index >= 0 && hasFollowups(s.liveRecords[index:subtreeEnd(s.liveRecords, index)])
 }
 
-func hasChain(records []record.Record) bool {
-	return slices.ContainsFunc(records, func(row record.Record) bool { return row.Has("chain") })
+func hasFollowups(records []record.Record) bool {
+	return slices.ContainsFunc(records, func(row record.Record) bool { return row.Has("chain") || row.Has("flow") || row.Has("weather_hold") })
 }

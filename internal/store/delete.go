@@ -103,8 +103,8 @@ func (s *Store) DeleteTask(id string, cascade bool, expectedRevision, historyLab
 			return nil
 		}
 
-		if hasChain(records[index:end]) {
-			result = chainInvalid("remove the chain before deleting its steps")
+		if hasFollowups(records[index:end]) {
+			result = chainInvalid("clear the chain, flow or weather hold before deleting its steps")
 			return nil
 		}
 		title := records[index].String("title")

@@ -169,6 +169,12 @@ task merely because it also contains task text.
                       its deadline, else its Available from date; `off` clears.
                       Units d/w/m/y, plus `h` for hours — `m` is months)
   - preview a window: `tasks lead "<ref>"`  (span + the date it opens)
+  - start follow-ups on completion: `tasks flow show <id> --json` inspects
+                      the rules. `tasks flow set <id> --file -` takes a graph
+                      with current_id and steps. Each step names id, title
+                      and next edges with destination id and delay_days.
+                      Completing it creates fresh tasks. A weather hold
+                      needs explicit confirmation of its condition.
   - repeat distinct tasks in order: `tasks chain set aaaaaaaa:3 bbbbbbbb cccccccc:5`
                       with real task IDs. The number after an ID is the delay
                       in days after completing it. Omit for immediate handoff.

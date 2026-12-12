@@ -247,9 +247,9 @@ func (a *Application) sectionRefusal(id, action string, operation *OperationCont
 	if !found {
 		return nil
 	}
-	if (action == "archive" || action == "complete" || action == "drop") && queries.Snapshot().ContainsChain(id) {
+	if (action == "archive" || action == "complete" || action == "drop") && queries.Snapshot().ContainsFollowups(id) {
 		return &Outcome{MutationResult: store.MutationResult{
-			Status: store.MutationConflict, Errors: []string{"remove task chains before closing or archiving this project"},
+			Status: store.MutationConflict, Errors: []string{"clear task chains, flows and weather holds before closing or archiving this project"},
 		}}
 	}
 	if refusal := taskquery.SectionActionRefusal(role, action); refusal != "" {

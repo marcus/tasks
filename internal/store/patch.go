@@ -201,6 +201,8 @@ func fieldBaseline(records []record.Record, index int, field PatchField) (string
 		return locationFingerprint(records, index, siblingIDsByParent(records))
 	case FieldState:
 		return lifecycleFingerprint(records, index)
+	case FieldFlow, FieldWeatherReady:
+		return taskRevision(records, index, siblingIDsByParent(records))
 	case FieldActivate:
 		// Ruby has NO baseline for activate: `patch_expected_for` falls through
 		// to `EditSnapshot#expected_for`, whose `baselines.fetch(:activate)`
@@ -328,7 +330,7 @@ type patchContext struct {
 	// around the proposal gate entirely.
 	allowProposedAncestor bool
 	// maxDepth is the nesting cap a move may not push a subtree past. It rides
-	// on the context because applyFieldPatch is a free function shared by both
+	// on the context because applyFieldPatch is shared by both
 	// transactions, and a package-level global would be a data race the moment
 	// two stores wrote at once.
 	maxDepth int
@@ -970,7 +972,7 @@ var patchableFields = map[PatchField]bool{
 	FieldTitle: true, FieldPriority: true, FieldDeferred: true, FieldScheduled: true,
 	FieldDeadline: true, FieldRecurrence: true, FieldLead: true, FieldContexts: true,
 	FieldTags: true, FieldBody: true, FieldState: true, FieldLocation: true,
-	FieldLinks:    true,
+	FieldLinks: true, FieldFlow: true, FieldWeatherReady: true,
 	FieldTagDelta: true, FieldActivate: true, FieldDateClear: true, FieldBodyAppend: true,
 }
 
@@ -1032,7 +1034,7 @@ func (s *Store) Patch(request PatchRequest) MutationResult {
 			result = MutationResult{Status: MutationInvalid, Errors: []string{err.Error()}}
 			return nil
 		}
-		applied := applyFieldPatch(working, index, request.Field, request.Value, context)
+		applied := s.applyFieldPatch(&working, index, request.Field, request.Value, context)
 		if applied.status != MutationOK {
 			result = MutationResult{
 				Status: applied.status, Errors: applied.errors,
@@ -1125,10 +1127,15 @@ func (s *Store) ExpectedFor(id string, field PatchField) (string, bool) {
 //
 // The default arm REFUSES. A field the port has not reached must never fall
 // through to a write, so it names itself rather than silently doing nothing.
-func applyFieldPatch(records []record.Record, index int, field PatchField, value PatchValue,
+func (s *Store) applyFieldPatch(working *[]record.Record, index int, field PatchField, value PatchValue,
 	context patchContext) patchOutcome {
 
+	records := *working
 	switch field {
+	case FieldFlow:
+		return patchFlow(&records[index], value, context)
+	case FieldWeatherReady:
+		return releaseWeather(&records[index])
 	case FieldTitle:
 		return patchTitle(records, index, value)
 	case FieldPriority:
@@ -1158,6 +1165,14 @@ func applyFieldPatch(records []record.Record, index int, field PatchField, value
 	case FieldLinks:
 		return patchLinks(records, index, value)
 	case FieldState:
+		if value.Text() == "DONE" {
+			if records[index].Has("weather_hold") {
+				return patchInvalid("confirm the weather condition before completing this task")
+			}
+			if records[index].Has("flow") {
+				return s.finishFlow(working, index, context)
+			}
+		}
 		return patchState(records, index, value, context)
 	case FieldLocation:
 		return patchLocation(records, index, value, context, context.placementTargets)

@@ -295,7 +295,7 @@ func (s *Store) completeProjectWithState(id, today, state, historyPrefix, expect
 		if index < 0 {
 			return false
 		}
-		if hasChain(records[index:subtreeEnd(records, index)]) {
+		if hasFollowups(records[index:subtreeEnd(records, index)]) {
 			return false
 		}
 		touched := closeOpenDescendantsWithState(records, index, today, state)
@@ -389,7 +389,7 @@ func (s *Store) ArchiveProjectAt(id, today, expected string) ([]string, Mutation
 			return false
 		}
 		end := subtreeEnd(records, index)
-		if hasChain(records[index:end]) {
+		if hasFollowups(records[index:end]) {
 			return false
 		}
 		span := record.CloneAll(records[index:end])

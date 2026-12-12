@@ -43,7 +43,7 @@ One record per line. Records serialize with a fixed key order (nil/empty fields
 are omitted), so a single field change is a one-line diff:
 
 ```
-type id parent state priority title tags scheduled scheduled_time deadline deadline_time recur lead lead_skip delegation chain closed rejected archived links body
+type id parent state priority title tags scheduled scheduled_time deadline deadline_time recur lead lead_skip delegation chain flow flow_origin weather_hold closed rejected archived links body
 ```
 
 ```json
@@ -97,6 +97,12 @@ type id parent state priority title tags scheduled scheduled_time deadline deadl
   A fixed value stores a full IANA zone. `fold: 1` selects the later instant
   during a daylight-saving overlap and is omitted otherwise. These objects
   never appear without their matching date.
+- **`flow`** stores a template graph and current step on an open leaf task.
+  **`flow_origin`** records the original task ID as `flow_id` and template key
+  as `step_id`, retained on terminal and closed tasks. Open instances sharing
+  this pair count toward the template's `max_open`. A **`weather_hold`** pairs
+  a numeric city ID and condition with an ordinary `defer` marker and start
+  date. See [follow-up tasks](cli-spec.md#follow-up-tasks).
 - **`chain`** holds `{"next_id":"bbbbbbbb","delay_days":3,"active":true,"repeating":true}`
   in that order. Earlier markers without `repeating` mean true. At least two
   distinct open leaf tasks form a loop or a one-time sequence. Exactly one step is active and may have a scheduled start. All

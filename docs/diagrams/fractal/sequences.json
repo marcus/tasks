@@ -315,6 +315,34 @@
       ]
     },
     {
+      "id": "flow-completion",
+      "title": "Two Branches Can Create the Same Follow-Up",
+      "description": "A has already created B and C. Each branch points to template D. Without an open limit both completions produce distinct tasks.",
+      "provenance": "Authored from internal/api/flow_test.go, internal/store/flow.go, internal/store/patch.go, internal/store/changeset.go, internal/check/flow.go and internal/store/mutation.go.",
+      "status": "current",
+      "participants": [
+        { "id": "client", "element": "external.http_client", "title": "Local Client" },
+        { "id": "api", "element": "api.routes", "title": "Task API" },
+        { "id": "store", "element": "store.core", "title": "Store Transaction" },
+        { "id": "lock", "element": "store.lock", "title": "Exclusive Lock" },
+        { "id": "journal", "element": "store.journal", "title": "Undo Journal" }
+      ],
+      "steps": [
+        { "type": "message", "id": "b", "from": "client", "to": "api", "title": "Complete B with its task revision", "kind": "call" },
+        { "type": "message", "id": "complete-b", "from": "api", "to": "store", "title": "Apply the checked state change for B", "kind": "call" },
+        { "type": "message", "id": "acquire-b", "from": "store", "to": "lock", "title": "Serialize the edit and the open count", "kind": "call" },
+        { "type": "message", "id": "d1", "from": "store", "to": "store", "title": "Close B and create D1 with a fresh task id", "kind": "call" },
+        { "type": "message", "id": "record-b", "from": "store", "to": "journal", "title": "Record B and D1 in one undo step", "kind": "call" },
+        { "type": "message", "id": "result-b", "from": "store", "to": "api", "title": "Release the lock and return both ids", "kind": "return" },
+        { "type": "message", "id": "c", "from": "client", "to": "api", "title": "Complete C with its own revision", "kind": "call" },
+        { "type": "message", "id": "complete-c", "from": "api", "to": "store", "title": "Apply the checked state change for C", "kind": "call" },
+        { "type": "message", "id": "acquire-c", "from": "store", "to": "lock", "title": "Count D1 as open within this flow", "kind": "call" },
+        { "type": "message", "id": "d2", "from": "store", "to": "store", "title": "No limit applies. Close C and create D2 independently.", "kind": "call" },
+        { "type": "message", "id": "record-c", "from": "store", "to": "journal", "title": "Record C and D2 in one undo step", "kind": "call" },
+        { "type": "message", "id": "result-c", "from": "store", "to": "api", "title": "Return C and D2. D1 remains open.", "kind": "return" }
+      ]
+    },
+    {
       "id": "chain-completion",
       "title": "One Completion Advances Two Tasks",
       "description": "A client completes a repeating task on June 11. Its successor starts three days later. A one-time sequence closes A at the same point. One undo restores both steps.",

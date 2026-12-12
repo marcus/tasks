@@ -78,10 +78,11 @@ type MutationResult struct {
 // returns an untyped Hash per operation; the fields any surface here consumes
 // are few and naming them is what keeps a typo from silently reading nil.
 type MutationSummary struct {
-	Action string
-	Holder string
-	At     string
-	TaskID string
+	SkippedSteps []string
+	Action       string
+	Holder       string
+	At           string
+	TaskID       string
 	// From and To are a state transition's endpoints, which a proposal decision
 	// reports and the CLI prints. A move reuses them for the old and the new
 	// parent id, which is the same question asked of a different axis.
@@ -387,6 +388,9 @@ func (s *Store) commitRepair(before journal.Snapshot, records []record.Record, l
 	s.clearRollback()
 	// Refuse a conflicting field edit, cascade or placement before installing
 	// bytes. The usual independent post-write check still protects the file.
+	if issue := check.FlowProblem(records); issue != nil {
+		return MutationResult{Status: MutationInvalid, Errors: []string{issue.Message}}
+	}
 	if issue := check.ChainProblem(records); issue != nil {
 		return chainInvalid(issue.Message)
 	}

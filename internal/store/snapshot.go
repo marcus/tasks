@@ -33,16 +33,17 @@ type Item struct {
 	// Rejected is the declined-proposal marker: the ISO day a PROPOSED task was
 	// rejected. Only a CANCELLED task carries it, and it is what separates a
 	// declined proposal from an ordinary cancellation.
-	Rejected      string
-	Archived      string
-	ScheduledTime json.RawMessage
-	DeadlineTime  json.RawMessage
-	Recur         string
-	Lead          string
-	LeadSkip      string
-	Delegation    json.RawMessage
-	Chain         *record.ChainLink
-	FormalLinks   []links.FormalLink
+	Rejected                      string
+	Archived                      string
+	ScheduledTime                 json.RawMessage
+	DeadlineTime                  json.RawMessage
+	Recur                         string
+	Lead                          string
+	LeadSkip                      string
+	Delegation                    json.RawMessage
+	Chain                         *record.ChainLink
+	Flow, FlowOrigin, WeatherHold json.RawMessage
+	FormalLinks                   []links.FormalLink
 	// Updated is the stored last-write stamp (`<RFC3339 UTC>#<device>`)
 	// exactly as the record holds it, or "" when absent. It is read-only
 	// bookkeeping here: the store stamps it on write, and it is never part of a
@@ -151,6 +152,9 @@ func cloneItem(item Item) Item {
 	item.ScheduledTime = cloneRaw(item.ScheduledTime)
 	item.DeadlineTime = cloneRaw(item.DeadlineTime)
 	item.Delegation = cloneRaw(item.Delegation)
+	item.Flow = cloneRaw(item.Flow)
+	item.FlowOrigin = cloneRaw(item.FlowOrigin)
+	item.WeatherHold = cloneRaw(item.WeatherHold)
 	if item.Chain != nil {
 		chain := *item.Chain
 		item.Chain = &chain
@@ -242,6 +246,9 @@ func buildItem(parsed record.Record, source Source) Item {
 		LeadSkip:      stringField(parsed, "lead_skip"),
 		Delegation:    fieldRaw(parsed, record.DelegationField),
 		Chain:         parsed.Chain(),
+		Flow:          fieldRaw(parsed, "flow"),
+		FlowOrigin:    fieldRaw(parsed, "flow_origin"),
+		WeatherHold:   fieldRaw(parsed, "weather_hold"),
 		FormalLinks:   semanticLinks(parsed),
 		Updated:       stringField(parsed, "updated"),
 		Parent:        parent,

@@ -192,6 +192,7 @@ paths:
                         link_filter: true
                         archive_fallback: true
                         chains: true
+                        flows: true
                     meta:
                       store_revision: "s1.6f2a9c0b"
         "503":
@@ -1871,6 +1872,84 @@ paths:
                 properties:
                   data: { $ref: "#/components/schemas/Task" }
                   meta: { $ref: "#/components/schemas/ResponseMeta" }
+        "400": { $ref: "#/components/responses/MalformedRequest" }
+        "403": { $ref: "#/components/responses/ForbiddenOrigin" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "412": { $ref: "#/components/responses/StaleRevision" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "428": { $ref: "#/components/responses/MissingPrecondition" }
+        "503": { $ref: "#/components/responses/StoreInvalid" }
+
+  /flows/{id}:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+      - $ref: "#/components/parameters/IfMatch"
+    put:
+      tags: [tasks]
+      operationId: setFollowups
+      summary: Assign or replace one live task’s follow-up templates.
+      description: |
+        Requires an open leaf task without a chain or recurrence. Completing it
+        schedules fresh siblings for just the current step’s outgoing edges.
+        Each sibling carries a separate copy of any remaining rules. Updating
+        one branch leaves other instances unchanged. Completion and creation
+        share one undo. No scripts or external calls run.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Flow" }
+            example:
+              current_id: a
+              steps:
+                - id: a
+                  title: Plant
+                  next: [{ id: b, delay_days: 3 }, { id: c }]
+                - { id: b, title: Water, next: [{ id: d }] }
+                - { id: c, title: Mulch, next: [{ id: d }] }
+                - { id: d, title: Inspect, checklist: [Leaves, Soil], max_open: 1 }
+      responses:
+        "200": { $ref: "#/components/responses/FlowTaskResult" }
+        "400": { $ref: "#/components/responses/MalformedRequest" }
+        "403": { $ref: "#/components/responses/ForbiddenOrigin" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "412": { $ref: "#/components/responses/StaleRevision" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "428": { $ref: "#/components/responses/MissingPrecondition" }
+        "503": { $ref: "#/components/responses/StoreInvalid" }
+    delete:
+      tags: [tasks]
+      operationId: clearFollowups
+      summary: Remove this task’s future rules without changing earlier follow-ups.
+      responses:
+        "200": { $ref: "#/components/responses/FlowTaskResult" }
+        "400": { $ref: "#/components/responses/MalformedRequest" }
+        "403": { $ref: "#/components/responses/ForbiddenOrigin" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "412": { $ref: "#/components/responses/StaleRevision" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "428": { $ref: "#/components/responses/MissingPrecondition" }
+        "503": { $ref: "#/components/responses/StoreInvalid" }
+
+  /tasks/{id}/weather_ready:
+    post:
+      tags: [tasks]
+      operationId: releaseWeatherHold
+      summary: Confirm a weather condition and release its hold without clearing the scheduled date.
+      description: |
+        Caller confirms the condition. The server performs no network lookup.
+        No request body. An early release still respects the task’s start date.
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "200": { $ref: "#/components/responses/FlowTaskResult" }
         "400": { $ref: "#/components/responses/MalformedRequest" }
         "403": { $ref: "#/components/responses/ForbiddenOrigin" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -3916,6 +3995,20 @@ components:
                   message: "The task files changed outside the journal since that edit; refusing to undo it."
                   details: { reason: "journal_conflict", label: "capture: Weekly review" }
                   request_id: "req_1d2f"
+    FlowTaskResult:
+      description: Updated task resource.
+      headers:
+        ETag:
+          schema: { type: string }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data, meta]
+            properties:
+              data: { $ref: "#/components/schemas/Task" }
+              meta: { $ref: "#/components/schemas/ResponseMeta" }
+
     ChainResult:
       description: The configured step ids in order, or the detached step ids starting with the current task.
       headers:
@@ -4128,6 +4221,55 @@ components:
           type: string
           enum: [formal, title, body]
 
+    Weather:
+      type: object
+      required: [city, condition]
+      additionalProperties: false
+      properties:
+        city: { type: string, pattern: "^[0-9]+$", description: GeoNames place id }
+        condition: { type: string, enum: [clear, dry, rain, snow, frost] }
+
+    Flow:
+      type: object
+      required: [current_id, steps]
+      additionalProperties: false
+      description: |
+        Template IDs are local to the graph. Each id is unique. Every edge
+        targets an existing step. The current id has at least one outgoing
+        edge and is fixed for an existing instance. Cycles are allowed.
+      properties:
+        current_id: { type: string, minLength: 1 }
+        steps:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [id, title]
+            additionalProperties: false
+            properties:
+              id: { type: string, minLength: 1 }
+              title: { type: string, minLength: 1 }
+              max_open:
+                type: integer
+                minimum: 0
+                default: 0
+                description: Open tasks for this step in this flow. Zero permits unlimited instances.
+              checklist:
+                type: array
+                default: []
+                items: { type: string, minLength: 1, description: Single line of text }
+              next:
+                type: array
+                default: []
+                items:
+                  type: object
+                  required: [id]
+                  additionalProperties: false
+                  properties:
+                    id: { type: string, minLength: 1 }
+                    delay_days: { type: integer, default: 0, minimum: 0, maximum: 3652058 }
+                    weather: { $ref: "#/components/schemas/Weather" }
+
     ResponseMeta:
       type: object
       required: [store_revision]
@@ -4160,6 +4302,10 @@ components:
           properties:
             from: { $ref: "#/components/schemas/IsoDate" }
             to: { $ref: "#/components/schemas/IsoDate" }
+        skipped_steps:
+          type: array
+          description: Destination step ids suppressed by their open limits, one per skipped edge.
+          items: { type: string }
         touched_ids:
           type: array
           description: |
@@ -4304,6 +4450,9 @@ components:
             link_filter:
               type: boolean
               description: "`GET /tasks` accepts `link=<url>`."
+            flows:
+              type: boolean
+              description: Follow-up templates and weather holds.
             chains:
               type: boolean
               description: One-time or repeating task chains with delays, managed through /chains/{id}.
@@ -4850,6 +4999,21 @@ components:
             neither. Null for a proposed, closed, or archived task. Unlike the
             quadrants view, an open task that is not currently available still
             carries its quadrant.
+        flow:
+          readOnly: true
+          $ref: "#/components/schemas/Flow"
+        flow_origin:
+          type: object
+          readOnly: true
+          description: The lineage and step of a task, including terminal tasks without further rules.
+          required: [flow_id, step_id]
+          additionalProperties: false
+          properties:
+            flow_id: { $ref: "#/components/schemas/TaskId" }
+            step_id: { type: string }
+        weather_hold:
+          readOnly: true
+          $ref: "#/components/schemas/Weather"
         chain:
           type: object
           readOnly: true

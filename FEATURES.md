@@ -107,6 +107,14 @@ the human-readable tour of that contract.
 - `tasks list --unavailable` (and `--deferred`) to review what is
   hidden. `--someday` for your own indefinite holds.
 
+## Branching follow-ups
+
+- `tasks flow set <id> --file graph.json` attaches follow-ups. When a task
+  completes it can start several new tasks, each with its own delay,
+  checklist, optional weather hold and limit on simultaneous open instances.
+- `tasks flow show <id> --json` inspects the rules. `tasks flow clear <id>`
+  removes future rules for just that task. [Example](docs/cli-spec.md#follow-up-tasks).
+
 ## Task chains
 
 - `tasks chain set aaaaaaaa:3 bbbbbbbb cccccccc:5` makes three real tasks a loop.
