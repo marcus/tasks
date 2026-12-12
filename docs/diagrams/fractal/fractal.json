@@ -2,8 +2,8 @@
   "version": 1,
   "id": "tasks",
   "title": "Tasks",
-  "description": "One checked Go core for personal GTD lists over JSONL, with CLI, TUI, and loopback HTTP adapters.",
-  "provenance": "Authored 2026-09-11 from the Tasks codebase: the three composition roots (cmd/tasks, cmd/tasks-tui, cmd/tasks-api), pkg/tui, internal/*, docs/technical-architecture.md, docs/conventions.md, ADRs 0005/0006/0007/0010/0013/0015, and docs/plans/active. Relationships were traced through imports and call sites and then re-checked against `go list -deps` from every composition root; the same day an adversarial review corrected the first pass (dead term/frame packages, the merge-driver dispatch tier, the TUI adapter's non-blocking Pump, the harness reading task files). Known nuance recorded in the model: the CLI calls the store directly for every verb except capture and project complete/drop/reopen, which use the application facade; project create/rename/archive are also direct; the HTTP adapter uses two named store seams (checked read, changeset PATCH) documented in internal/api/seams.go and validates recurrence, lead, zone, and link inputs itself. Judgment calls: cli.prompt and tui.queue stay inside the agent-trust boundary as host-side orchestration that assembles prompts and spawns the harness, even though neither touches task data; store.journal is code, so it belongs to the persistence authority only and the durable-state boundary lists the on-disk XDG state directory instead. Parallel edges that make one claim share a title so the overview draws one line per claim; drilldowns keep every underlying relationship. Proposed content comes only from docs/plans/active. Not an exhaustive file inventory.",
+  "description": "One checked Go core for personal GTD lists over JSONL, with CLI, TUI and API adapters. The API serves loopback HTTP and private pipes.",
+  "provenance": "Authored 2026-09-11 from the Tasks codebase: the three composition roots (cmd/tasks, cmd/tasks-tui, cmd/tasks-api), pkg/tui, internal/*, docs/technical-architecture.md, docs/conventions.md, ADRs 0005/0006/0007/0010/0013/0015, and docs/plans/active. Relationships were traced through imports and call sites and then re-checked against `go list -deps` from every composition root; the same day an adversarial review corrected the first pass (dead term/frame packages, the merge-driver dispatch tier, the TUI adapter's non-blocking Pump, the harness reading task files). Known nuance recorded in the model: the CLI calls the store directly for every verb except capture and project complete/drop/reopen, which use the application facade; project create/rename/archive are also direct; the HTTP adapter uses two named store seams (checked read, changeset PATCH) documented in internal/api/seams.go and validates recurrence, lead, zone, and link inputs itself. Judgment calls: cli.prompt and tui.queue stay inside the agent-trust boundary as host-side orchestration that assembles prompts and spawns the harness, even though neither touches task data; store.journal is code, so it belongs to the persistence authority only and the durable-state boundary lists the on-disk XDG state directory instead. Parallel edges that make one claim share a title so the overview draws one line per claim; drilldowns keep every underlying relationship. Proposed content comes only from docs/plans/active. The private pipe transport follows cmd/tasks-api/stdio.go and its fixture-backed subprocess test. Not an exhaustive file inventory.",
   "boundaries": [
     {
       "id": "persistence-invariants",
@@ -86,7 +86,7 @@
     {
       "id": "overview",
       "title": "One Core, Three Surfaces",
-      "description": "Tasks is a single checked Go core over JSONL files. The CLI, TUI, and loopback API are thin adapters; agents, Git, and Sidecar sit outside.",
+      "description": "Tasks is a single checked Go core over JSONL files. The CLI, TUI and API share the same store. API clients use loopback HTTP or private pipes.",
       "expanded": [],
       "proposed": false,
       "lens": "structure"
@@ -129,8 +129,8 @@
     },
     {
       "id": "http-boundary",
-      "title": "The Loopback HTTP Boundary",
-      "description": "Inside tasks-api: the loopback listener, transport gates, explicit routes, the If-Match precondition, and the two named store seams. The client and store sit outside this focus; the HTTP journey walks the full path.",
+      "title": "Two Ways to Reach the Tasks API",
+      "description": "The loopback listener and private pipes share transport checks, routes, conditional writes and store access. Only HTTP supports event streams.",
       "scope": "api",
       "expanded": [
         "api"
@@ -174,7 +174,7 @@
     {
       "id": "trust-containment",
       "title": "Where Agents, HTTP, and Git Are Contained",
-      "description": "Autonomous harnesses act only through the installed CLI, HTTP stays on the loopback interface, and the merge driver runs inside Git with no configured store.",
+      "description": "Agents use the CLI. The API accepts loopback HTTP or a local host’s private pipes. The Git merge driver has no configured store.",
       "expanded": [
         "cli",
         "api",

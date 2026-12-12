@@ -109,7 +109,9 @@ registry and structured-output contract. The longer catalog is
 Run `tasks-tui` for the full-screen keyboard and mouse interface. Run
 `tasks-api` for the loopback-only API rooted at
 `http://127.0.0.1:4747/api/v1`; the contract is
-[`docs/api/openapi.yaml`](docs/api/openapi.yaml).
+[`docs/api/openapi.yaml`](docs/api/openapi.yaml). A desktop app can run
+[`tasks-api --stdio`](docs/api/stdio.md) to use those routes over private
+pipes without opening a port.
 
 `tasks -p "..."` sends a natural-language list-management request through the
 configured agent adapter. The list-agent contract is embedded in installed

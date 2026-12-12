@@ -1,0 +1,47 @@
+# Tasks API over private pipes
+
+A desktop host can start `tasks-api --stdio` as a child. It uses the same
+configuration and [v1 routes](openapi.yaml) as the local HTTP server, opens
+no socket and stops on stdin EOF. A missing task set configuration fails at
+startup with status 1 and a diagnostic on stderr. Keep stderr separate from
+the protocol.
+
+Send one UTF-8 JSON object per line on stdin and read one line on stdout
+before sending the next. Each response carries the HTTP status and the full
+JSON response in `body`. For example, a health check can run from a shell.
+
+```sh
+printf '%s\n' '{"method":"GET","path":"/healthz"}' | tasks-api --stdio
+# {"status":200,"body":{"status":"ok"}}
+```
+
+## Read and write
+
+- Supply an uppercase HTTP `method` and root-relative `path`, including any
+  percent-encoded query string. Send a JSON object in `body` for mutations
+  that take one. Omit it entirely for operations that accept no body.
+- When present, `etag` is the opaque token without HTTP quotes. Pass a task's
+  revision back as `if_match` for a guarded write. On status 412, keep the
+  draft and compare it with `body.error.details.current` before trying again.
+  The wildcard `*` has the same limits as on HTTP.
+- Bodyless statuses such as 204 and 304 carry `"body":null`. API errors retain
+  `body.error`. Framing errors return 400 or 413 with request ID `stdio`.
+  The request line limit is 1 MiB including the newline. The API still limits
+  mutation bodies to 64 KiB. Response lines can be substantially larger.
+- If the pipe breaks during a mutation, reload the current data before
+  deciding whether to retry. The transaction may have committed.
+
+Example frames, with the task ID and revision supplied by an earlier read.
+
+```jsonl
+{"method":"GET","path":"/api/v1/views/outline?include_closed=true"}
+{"method":"PATCH","path":"/api/v1/tasks/00000001","if_match":"<revision>","body":{"title":"Water the plants"}}
+```
+
+## Refresh
+
+Streaming `/api/v1/events` is available only over HTTP. On the pipe, request
+`GET /api/v1/meta` and pass its last `etag` as `if_none_match` on later polls.
+A 304 means the backing files and server description are unchanged. Refresh
+date-sensitive views when time advances even if the files stay the same.
+The API description still identifies the underlying handler as `loopback`.

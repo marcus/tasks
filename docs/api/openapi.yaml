@@ -9,6 +9,9 @@ info:
     passes the same file lock, atomic writer, structural `internal/check`,
     rollback, and shared undo journal as the CLI and TUI.
 
+    Desktop hosts may call the same JSON routes over private pipes with
+    tasks-api --stdio. See docs/api/stdio.md for framing and polling.
+
     Design rationale lives in ADR-0005 through ADR-0009. Manual anchor-relative
     placement is specified by ADR-0009.
 

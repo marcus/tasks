@@ -16,6 +16,9 @@ the human-readable tour of that contract.
 - A loopback HTTP API (`tasks-api`) on `127.0.0.1:4747` with the same
   outcomes, OpenAPI v1, ETags, and `If-Match`. Fuzzy title refs stay
   CLI-only; the wire speaks stable eight-hex ids.
+- [`tasks-api --stdio`](docs/api/stdio.md) for a host that owns a child
+  process. It serves the same JSON routes over stdin and stdout without
+  opening a port. Use conditional meta requests for changes.
 - An embeddable TUI package (`pkg/tui`) so a host such as Sidecar can
   drop the same app into another frame. Hosts get command metadata, key
   routing, theme projection, and chrome they can suppress. They do not

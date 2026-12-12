@@ -315,6 +315,36 @@
       ]
     },
     {
+      "id": "stdio-change-check",
+      "title": "Checking for Changes over a Private Pipe",
+      "description": "A desktop app already has the latest task files and server description. A conditional meta request confirms that without parsing tasks or opening a port.",
+      "provenance": "Authored from cmd/tasks-api/main.go, cmd/tasks-api/stdio.go, internal/api/server.go, internal/api/read.go, internal/application/mutate.go and internal/store/history.go. The unchanged path is covered by cmd/tasks-api/stdio_test.go.",
+      "status": "current",
+      "participants": [
+        { "id": "host", "element": "external.stdio_client", "title": "Desktop Host" },
+        { "id": "pipe", "element": "api.stdio", "title": "Private Pipes" },
+        { "id": "gates", "element": "api.gates", "title": "Transport Gates" },
+        { "id": "meta", "element": "api.routes", "title": "Meta Route" },
+        { "id": "app", "element": "application", "title": "Application" },
+        { "id": "revision", "element": "store.revision", "title": "Store Revision" }
+      ],
+      "groups": [
+        { "id": "api-group", "title": "tasks-api", "participants": ["pipe", "gates", "meta"] }
+      ],
+      "steps": [
+        { "type": "message", "id": "poll", "from": "host", "to": "pipe", "title": "GET /api/v1/meta with the previous etag in if_none_match", "kind": "call" },
+        { "type": "message", "id": "serve", "from": "pipe", "to": "gates", "title": "ServeHTTP with a local Host and quoted If-None-Match", "kind": "call" },
+        { "type": "message", "id": "dispatch", "from": "gates", "to": "meta", "title": "Dispatch the checked request", "kind": "call" },
+        { "type": "message", "id": "read", "from": "meta", "to": "app", "title": "Request the current file revision", "kind": "call" },
+        { "type": "message", "id": "hash", "from": "app", "to": "revision", "title": "Hash both files under a shared lock", "kind": "call" },
+        { "type": "message", "id": "digest", "from": "revision", "to": "app", "title": "Combined digest", "kind": "return" },
+        { "type": "message", "id": "answer", "from": "app", "to": "meta", "title": "Store revision", "kind": "return" },
+        { "type": "message", "id": "same", "from": "meta", "to": "gates", "title": "The file and configuration digests match the previous token", "kind": "return" },
+        { "type": "message", "id": "record", "from": "gates", "to": "pipe", "title": "304 with the unchanged ETag", "kind": "return" },
+        { "type": "message", "id": "reply", "from": "pipe", "to": "host", "title": "One line with status 304, the raw token and a null body", "kind": "return" }
+      ]
+    },
+    {
       "id": "http-conditional-write",
       "title": "An HTTP Conditional Write Refused as Stale",
       "description": "PATCH /api/v1/tasks/{id} with an If-Match that no longer matches: the loopback gates pass, the precondition is present, but the store compares revisions under its lock and the adapter answers 412 with the current resource and a fresh ETag.",

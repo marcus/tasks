@@ -1,8 +1,7 @@
 # Technical architecture
 
-Tasks is one Go core with three adapters: CLI, TUI, and loopback HTTP. The task
-files are the source of truth; no surface owns a private database or privileged
-business logic.
+Tasks has one Go core and three adapters. The CLI, TUI and API share the same
+task files and business logic.
 
 ## Layers
 
@@ -67,11 +66,16 @@ Malformed, unsupported-schema, or structurally invalid inputs refuse. The
 driver leaves both sides inside ordinary conflict markers and records its
 decision in `.tasks-merge.log`, so Git cannot silently stage a partial result.
 
-## HTTP boundary
+## API boundary
 
 `tasks-api` binds only to `127.0.0.1` and validates Host, Origin, content type,
 body size, and conditional-write headers. It deliberately has no remote/auth
-mode. The complete wire contract is [`api/openapi.yaml`](api/openapi.yaml).
+mode. The HTTP contract is [`api/openapi.yaml`](api/openapi.yaml).
+
+[`tasks-api --stdio`](api/stdio.md) serves one request per line over pipes.
+It passes each request to the same handler in memory, preserving validation,
+revisions and journal semantics. It opens no listener. Streaming events stay
+on HTTP.
 
 ## Agent adapters
 

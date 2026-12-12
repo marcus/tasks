@@ -1,8 +1,8 @@
-// Command tasks-api provides the loopback HTTP surface over one task store.
+// Command tasks-api serves one task store over loopback HTTP or private pipes.
 //
-// Loopback only, deliberately and in three places: the flag refuses any other
-// bind address, the listener binds 127.0.0.1, and the server refuses a Host
-// header that is not this port on 127.0.0.1 or localhost.
+// Network mode is loopback only. The flag refuses other bind addresses,
+// the listener binds 127.0.0.1, and the server accepts only the configured
+// port on 127.0.0.1 or localhost in the Host header.
 package main
 
 import (
@@ -10,6 +10,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -36,9 +37,10 @@ func run(argv []string) int {
 	flags.SetOutput(os.Stderr)
 	bind := flags.String("bind", "127.0.0.1", "Bind address (127.0.0.1 only)")
 	port := flags.Int("port", 4747, "Loopback port (default 4747)")
+	stdio := flags.Bool("stdio", false, "Serve JSON lines on stdin/stdout without opening a socket")
 	version := flags.Bool("version", false, "Print version and exit")
 	flags.Usage = func() {
-		fmt.Fprintln(os.Stderr, "Usage: tasks-api [--port PORT]")
+		fmt.Fprintln(os.Stderr, "Usage: tasks-api [--port PORT] [--stdio]")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(argv); err != nil {
@@ -74,13 +76,28 @@ func run(argv []string) int {
 		fmt.Fprintln(os.Stderr, warning)
 	}
 
-	server, err := buildServer(paths, env, *port)
+	var log io.Writer = os.Stderr
+	if *stdio {
+		// A host may read stderr only on startup failure. Per-request logs
+		// would eventually fill that pipe and stall the next response.
+		log = nil
+	}
+	server, err := buildServer(paths, env, *port, log)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "tasks-api: "+err.Error())
 		return 1
 	}
 
-	listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *port))
+	host := fmt.Sprintf("127.0.0.1:%d", *port)
+	if *stdio {
+		if err := serveStdio(os.Stdin, os.Stdout, host, server); err != nil {
+			fmt.Fprintln(os.Stderr, "tasks-api: "+err.Error())
+			return 1
+		}
+		return 0
+	}
+
+	listener, err := net.Listen("tcp", host)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "tasks-api: "+err.Error())
 		return 1
@@ -141,7 +158,7 @@ func serveUntil(listener net.Listener, handler http.Handler, stop <-chan os.Sign
 // store value, and the coordination that does matter — the file lock, the
 // post-write validation, the revision precondition — lives inside the store
 // where one process's threads and a second process's CLI are equally covered.
-func buildServer(paths config.Paths, env determinism.Env, port int) (*api.Server, error) {
+func buildServer(paths config.Paths, env determinism.Env, port int, log io.Writer) (*api.Server, error) {
 	writeOptions := store.Options{
 		JournalDir: journal.DirFor(paths.Org, env),
 		Device:     updatestamp.Device(env),
@@ -201,6 +218,6 @@ func buildServer(paths config.Paths, env determinism.Env, port int) (*api.Server
 		Timezone:        paths.Timezone,
 		TimeFormat:      paths.TimeFormat,
 		DateOrder:       paths.DateOrder,
-		Logger:          os.Stderr,
+		Logger:          log,
 	})
 }
