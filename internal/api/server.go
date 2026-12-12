@@ -332,6 +332,14 @@ func (s *Server) dispatch(request *http.Request, requestID string) (response, er
 		return s.explainLead(request)
 	}
 
+	if match := chainPath.FindStringSubmatch(path); match != nil && (method == http.MethodPut || method == http.MethodDelete) {
+		id, err := validTaskID(match[1])
+		if err != nil {
+			return response{}, err
+		}
+		return s.changeChain(request, id)
+	}
+
 	if match := taskPath.FindStringSubmatch(path); match != nil {
 		id, err := validTaskID(match[1])
 		if err != nil {
@@ -477,6 +485,9 @@ func routeName(path string) string {
 	}
 	if match := actionRoute.FindStringSubmatch(path); match != nil {
 		return "/api/v1/tasks/{id}/" + match[1]
+	}
+	if chainPath.MatchString(path) {
+		return "/api/v1/chains/{id}"
 	}
 	if taskPath.MatchString(path) {
 		return "/api/v1/tasks/{id}"

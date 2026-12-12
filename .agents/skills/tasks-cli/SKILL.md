@@ -270,6 +270,15 @@ occurrence** rather than today, so `capture "clean gutters" --recur y:06-01
 --lead 17d` needs no date flag: it anchors on June 1 and hides until May 15.
 Without a lead, a dateless recurring capture still starts repeating today.
 
+For distinct tasks that repeat in sequence, `tasks chain set aaaaaaaa:3
+bbbbbbbb cccccccc:5` starts B three calendar days after completing A, C
+immediately after B and A five days after C. Use real stable IDs and
+distinct open leaf tasks. Only the first can already be scheduled. Do not
+remove deadlines, ordinary repeats, delegation, lead times or existing holds
+to force eligibility. Inspect `tasks chain show <id> --json`. Completing the
+current step with `done` schedules its successor. `tasks chain clear <id>`
+dissolves the loop without deleting any tasks.
+
 Recurrence is a `recur` cookie alongside the task's date (`.+1w`, `++1m`, `+2d`).
 `recur "<ref>" weekly` (or `2w`, `.+1m`, `every 3 days`) sets it; `off` clears it.
 Completing a recurring task with `done` rolls its date forward and keeps it open

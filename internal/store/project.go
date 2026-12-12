@@ -280,6 +280,9 @@ func (s *Store) completeProjectWithState(id, today, state, historyPrefix string)
 		if index < 0 {
 			return false
 		}
+		if hasChain(records[index:subtreeEnd(records, index)]) {
+			return false
+		}
 		touched := closeOpenDescendantsWithState(records, index, today, state)
 		// A section's first close owns its lifecycle stamp. Repeating complete or
 		// drop later may still settle an open descendant that was filed beneath
@@ -367,6 +370,9 @@ func (s *Store) ArchiveProject(id, today string) ([]string, bool, bool) {
 			return false
 		}
 		end := subtreeEnd(records, index)
+		if hasChain(records[index:end]) {
+			return false
+		}
 		span := record.CloneAll(records[index:end])
 		for _, parsed := range span {
 			if parsed.String("type") == "task" && contains(check.ProposedStates, parsed.String("state")) {

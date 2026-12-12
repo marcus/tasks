@@ -121,12 +121,18 @@ func TestAdvertisedCapabilitiesAreReallyRouted(t *testing.T) {
 	assertStatus(t, h.get("/api/v1/tasks?link=https://example.com/"), 200)
 	assertStatus(t, h.get("/api/v1/tasks/dddd0001"), 200)
 
+	if capabilities["chains"] != true {
+		t.Error("the chain endpoints must be advertised")
+	}
+	assertError(t, h.json("PUT", "/api/v1/chains/"+fixPlants, "{}", nil), 428, "missing_precondition")
+	assertError(t, h.json("DELETE", "/api/v1/chains/"+fixPlants, "", nil), 428, "missing_precondition")
+
 	// Every flag the server publishes is one this test proves routed above; a
 	// new flag without a probe here fails rather than passing unexamined.
 	proven := map[string]bool{
 		"undo": true, "redo": true, "archive_sweep": true, "events": true, "projects": true,
 		"views": true, "outline": true, "date_parse": true, "lead_explain": true,
-		"activate": true, "patch_deltas": true, "link_filter": true, "archive_fallback": true,
+		"activate": true, "patch_deltas": true, "link_filter": true, "archive_fallback": true, "chains": true,
 	}
 	for capability, value := range capabilities {
 		if value == true && !proven[capability] {

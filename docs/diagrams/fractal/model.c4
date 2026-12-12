@@ -50,8 +50,8 @@ model {
     }
 
     mutate = component 'Mutation Commands' {
-      description 'capture and project complete, drop, reopen use the facade; every other verb calls the store directly. Baselines guard patches, changesets, delete.'
-      metadata { uid 'cli.mutate' fractalColor '#82A6B6' evidence ['cmd/tasks/mutcli.go', 'cmd/tasks/priority.go', 'cmd/tasks/capture.go', 'cmd/tasks/move.go', 'cmd/tasks/delete.go', 'cmd/tasks/delegate.go', 'cmd/tasks/project.go', 'cmd/tasks/undo.go'] }
+      description 'Capture, chain configuration and project lifecycle commands use the facade. Patches and changesets call the store directly and carry conflict tokens.'
+      metadata { uid 'cli.mutate' fractalColor '#82A6B6' evidence ['cmd/tasks/mutcli.go', 'cmd/tasks/priority.go', 'cmd/tasks/chain.go', 'cmd/tasks/capture.go', 'cmd/tasks/move.go', 'cmd/tasks/delete.go', 'cmd/tasks/delegate.go', 'cmd/tasks/project.go', 'cmd/tasks/undo.go'] }
     }
 
     prompt = component 'Agent Prompt (tasks -p)' {
@@ -139,12 +139,12 @@ model {
     }
 
     routes = component 'Routes & Representation' {
-      description 'Explicit dispatch: health, meta (If-None-Match 304 from the revision digest), sections, tasks, activate, decisions, delegation, notes, projects and section actions, views (agenda, next, quadrants, inbox, outline), the taskless previews (recurrence explain, date parse, lead explain), history peek and revision-pinned undo/redo, fingerprint-pinned archive preview and sweep, and a capped /events SSE stream. Write responses carry meta.effects (recurrence roll, completion cascade).'
-      metadata { uid 'api.routes' fractalColor '#B59669' evidence ['internal/api/server.go', 'internal/api/read.go', 'internal/api/parse.go', 'internal/api/write.go', 'internal/api/activate.go', 'internal/api/effects.go', 'internal/api/history.go', 'internal/api/events.go', 'internal/api/views.go', 'internal/api/representation.go', 'internal/api/validate.go', 'docs/api/openapi.yaml'] }
+      description 'Explicit dispatch: health, meta (If-None-Match 304 from the revision digest), sections, tasks, chains, activate, decisions, delegation, notes, projects and section actions, views (agenda, next, quadrants, inbox, outline), the taskless previews (recurrence explain, date parse, lead explain), history peek and revision-pinned undo/redo, fingerprint-pinned archive preview and sweep, and a capped /events SSE stream. Write effects include recurrence rolls, chain advances and completion cascades.'
+      metadata { uid 'api.routes' fractalColor '#B59669' evidence ['internal/api/server.go', 'internal/api/read.go', 'internal/api/parse.go', 'internal/api/write.go', 'internal/api/activate.go', 'internal/api/chain.go', 'internal/api/effects.go', 'internal/api/history.go', 'internal/api/events.go', 'internal/api/views.go', 'internal/api/representation.go', 'internal/api/validate.go', 'docs/api/openapi.yaml'] }
     }
 
     precondition = component 'ETag / If-Match Precondition' {
-      description 'Every task-resource write needs a quoted If-Match (428 missing, 422 malformed); stale is 412 with the current resource. A PATCH of delta members only may send If-Match: * and applies under the store lock. Project writes: none.'
+      description 'Every task-resource write needs a quoted If-Match (428 missing, 422 malformed); stale is 412 with the current resource. A PATCH of delta members only may send If-Match: * and applies under the store lock. Chain membership uses the global revision. Project writes require no revision.'
       metadata { uid 'api.precondition' fractalColor '#B59669' evidence ['internal/api/request.go', 'internal/api/write.go', 'internal/api/deltas.go', 'docs/adr/0007-concurrency-and-revisions.md'] }
     }
 
@@ -167,7 +167,7 @@ model {
       metadata { uid 'application' fractalColor '#739886' evidence ['internal/application/application.go', 'docs/adr/0005-application-boundary.md'] }
 
       commands = component 'Typed Commands' {
-        description 'CreateTask, typed patches, Update/Move changesets, DeleteTask, decisions, delegation follow-ups in one undo step, archive sweep, projects.'
+        description 'CreateTask, typed patches, changesets, DeleteTask, decisions, delegation, chain configuration, archive sweep, projects.'
         metadata { uid 'application.commands' fractalColor '#739886' evidence ['internal/application/command.go', 'internal/application/create.go', 'internal/application/mutate.go', 'internal/application/delegate.go', 'internal/application/project.go'] }
       }
 
@@ -243,8 +243,8 @@ model {
     metadata { uid 'store' fractalColor '#89A579' evidence ['internal/store/store.go', 'internal/store/mutation.go', 'docs/conventions.md'] }
 
     core = component 'Store Transactions' {
-      description 'Every mutation: exclusive lock, file snapshot, schema and preflight check, re-read, plan, serialize, stamp changed tasks, commit.'
-      metadata { uid 'store.core' fractalColor '#89A579' evidence ['internal/store/write.go', 'internal/store/mutation.go', 'internal/store/patch.go', 'internal/store/changeset.go', 'internal/store/placement.go', 'internal/store/delegation.go', 'internal/store/archive.go', 'internal/store/repair.go'] }
+      description 'Exclusive lock, snapshot, preflight, plan and commit. Completing a chain step schedules its successor in the same transaction.'
+      metadata { uid 'store.core' fractalColor '#89A579' evidence ['internal/store/write.go', 'internal/store/chain.go', 'internal/store/mutation.go', 'internal/store/patch.go', 'internal/store/changeset.go', 'internal/store/placement.go', 'internal/store/delegation.go', 'internal/store/archive.go', 'internal/store/repair.go'] }
     }
 
     lock = component 'Advisory Store Lock' {
@@ -264,12 +264,12 @@ model {
 
     record = component 'Canonical Records' {
       description 'Order-preserving JSONL parser and canonical emitter: fixed key order, empties omitted, Ruby-compatible escaping, unknown keys kept.'
-      metadata { uid 'store.record' fractalColor '#89A579' evidence ['internal/record/parse.go', 'internal/record/emit.go', 'internal/record/mutate.go', 'docs/conventions.md'] }
+      metadata { uid 'store.record' fractalColor '#89A579' evidence ['internal/record/parse.go', 'internal/record/emit.go', 'internal/record/chain.go', 'internal/record/mutate.go', 'docs/conventions.md'] }
     }
 
     check = component 'Invariant Checker' {
-      description 'Schema-v2 header, 8-hex ids, parent integrity, DFS pre-order, vocabularies. Runs before and after every write, on check, in the merge driver.'
-      metadata { uid 'store.check' fractalColor '#89A579' evidence ['internal/check/check.go', 'internal/check/validate.go', 'internal/store/lint.go'] }
+      description 'Schema-v2 header, 8-hex ids, parent integrity, DFS pre-order, vocabularies and one current step per chain. Runs before and after every write, on check and in the merge driver.'
+      metadata { uid 'store.check' fractalColor '#89A579' evidence ['internal/check/check.go', 'internal/check/validate.go', 'internal/check/chain.go', 'internal/store/lint.go'] }
     }
 
     atomic = component 'Atomic Replace' {
@@ -430,7 +430,7 @@ model {
   cli.mutate .calls persistence.snapshot 'Calls the store directly, not the facade' { metadata { uid 'climutate-snapshot' } }
   cli.mutate .calls persistence.core 'Calls the store directly, not the facade' { metadata { uid 'climutate-store' } }
   cli.maintenance .calls persistence.core 'Calls the store directly, not the facade' { metadata { uid 'maint-core' } }
-  cli.mutate .calls core.application.commands 'capture, project complete, drop, reopen via the facade' { metadata { uid 'climutate-app' } }
+  cli.mutate .calls core.application.commands 'Capture, chains and project lifecycle commands' { metadata { uid 'climutate-app' } }
   cli.read .renders jsonout 'Emits --json documents' { metadata { uid 'cliread-jsonout' } }
   cli.mutate .renders jsonout 'Emits --json documents' { metadata { uid 'climutate-jsonout' } }
   cli.maintenance .renders jsonout 'Emits --json documents' { metadata { uid 'maint-jsonout' } }
@@ -463,7 +463,7 @@ model {
   api.stdio .calls api.gates 'Passes each request to ServeHTTP' { metadata { uid 'stdio-gates' } }
   api.gates .calls api.routes 'Dispatches gated requests' { metadata { uid 'gates-routes' } }
   api.routes .calls api.precondition 'Requires If-Match on task writes' { metadata { uid 'routes-precondition' } }
-  api.routes .calls core.application.commands 'Create, delete, decisions, delegation, projects' { metadata { uid 'routes-commands' } }
+  api.routes .calls core.application.commands 'Create, delete, decisions, delegation, chains, projects' { metadata { uid 'routes-commands' } }
   api.routes .calls core.temporal.recur 'Validates recurrence, lead, zone, and link inputs directly' { metadata { uid 'routes-recur' } }
   api.routes .calls core.temporal.lead 'Validates recurrence, lead, zone, and link inputs directly' { metadata { uid 'routes-lead' } }
   api.routes .calls core.temporal.timezones 'Validates recurrence, lead, zone, and link inputs directly' { metadata { uid 'routes-timezones' } }

@@ -169,6 +169,12 @@ task merely because it also contains task text.
                       its deadline, else its Available from date; `off` clears.
                       Units d/w/m/y, plus `h` for hours — `m` is months)
   - preview a window: `tasks lead "<ref>"`  (span + the date it opens)
+  - repeat distinct tasks in order: `tasks chain set aaaaaaaa:3 bbbbbbbb cccccccc:5`
+                      with real task IDs. The number after an ID is the delay
+                      in days after completing it. Omit for immediate handoff.
+                      The final step leads back to the first. Inspect with
+                      `tasks chain show <id> --json`. Complete the current step
+                      with `done`. Remove the loop with `tasks chain clear <id>`.
   - make it recur:    `tasks recur "<ref>" weekly`  (intervals: 2w/.+1m/…;
                       calendar: "every mon,wed"/m:15/"last friday"/"every july 4";
                       "off" clears)

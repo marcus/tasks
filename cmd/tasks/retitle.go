@@ -48,7 +48,7 @@ func (s *surfaceContext) retitle(args []string) int {
 		out("would retitle to " + rubyInspectQuote(title) + ": " + taskquery.Headline(item))
 		return 0
 	}
-	return s.patchAndReport(args, item, store.FieldTitle, title,
+	return s.patchAndReport(args, queries, item, store.FieldTitle, title,
 		"retitle → "+title+": "+item.Title, "retitle", "failed to retitle", flags["--json"])
 }
 

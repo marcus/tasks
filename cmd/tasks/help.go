@@ -113,6 +113,12 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"  propose     \"text\"       inert PROPOSED item for owner review. Capture flags" + "\n" +
 	"                           except --state/--recur; repeat --note for rationale" + "\n" +
 	"" + "\n" +
+	"Repeating chains (--json, optional --if-match <store_revision> on writes)" + "\n" +
+	"  chain set <id>[:days] <id>[:days] ...   first is current, last leads back" + "\n" +
+	"                           days after completion, omitted means immediate" + "\n" +
+	"  chain show <id>          show steps in order, starting with the current one" + "\n" +
+	"  chain clear <id>         remove the loop and release its waiting tasks" + "\n" +
+	"" + "\n" +
 	"Update (take <ref>; support --dry-run/--json/--include-done):" + "\n" +
 	"  approve      <ref>        accept PROPOSED into INBOX; --done also completes" + "\n" +
 	"                           it in the same write/undo step (work already done)" + "\n" +
@@ -295,6 +301,9 @@ var helpCommands = []helpCommand{
 	{name: "note", json: true, gate: true},
 	{name: "move", json: true, gate: true},
 	{name: "delete", json: true, gate: true},
+	{name: "chain set", json: true, gate: true},
+	{name: "chain show", json: true, gate: true},
+	{name: "chain clear", json: true, gate: true},
 	{name: "recur", aliases: []string{"repeat", "every"}, json: true, gate: true},
 	{name: "lead", aliases: []string{"leadtime", "lead-time"}, json: true, gate: true},
 	{name: "defer", aliases: []string{"snooze"}, json: true, gate: true},

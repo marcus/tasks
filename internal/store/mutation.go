@@ -385,6 +385,11 @@ func (s *Store) commitRepair(before journal.Snapshot, records []record.Record, l
 	repair bool) MutationResult {
 
 	s.clearRollback()
+	// Refuse a conflicting field edit, cascade or placement before installing
+	// bytes. The usual independent post-write check still protects the file.
+	if issue := check.ChainProblem(records); issue != nil {
+		return chainInvalid(issue.Message)
+	}
 	if err := s.writeRecords(s.org, records); err != nil {
 		// The write itself raised. Validation never ran, so the rollback is
 		// staged `write` and the diagnostic must not send the user to `check`.

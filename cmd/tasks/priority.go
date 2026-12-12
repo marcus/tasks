@@ -54,7 +54,7 @@ func (s *surfaceContext) priority(args []string) int {
 	if value != "" {
 		label = "priority [#" + value + "]: " + item.Title
 	}
-	return s.patchAndReport(args, item, store.FieldPriority, value, label,
+	return s.patchAndReport(args, queries, item, store.FieldPriority, value, label,
 		"priority", "failed to set priority", flags["--json"])
 }
 
@@ -135,12 +135,23 @@ func (s *surfaceContext) changeState(args []string, options stateOptions) int {
 	recurringDone := options.recurAware && target == "DONE" && recur.Cookie(item.Recur)
 	noteText := strings.Join(options.notes, "\n")
 
+	chainDone := target == "DONE" && item.Chain.NextID != ""
+	if flags["--dry-run"] && chainDone {
+		if !item.Chain.Active {
+			return abort("complete the current step of the chain first")
+		}
+		out("would schedule " + item.Chain.NextID + " on " + queries.Today().AddDays(item.Chain.DelayDays).ISO())
+		return 0
+	}
 	if flags["--dry-run"] {
 		return s.previewStateChange(queries, item, target, options, recurringDone, noteText)
 	}
 
 	label := "state → " + target + ": " + item.Title
 	roll := func(result store.MutationResult) {
+		if chainDone && !flags["--json"] {
+			out("Next step: " + item.Chain.NextID + " " + chainWait(item.Chain.DelayDays))
+		}
 		if recurringDone && !flags["--json"] {
 			out(recurrenceRollLine(item, result))
 		}
@@ -148,10 +159,10 @@ func (s *surfaceContext) changeState(args []string, options stateOptions) int {
 	if noteText != "" {
 		status = s.changeStateWithNote(args, item, target, noteText, label, options, flags["--json"])
 	} else {
-		status = s.patchAndReport(args, item, store.FieldState, target, label,
+		status = s.patchAndReport(args, queries, item, store.FieldState, target, label,
 			options.action, "failed to set state", flags["--json"], roll)
 	}
-	if status == 0 && options.archiveHint && !flags["--json"] && !recurringDone {
+	if status == 0 && options.archiveHint && !flags["--json"] && !recurringDone && !chainDone {
 		out("Run `tasks archive` to move it out of tasks.jsonl.")
 	}
 	return status
@@ -299,14 +310,13 @@ func recurrenceRollLine(item store.Item, result store.MutationResult) string {
 // patchAndReport is the shared tail of every field patch: read the baseline,
 // apply under the lock against it, and report.
 //
-// Reading the baseline in a SEPARATE lock acquisition is Ruby's shape, not an
-// oversight. The expectation is what makes the write refuse when another writer
-// changed the field in between, so it has to be captured before the write takes
-// its own lock rather than derived inside it.
+// Use the same snapshot that resolved the reference. A chain could be
+// removed between resolution and a second read. Then an old completion
+// would close a task outright instead of advancing the expected sequence.
 //
 // beforeReport, when set, runs after a successful write and BEFORE the touched
 // report, which is where tasks prints the recurrence roll.
-func (s *surfaceContext) patchAndReport(args []string, item store.Item, field store.PatchField,
+func (s *surfaceContext) patchAndReport(args []string, queries *taskquery.Queries, item store.Item, field store.PatchField,
 	value, label, action, summary string, asJSON bool, beforeReport ...func(store.MutationResult)) int {
 	if item.ID == "" {
 		return abort("task has no stable id")
@@ -321,9 +331,12 @@ func (s *surfaceContext) patchAndReport(args []string, item store.Item, field st
 	// sentences — "your edit went stale" against "run `tasks check`". Only the
 	// store can tell them apart, so the patch is submitted with whatever
 	// precondition there is and the store's own status is what gets reported.
-	result := settlePatch(writer.PatchTask(item.ID, field, value,
-		patchBaseline(writer, item.ID, field), label, today))
+	baselines, _ := queries.Snapshot().FieldBaselines(item.ID, []store.PatchField{field})
+	result := settlePatch(writer.PatchTask(item.ID, field, value, baselines[field], label, today))
 	if !result.OK() {
+		if result.Status == store.MutationInvalid && item.Chain.NextID != "" {
+			summary = defaultText(result.FirstError(), summary)
+		}
 		return mutationResultFailed(result, args, action, summary)
 	}
 	for _, hook := range beforeReport {

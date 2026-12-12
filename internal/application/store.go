@@ -1,6 +1,9 @@
 package application
 
-import "github.com/marcus/tasks/internal/store"
+import (
+	"github.com/marcus/tasks/internal/store"
+	"github.com/marcus/tasks/internal/temporal"
+)
 
 // Store is the persistence seam every application operation runs through.
 //
@@ -45,6 +48,11 @@ var _ Store = (*store.Store)(nil)
 // the Go store has not grown yet. They are separate interfaces rather than one
 // big one so that a store which gains three of the five is immediately better,
 // not still entirely unsupported.
+
+// ChainWriter changes the membership of a repeating task sequence atomically.
+type ChainWriter interface {
+	ChangeChain(change store.ChainChange, today temporal.Date) store.MutationResult
+}
 
 // CoalescingPatcher is a patch that carries a journal coalesce key.
 //

@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-labelledby="sequence-title sequence-description" data-theme="graphite" data-theme-appearance="light">
+  <title id="sequence-title">One Completion Advances Two Tasks</title><desc id="sequence-description">A client completes the current task on June 11. Its successor starts three days later. One undo restores both steps.</desc><metadata>{&quot;journeyId&quot;:&quot;chain-completion&quot;,&quot;provenance&quot;:&quot;Authored from internal/api/write.go, internal/store/changeset.go, internal/store/write.go, internal/store/chain.go, internal/store/mutation.go, internal/check/chain.go and internal/api/effects.go.&quot;,&quot;hiddenLanes&quot;:[],&quot;rows&quot;:[{&quot;id&quot;:&quot;done&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;done&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;client&quot;,&quot;routes&quot;]},{&quot;id&quot;:&quot;changeset&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;changeset&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;routes&quot;,&quot;store&quot;]},{&quot;id&quot;:&quot;lock&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;lock&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;store&quot;]},{&quot;id&quot;:&quot;turn&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;turn&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;store&quot;]},{&quot;id&quot;:&quot;validate&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;validate&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;check&quot;]},{&quot;id&quot;:&quot;write&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;write&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;atomic&quot;]},{&quot;id&quot;:&quot;verify&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;verify&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;check&quot;]},{&quot;id&quot;:&quot;history&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;history&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;journal&quot;]},{&quot;id&quot;:&quot;snapshot&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;snapshot&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;routes&quot;]},{&quot;id&quot;:&quot;result&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;result&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;routes&quot;,&quot;client&quot;]}]}</metadata>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#85857f"/></marker>
+    <marker id="arrow-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10" fill="none" stroke="#85857f" stroke-width="1.5"/></marker>
+  </defs>
+  <rect width="1920" height="1080" fill="#f8f8f6"/>
+  <g font-family="Arial, Helvetica, sans-serif" data-export-layer="title">
+    <text x="70" y="43" font-size="11" letter-spacing="2.5" fill="#626b6f">FRACTAL / SEQUENCE JOURNEY</text>
+    <text x="70" y="88" text-anchor="start" font-size="34" fill="#292927"><tspan x="70" dy="0">One Completion Advances Two Tasks</tspan></text>
+    <text x="70" y="126" text-anchor="start" font-size="15" fill="#74746f"><tspan x="70" dy="0">A client completes the current task on June 11. Its successor starts three days later. One undo restores both steps.</tspan></text>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" transform="translate(128.667439165701 190) scale(0.880648899188876)"><g data-column="client" data-members="client" data-elements="external.http_client">
+    <rect x="102" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
+    <text x="224" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="224" dy="0">Local Client</tspan></text>
+    <path d="M224 76V793" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="routes" data-members="routes" data-elements="api.routes">
+    <rect x="390" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
+    <text x="512" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="512" dy="0">API</tspan></text>
+    <path d="M512 76V793" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="store" data-members="store" data-elements="store.core">
+    <rect x="678" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="800" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="800" dy="0">Store Transaction</tspan></text>
+    <path d="M800 76V793" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="check" data-members="check" data-elements="store.check">
+    <rect x="966" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="1088" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1088" dy="0">Invariant Checker</tspan></text>
+    <path d="M1088 76V793" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="atomic" data-members="atomic" data-elements="store.atomic">
+    <rect x="1254" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="1376" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1376" dy="0">Atomic Replace</tspan></text>
+    <path d="M1376 76V793" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="journal" data-members="journal" data-elements="store.journal">
+    <rect x="1542" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="1664" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1664" dy="0">Undo Journal</tspan></text>
+    <path d="M1664 76V793" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-row-id="done" data-message-ids="done" data-participant-ids="client,routes" data-row-type="message" data-kind="call">
+      <rect x="188" y="118" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="368" y="141" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="368" dy="0">PATCH the current task to DONE with its revision</tspan></text>
+
+      <path d="M224 157H504" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="changeset" data-message-ids="changeset" data-participant-ids="routes,store" data-row-type="message" data-kind="call">
+      <rect x="476" y="182" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="656" y="205" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="656" dy="0">Apply the changeset with the local date</tspan></text>
+
+      <path d="M512 221H792" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="lock" data-message-ids="lock" data-participant-ids="store,store" data-row-type="message" data-kind="call">
+      <rect x="620" y="246" width="360" height="54" rx="7" fill="#f8f8f6"/>
+      <text x="800" y="269" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="800" dy="0">Lock and compare task revisions</tspan></text>
+
+      <path d="M 800 285 H 848 Q 854 285 854 291 V 299 Q 854 305 848 305 H 808" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="turn" data-message-ids="turn" data-participant-ids="store,store" data-row-type="message" data-kind="call">
+      <rect x="620" y="330" width="360" height="54" rx="7" fill="#f8f8f6"/>
+      <text x="800" y="353" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="800" dy="0">Record June 11, hold A and schedule B for June 14</tspan></text>
+
+      <path d="M 800 369 H 848 Q 854 369 854 375 V 383 Q 854 389 848 389 H 808" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="validate" data-message-ids="validate" data-participant-ids="store,check" data-row-type="message" data-kind="call">
+      <rect x="764" y="414" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="944" y="437" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="944" dy="0">Check one current task and a closed loop</tspan></text>
+
+      <path d="M800 453H1080" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="write" data-message-ids="write" data-participant-ids="store,atomic" data-row-type="message" data-kind="call">
+      <rect x="908" y="478" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="1088" y="501" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1088" dy="0">Replace the task file once</tspan></text>
+
+      <path d="M800 517H1368" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="verify" data-message-ids="verify" data-participant-ids="store,check" data-row-type="message" data-kind="call">
+      <rect x="764" y="542" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="944" y="565" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="944" dy="0">Verify the installed records</tspan></text>
+
+      <path d="M800 581H1080" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="history" data-message-ids="history" data-participant-ids="store,journal" data-row-type="message" data-kind="call">
+      <rect x="1052" y="606" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="1232" y="629" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1232" dy="0">Record one undo step for both tasks</tspan></text>
+
+      <path d="M800 645H1656" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="snapshot" data-message-ids="snapshot" data-participant-ids="store,routes" data-row-type="message" data-kind="return">
+      <rect x="476" y="670" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="656" y="693" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="656" dy="0">Post-write snapshot, revision and both task ids</tspan></text>
+
+      <path d="M800 709H520" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="result" data-message-ids="result" data-participant-ids="routes,client" data-row-type="message" data-kind="return">
+      <rect x="188" y="734" width="360" height="49" rx="7" fill="#f8f8f6"/>
+      <text x="368" y="757" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="368" dy="0">Updated task A and meta.effects.touched_ids for</tspan><tspan x="368" dy="17">A and B</tspan></text>
+
+      <path d="M512 788H232" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g></g>
+  <g font-family="Arial, Helvetica, sans-serif" data-export-layer="footer">
+    <path d="M70 992H1850" stroke="#ddddda"/>
+    <text x="70" y="1027" font-size="12" font-weight="600" letter-spacing="1" fill="#626b6f">CURRENT · 10 INTERACTIONS</text>
+    <text x="620" y="1027" font-size="11" fill="#7d7d77">SOURCE · Authored from internal/api/write.go, internal/store/changeset.go, internal/store/write.go, internal/store/chain.go, internal/store/mutation.go, internal/check/chain.go and internal/api/effects.go.</text>
+  </g>
+  </svg>

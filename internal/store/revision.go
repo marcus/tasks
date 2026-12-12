@@ -118,6 +118,9 @@ func taskRevision(records []record.Record, index int, siblings map[string][]json
 		return "", err
 	}
 	pairs = append(pairs, jsonArray(jsonString("links"), links))
+	if parsed.Has("chain") {
+		pairs = append(pairs, jsonArray(jsonString("chain"), fieldRaw(parsed, "chain")))
+	}
 	own := semanticDigest(jsonArray(pairs...))
 
 	location, err := locationFingerprint(records, index, siblings)
@@ -217,6 +220,11 @@ func lifecycleFingerprint(records []record.Record, index int) (string, error) {
 				deferred = jsonTrue
 				break
 			}
+		}
+		if child.Has("chain") {
+			// Two same-day turns can restore the same state and dates. The
+			// completion log distinguishes them even in a state-only baseline.
+			fields = append(fields, fieldRaw(child, "chain"), jsonString(child.String("body")))
 		}
 		owned = append(owned, jsonArray(append(fields, deferred)...))
 	}

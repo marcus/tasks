@@ -41,6 +41,7 @@ type Item struct {
 	Lead          string
 	LeadSkip      string
 	Delegation    json.RawMessage
+	Chain         record.ChainLink
 	FormalLinks   []links.FormalLink
 	// Updated is the stored last-write stamp (`<RFC3339 UTC>#<device>`)
 	// exactly as the record holds it, or "" when absent. It is read-only
@@ -236,6 +237,7 @@ func buildItem(parsed record.Record, source Source) Item {
 		Lead:          stringField(parsed, "lead"),
 		LeadSkip:      stringField(parsed, "lead_skip"),
 		Delegation:    fieldRaw(parsed, record.DelegationField),
+		Chain:         parsed.Chain(),
 		FormalLinks:   semanticLinks(parsed),
 		Updated:       stringField(parsed, "updated"),
 		Parent:        parent,

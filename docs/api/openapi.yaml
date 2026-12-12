@@ -191,6 +191,7 @@ paths:
                         outline: true
                         link_filter: true
                         archive_fallback: true
+                        chains: true
                     meta:
                       store_revision: "s1.6f2a9c0b"
         "503":
@@ -1870,6 +1871,79 @@ paths:
                 properties:
                   data: { $ref: "#/components/schemas/Task" }
                   meta: { $ref: "#/components/schemas/ResponseMeta" }
+        "400": { $ref: "#/components/responses/MalformedRequest" }
+        "403": { $ref: "#/components/responses/ForbiddenOrigin" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "412": { $ref: "#/components/responses/StaleRevision" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "428": { $ref: "#/components/responses/MissingPrecondition" }
+        "503": { $ref: "#/components/responses/StoreInvalid" }
+
+  /chains/{id}:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+      - name: If-Match
+        in: header
+        required: true
+        description: Quoted meta.store_revision from the list read. The ETag from GET /meta also contains a build digest and cannot be used here.
+        schema: { type: string }
+    put:
+      tags: [tasks]
+      operationId: setTaskChain
+      summary: Link open tasks in a repeating loop or replace the remaining order.
+      description: |
+        Put the current task first. The path id must match it. Each delay follows
+        the named task. The final delay leads back to the first. Omit delay_days
+        for immediate availability. Use distinct open leaf tasks without holds,
+        delegation, recurrence, lead times or deadlines. Only the current step may
+        have a start date. A replacement releases removed steps from their holds.
+        A PATCH to DONE on the current task keeps it open on hold with a completion
+        note and schedules its successor from the actual local completion date.
+        Only the active task accepts DONE. The two edits share one undo step.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [steps]
+              additionalProperties: false
+              properties:
+                steps:
+                  type: array
+                  minItems: 2
+                  items:
+                    type: object
+                    required: [id]
+                    additionalProperties: false
+                    properties:
+                      id: { $ref: "#/components/schemas/TaskId" }
+                      delay_days: { type: integer, minimum: 0, maximum: 3652058, default: 0 }
+            example:
+              steps:
+                - { id: "aaaaaaaa", delay_days: 3 }
+                - { id: "bbbbbbbb" }
+                - { id: "cccccccc", delay_days: 5 }
+      responses:
+        "200": { $ref: "#/components/responses/ChainResult" }
+        "400": { $ref: "#/components/responses/MalformedRequest" }
+        "403": { $ref: "#/components/responses/ForbiddenOrigin" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "412": { $ref: "#/components/responses/StaleRevision" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "428": { $ref: "#/components/responses/MissingPrecondition" }
+        "503": { $ref: "#/components/responses/StoreInvalid" }
+    delete:
+      tags: [tasks]
+      operationId: clearTaskChain
+      summary: Remove the whole loop by any member id and release its waiting steps.
+      description: Keeps all task records, completion notes and the current start date.
+      responses:
+        "200": { $ref: "#/components/responses/ChainResult" }
         "400": { $ref: "#/components/responses/MalformedRequest" }
         "403": { $ref: "#/components/responses/ForbiddenOrigin" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -3791,6 +3865,29 @@ components:
                   message: "The task files changed outside the journal since that edit; refusing to undo it."
                   details: { reason: "journal_conflict", label: "capture: Weekly review" }
                   request_id: "req_1d2f"
+    ChainResult:
+      description: The configured step ids in order, or the detached step ids starting with the selected task.
+      headers:
+        ETag:
+          description: Quoted post-write store revision.
+          schema: { type: string }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data, meta]
+            additionalProperties: false
+            properties:
+              data:
+                type: object
+                required: [task_ids]
+                additionalProperties: false
+                properties:
+                  task_ids:
+                    type: array
+                    items: { $ref: "#/components/schemas/TaskId" }
+              meta: { $ref: "#/components/schemas/ResponseMeta" }
+
     StoreInvalid:
       description: |
         The operation could not proceed against the backing store: the store is
@@ -4156,6 +4253,9 @@ components:
             link_filter:
               type: boolean
               description: "`GET /tasks` accepts `link=<url>`."
+            chains:
+              type: boolean
+              description: Repeating chains with a wait after each step, managed through /chains/{id}.
             archive_fallback:
               type: boolean
               description: |
@@ -4699,6 +4799,21 @@ components:
             neither. Null for a proposed, closed, or archived task. Unlike the
             quadrants view, an open task that is not currently available still
             carries its quadrant.
+        chain:
+          type: object
+          readOnly: true
+          description: Omitted for ordinary tasks. Manage membership through /chains/{id}.
+          required: [next_id, delay_days, active]
+          additionalProperties: false
+          properties:
+            next_id: { $ref: "#/components/schemas/TaskId" }
+            delay_days:
+              type: integer
+              minimum: 0
+              description: Local calendar days from completing this task to its successor’s start.
+            active:
+              type: boolean
+              description: True on the current step even when its start date is in the future.
         recurrence:
           type: [string, "null"]
           description: |

@@ -231,6 +231,10 @@ func (c *resourceContext) writeTask(w *jsonout.Writer, item store.Item) {
 	w.Strings(item.Contexts)
 	w.Key("tags")
 	w.Strings(ordinaryTags(item.Tags))
+	if item.Chain.NextID != "" {
+		w.Key("chain")
+		w.Raw(item.Chain.JSON())
+	}
 	w.KeyBool("deferred", c.queries.Deferred(item))
 	w.KeyStrOrNull("scheduled", item.Scheduled)
 	w.Key("scheduled_time")

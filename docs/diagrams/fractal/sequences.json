@@ -315,6 +315,33 @@
       ]
     },
     {
+      "id": "chain-completion",
+      "title": "One Completion Advances Two Tasks",
+      "description": "A client completes the current task on June 11. Its successor starts three days later. One undo restores both steps.",
+      "provenance": "Authored from internal/api/write.go, internal/store/changeset.go, internal/store/write.go, internal/store/chain.go, internal/store/mutation.go, internal/check/chain.go and internal/api/effects.go.",
+      "status": "current",
+      "participants": [
+        { "id": "client", "element": "external.http_client", "title": "Local Client" },
+        { "id": "routes", "element": "api.routes", "title": "API" },
+        { "id": "store", "element": "store.core", "title": "Store Transaction" },
+        { "id": "check", "element": "store.check", "title": "Invariant Checker" },
+        { "id": "atomic", "element": "store.atomic", "title": "Atomic Replace" },
+        { "id": "journal", "element": "store.journal", "title": "Undo Journal" }
+      ],
+      "steps": [
+        { "type": "message", "id": "done", "from": "client", "to": "routes", "title": "PATCH the current task to DONE with its revision", "kind": "call" },
+        { "type": "message", "id": "changeset", "from": "routes", "to": "store", "title": "Apply the changeset with the local date", "kind": "call" },
+        { "type": "message", "id": "lock", "from": "store", "to": "store", "title": "Lock and compare task revisions", "kind": "call" },
+        { "type": "message", "id": "turn", "from": "store", "to": "store", "title": "Record June 11, hold A and schedule B for June 14", "kind": "call" },
+        { "type": "message", "id": "validate", "from": "store", "to": "check", "title": "Check one current task and a closed loop", "kind": "call" },
+        { "type": "message", "id": "write", "from": "store", "to": "atomic", "title": "Replace the task file once", "kind": "call" },
+        { "type": "message", "id": "verify", "from": "store", "to": "check", "title": "Verify the installed records", "kind": "call" },
+        { "type": "message", "id": "history", "from": "store", "to": "journal", "title": "Record one undo step for both tasks", "kind": "call" },
+        { "type": "message", "id": "snapshot", "from": "store", "to": "routes", "title": "Post-write snapshot, revision and both task ids", "kind": "return" },
+        { "type": "message", "id": "result", "from": "routes", "to": "client", "title": "Updated task A and meta.effects.touched_ids for A and B", "kind": "return" }
+      ]
+    },
+    {
       "id": "stdio-change-check",
       "title": "Checking for Changes over a Private Pipe",
       "description": "A desktop app already has the latest task files and server description. A conditional meta request confirms that without parsing tasks or opening a port.",

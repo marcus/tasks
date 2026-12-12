@@ -808,6 +808,42 @@ deadlines become overdue strictly after their resolved instant and sort by that
 instant; same-day all-day deadlines sort after timed ones. Times affect task
 semantics only. They do not schedule reminders or notifications.
 
+#### Repeating chains
+
+```sh
+tasks chain set aaaaaaaa:3 bbbbbbbb cccccccc:5 --json
+tasks chain show bbbbbbbb --json
+tasks done aaaaaaaa --json
+tasks chain clear cccccccc --json
+```
+
+Pass stable IDs in order. Each optional `:days` means whole calendar days
+after completing that step. In this example B starts three days after A,
+C starts on the day B finishes, and A returns five days after C. Delays must
+be nonnegative and yield a start date on or before December 31, 9999.
+
+Use distinct open tasks without children, delegation, deadline, recurrence,
+lead time or an existing hold. Only the first step may already be scheduled.
+Waiting steps remain undated and unavailable. The chain owns their hold.
+`done` and `state … DONE` accept only the current step, record the completion
+in its notes, remove its start date and time and put it back on hold. The
+successor gets an all-day scheduled date based on the actual local completion
+day. An inbox successor becomes TODO as with ordinary scheduling. The current
+step may be completed early. No task is closed or recreated.
+
+Run `set` again with the same current step first to reorder, add or remove
+waiting steps. `clear` takes any member ID. Removed steps become ordinary
+open tasks. Remove the chain before deleting or closing a member or its
+project. Each edit, completion or removal takes one undo.
+
+`chain show --json` returns `store_revision` and `steps` in order starting
+with the current one. Each step has `id`, `title` and `delay_days`. Pass
+`--if-match <store_revision>` to `set` or `clear` when you want to guard
+the edit against intervening changes. Both return `touched` task resources
+and the new `store_revision` under `--json`. Task JSON carries optional
+`chain` metadata with `next_id`, `delay_days` and `active`.
+HTTP clients use `PUT` or `DELETE /api/v1/chains/{id}`.
+
 **Recurrence.** A task *recurs* when it carries a `recur` schedule alongside a
 `scheduled`/`deadline` date. The stamp on the task **is** the next occurrence;
 the schedule only says how it advances on completion — nothing is materialized

@@ -106,6 +106,9 @@ func checkParsed(parsed record.Result, version int, options Options) Result {
 	checkMeta(parsed.Records, &errors, version)
 	duplicates := &duplicateIndex{lines: map[string][]int{}}
 	validate(parsed.Records, &errors, &warnings, duplicates, options)
+	if issue := ChainProblem(parsed.Records); issue != nil {
+		errors = append(errors, *issue)
+	}
 	for _, id := range duplicates.order {
 		lines := duplicates.lines[id]
 		if len(lines) < 2 {

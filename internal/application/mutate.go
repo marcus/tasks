@@ -381,3 +381,12 @@ func (a *Application) MoveTask(id string, placement store.Placement, label strin
 		Today: a.today(operation), Context: a.contextFor(operation),
 	})}, true
 }
+
+// ChangeChain configures a cycle or dissolves it, guarded by the store token.
+func (a *Application) ChangeChain(change store.ChainChange) Outcome {
+	writer, ok := a.store().(ChainWriter)
+	if !ok {
+		return unsupported("edit a chain")
+	}
+	return Outcome{MutationResult: writer.ChangeChain(change, a.contextFor(nil).LocalDate())}
+}

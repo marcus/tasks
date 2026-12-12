@@ -549,6 +549,9 @@ func patchState(records []record.Record, index int, value PatchValue, context pa
 		!context.allowProposedAncestor && proposedTaskAncestor(records, target) {
 		return patchInvalid("accepted work cannot remain under a proposed task")
 	}
+	if state == "DONE" && target.Has("chain") {
+		return advanceChain(records, index, context)
+	}
 	if state == "DONE" && recur.Cookie(target.String("recur")) {
 		from := recurrenceAnchor(target)
 		outcome := advanceRecurrence(records, index, context)

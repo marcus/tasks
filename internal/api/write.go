@@ -376,7 +376,7 @@ func (s *Server) deleteTask(request *http.Request, id, requestID string) (respon
 	outcome := s.options.App.DeleteTask(application.DeleteCommand{
 		ID: id, Cascade: *cascade, ExpectedRevision: expected,
 	}, operation)
-	if err := s.mutationFailure(outcome, mutationRefusal{ID: id}); err != nil {
+	if err := s.mutationFailure(outcome, mutationRefusal{ID: id, SemanticInvalid: true}); err != nil {
 		return response{}, err
 	}
 	if !*cascade {

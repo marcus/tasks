@@ -61,7 +61,7 @@ func dispatch(name string) (commandFunc, bool) {
 // the subcommand is the handler's own argument.
 var canonicalCommands = map[string]bool{
 	"-p": true, "activate": true, "agenda": true, "approve": true,
-	"archive": true, "cancel": true, "capture": true, "check": true,
+	"archive": true, "cancel": true, "capture": true, "chain": true, "check": true,
 	"claim": true, "config": true, "defer": true, "delegate": true,
 	"delete": true, "done": true, "due": true, "help": true, "history": true,
 	"id": true, "inbox": true, "install-merge-driver": true, "lead": true, "link": true, "links": true,
@@ -84,7 +84,7 @@ var aliasTokens = map[string]string{
 	"-p": "-p", "a": "agenda", "activate": "activate",
 	"add": "capture", "agenda": "agenda", "approve": "approve",
 	"archive": "archive", "c": "capture", "cancel": "cancel",
-	"capture": "capture", "check": "check", "claim": "claim",
+	"capture": "capture", "chain": "chain", "check": "check", "claim": "claim",
 	"close": "done", "complete": "done", "config": "config",
 	"d": "done", "deadline": "due", "defer": "defer",
 	"delegate": "delegate", "delete": "delete", "done": "done",
