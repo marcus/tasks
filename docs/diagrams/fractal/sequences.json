@@ -399,6 +399,33 @@
       ]
     },
     {
+      "id": "library-snapshot",
+      "title": "One Read Refreshes Four Task Views",
+      "description": "A host requests a snapshot over private pipes. The API sends each live task once and keeps view membership in ordered ID lists.",
+      "provenance": "Authored from internal/api/snapshot.go, internal/api/views.go, internal/api/seams.go, internal/taskquery/namedview.go and internal/api/snapshot_test.go.",
+      "status": "current",
+      "participants": [
+        { "id": "host", "element": "external.stdio_client", "title": "Desktop Host" },
+        { "id": "pipe", "element": "api.stdio", "title": "Private Pipes" },
+        { "id": "routes", "element": "api.routes", "title": "Snapshot API" },
+        { "id": "read", "element": "api.seams", "title": "Checked Reader" },
+        { "id": "store", "element": "store.snapshot", "title": "Store Snapshot" },
+        { "id": "views", "element": "query.views", "title": "Named Views" }
+      ],
+      "steps": [
+        { "type": "message", "id": "request", "from": "host", "to": "pipe", "title": "GET /api/v1/snapshot", "kind": "call" },
+        { "type": "message", "id": "dispatch", "from": "pipe", "to": "routes", "title": "Use the same route as HTTP", "kind": "call" },
+        { "type": "message", "id": "select", "from": "routes", "to": "read", "title": "Request one checked read", "kind": "call" },
+        { "type": "message", "id": "lock", "from": "read", "to": "store", "title": "Capture both files under a shared lock", "kind": "call" },
+        { "type": "message", "id": "records", "from": "store", "to": "read", "title": "Validated records and library revision", "kind": "return" },
+        { "type": "message", "id": "answer", "from": "read", "to": "routes", "title": "One read model and local date", "kind": "return" },
+        { "type": "message", "id": "project", "from": "routes", "to": "views", "title": "Project the four views from these records", "kind": "call" },
+        { "type": "message", "id": "order", "from": "views", "to": "routes", "title": "Ordered tasks and groups, including shared memberships", "kind": "return" },
+        { "type": "message", "id": "encode", "from": "routes", "to": "pipe", "title": "Tasks, sections, projects and view IDs in one response", "kind": "return" },
+        { "type": "message", "id": "render", "from": "pipe", "to": "host", "title": "Use meta_etag to poll and store_revision to pair history", "kind": "return" }
+      ]
+    },
+    {
       "id": "stdio-change-check",
       "title": "Checking for Changes over a Private Pipe",
       "description": "A desktop app already has the latest task files and server description. A conditional meta request confirms that without parsing tasks or opening a port.",

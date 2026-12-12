@@ -101,6 +101,7 @@ func TestAdvertisedCapabilitiesAreReallyRouted(t *testing.T) {
 
 	// The read routes answer 200 over the fixture.
 	for capability, path := range map[string]string{
+		"snapshot":     "/api/v1/snapshot",
 		"projects":     "/api/v1/projects",
 		"views":        "/api/v1/views/agenda",
 		"outline":      "/api/v1/views/outline",
@@ -138,7 +139,7 @@ func TestAdvertisedCapabilitiesAreReallyRouted(t *testing.T) {
 	proven := map[string]bool{
 		"undo": true, "redo": true, "archive_sweep": true, "events": true, "projects": true,
 		"views": true, "outline": true, "date_parse": true, "lead_explain": true,
-		"activate": true, "patch_deltas": true, "link_filter": true, "archive_fallback": true, "chains": true, "flows": true, "archive_restore": true,
+		"activate": true, "patch_deltas": true, "link_filter": true, "archive_fallback": true, "chains": true, "flows": true, "archive_restore": true, "snapshot": true,
 	}
 	for capability, value := range capabilities {
 		if value == true && !proven[capability] {

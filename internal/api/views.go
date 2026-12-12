@@ -56,28 +56,28 @@ func (s *Server) view(request *http.Request, name string) (response, error) {
 		w.KeyStr("today", read.Queries.Today().ISO())
 		w.KeyBool("include_unavailable", *includeUnavailable)
 		w.Key("tasks")
-		w.BeginArray()
-		for _, item := range result.Items {
-			resources.writeTask(w, item)
-		}
-		w.EndArray()
+		resources.writeTasks(w, result.Items)
 		w.Key("groups")
-		w.BeginArray()
-		for _, group := range result.Groups {
-			w.BeginObject()
-			w.KeyStrOrNull("block", group.Block)
-			w.KeyStr("key", group.Key)
-			w.KeyStr("label", group.Label)
-			w.Key("task_ids")
-			w.Strings(itemIDs(group.Items))
-			w.EndObject()
-		}
-		w.EndArray()
+		writeViewGroups(w, result.Groups)
 		w.EndObject()
 	}, read.Revision)
 	return response{
 		status: 200, headers: map[string]string{"etag": etag(read.Revision)}, body: w.Bytes(),
 	}, nil
+}
+
+func writeViewGroups(w *jsonout.Writer, groups []taskquery.ViewGroup) {
+	w.BeginArray()
+	for _, group := range groups {
+		w.BeginObject()
+		w.KeyStrOrNull("block", group.Block)
+		w.KeyStr("key", group.Key)
+		w.KeyStr("label", group.Label)
+		w.Key("task_ids")
+		w.Strings(itemIDs(group.Items))
+		w.EndObject()
+	}
+	w.EndArray()
 }
 
 // outlineView is the whole live tree as the Outline tab paints it.

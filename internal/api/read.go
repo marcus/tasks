@@ -79,7 +79,7 @@ func (s *Server) meta(request *http.Request) (response, error) {
 	// ETag. A 304 then answers "neither the store nor the document changed":
 	// restarting under a different zone, date order, link config or build
 	// changes the tag even when the store bytes did not.
-	document := s.metaDocument()
+	document := s.metaDocument(s.options.App.DelegationModes().Modes())
 	digest := metaDigest(document)
 
 	// Conditional polling: a matching If-None-Match is answered from the
@@ -113,7 +113,7 @@ func (s *Server) meta(request *http.Request) (response, error) {
 // store's CONTENT: it is this process's configuration, this build's
 // vocabularies and capabilities, and the delegation modes the store is
 // configured with.
-func (s *Server) metaDocument() []byte {
+func (s *Server) metaDocument(modes []string) []byte {
 	w := jsonout.New()
 	w.BeginObject()
 	w.KeyStr("api_version", "v1")
@@ -134,7 +134,7 @@ func (s *Server) metaDocument() []byte {
 	// The mode vocabulary comes from the store this server writes through,
 	// read per request, never from a literal or a start-up snapshot. It is
 	// store CONFIGURATION, not store content, so it costs no read.
-	w.Strings(s.options.App.DelegationModes().Modes())
+	w.Strings(modes)
 	w.Key("delegation_statuses")
 	w.Strings(metaDelegationStatues)
 	w.KeyInt("max_depth", s.options.MaxDepth)
@@ -172,7 +172,7 @@ func (s *Server) metaDocument() []byte {
 var metaCapabilities = []string{
 	"projects", "undo", "redo", "archive_sweep", "events", "views",
 	"activate", "patch_deltas", "date_parse", "lead_explain", "outline",
-	"link_filter", "archive_fallback", "chains", "flows", "archive_restore",
+	"link_filter", "archive_fallback", "chains", "flows", "archive_restore", "snapshot",
 }
 
 // metaDigest is the short digest of the /meta document and the build that
@@ -262,11 +262,7 @@ func (s *Server) listTasks(request *http.Request) (response, error) {
 	resources := newResourceContext(read.Queries)
 	w := jsonout.New()
 	writeSuccess(w, func(w *jsonout.Writer) {
-		w.BeginArray()
-		for _, item := range items {
-			resources.writeTask(w, item)
-		}
-		w.EndArray()
+		resources.writeTasks(w, items)
 	}, read.Revision)
 	return response{status: 200, body: w.Bytes()}, nil
 }

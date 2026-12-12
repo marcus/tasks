@@ -19,6 +19,10 @@ the human-readable tour of that contract.
 - [`tasks-api --stdio`](docs/api/stdio.md) for a host that owns a child
   process. It serves the same JSON routes over stdin and stdout without
   opening a port. Use conditional meta requests for changes.
+- `GET /api/v1/snapshot` refreshes tasks, sections, projects and four grouped
+  views in one read. Pass `?archive=true` for both archive lists. The same
+  request works through `tasks-api --stdio`. Use the returned `meta_etag`
+  to check for changes through `GET /api/v1/meta`.
 - An embeddable TUI package (`pkg/tui`) so a host such as Sidecar can
   drop the same app into another frame. Hosts get command metadata, key
   routing, theme projection, and chrome they can suppress. They do not

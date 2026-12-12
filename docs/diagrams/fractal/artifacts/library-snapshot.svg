@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-labelledby="sequence-title sequence-description" data-theme="graphite" data-theme-appearance="light">
+  <title id="sequence-title">One Read Refreshes Four Task Views</title><desc id="sequence-description">A host requests a snapshot over private pipes. The API sends each live task once and keeps view membership in ordered ID lists.</desc><metadata>{&quot;journeyId&quot;:&quot;library-snapshot&quot;,&quot;provenance&quot;:&quot;Authored from internal/api/snapshot.go, internal/api/views.go, internal/api/seams.go, internal/taskquery/namedview.go and internal/api/snapshot_test.go.&quot;,&quot;hiddenLanes&quot;:[],&quot;rows&quot;:[{&quot;id&quot;:&quot;request&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;request&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;host&quot;,&quot;pipe&quot;]},{&quot;id&quot;:&quot;dispatch&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;dispatch&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;pipe&quot;,&quot;routes&quot;]},{&quot;id&quot;:&quot;select&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;select&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;routes&quot;,&quot;read&quot;]},{&quot;id&quot;:&quot;lock&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;lock&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;read&quot;,&quot;store&quot;]},{&quot;id&quot;:&quot;records&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;records&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;read&quot;]},{&quot;id&quot;:&quot;answer&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;answer&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;read&quot;,&quot;routes&quot;]},{&quot;id&quot;:&quot;project&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;project&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;routes&quot;,&quot;views&quot;]},{&quot;id&quot;:&quot;order&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;order&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;views&quot;,&quot;routes&quot;]},{&quot;id&quot;:&quot;encode&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;encode&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;routes&quot;,&quot;pipe&quot;]},{&quot;id&quot;:&quot;render&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;render&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;pipe&quot;,&quot;host&quot;]}]}</metadata>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#85857f"/></marker>
+    <marker id="arrow-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10" fill="none" stroke="#85857f" stroke-width="1.5"/></marker>
+  </defs>
+  <rect width="1920" height="1080" fill="#f8f8f6"/>
+  <g font-family="Arial, Helvetica, sans-serif" data-export-layer="title">
+    <text x="70" y="43" font-size="11" letter-spacing="2.5" fill="#626b6f">FRACTAL / SEQUENCE JOURNEY</text>
+    <text x="70" y="88" text-anchor="start" font-size="34" fill="#292927"><tspan x="70" dy="0">One Read Refreshes Four Task Views</tspan></text>
+    <text x="70" y="126" text-anchor="start" font-size="15" fill="#74746f"><tspan x="70" dy="0">A host requests a snapshot over private pipes. The API sends each live task once and keeps view membership in ordered ID lists.</tspan></text>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" transform="translate(118.92145369284879 190) scale(0.8909730363423212)"><g data-column="host" data-members="host" data-elements="external.stdio_client">
+    <rect x="102" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
+    <text x="224" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="224" dy="0">Desktop Host</tspan></text>
+    <path d="M224 76V783" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="pipe" data-members="pipe" data-elements="api.stdio">
+    <rect x="390" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
+    <text x="512" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="512" dy="0">Private Pipes</tspan></text>
+    <path d="M512 76V783" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="routes" data-members="routes" data-elements="api.routes">
+    <rect x="678" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
+    <text x="800" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="800" dy="0">Snapshot API</tspan></text>
+    <path d="M800 76V783" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="read" data-members="read" data-elements="api.seams">
+    <rect x="966" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
+    <text x="1088" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1088" dy="0">Checked Reader</tspan></text>
+    <path d="M1088 76V783" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="store" data-members="store" data-elements="store.snapshot">
+    <rect x="1254" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="1376" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1376" dy="0">Store Snapshot</tspan></text>
+    <path d="M1376 76V783" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="views" data-members="views" data-elements="query.views">
+    <rect x="1542" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#6FA39C" stroke-width="2"/>
+    <text x="1664" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1664" dy="0">Named Views</tspan></text>
+    <path d="M1664 76V783" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-row-id="request" data-message-ids="request" data-participant-ids="host,pipe" data-row-type="message" data-kind="call">
+      <rect x="188" y="118" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="368" y="141" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="368" dy="0">GET /api/v1/snapshot</tspan></text>
+
+      <path d="M224 157H504" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="dispatch" data-message-ids="dispatch" data-participant-ids="pipe,routes" data-row-type="message" data-kind="call">
+      <rect x="476" y="182" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="656" y="205" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="656" dy="0">Use the same route as HTTP</tspan></text>
+
+      <path d="M512 221H792" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="select" data-message-ids="select" data-participant-ids="routes,read" data-row-type="message" data-kind="call">
+      <rect x="764" y="246" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="944" y="269" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="944" dy="0">Request one checked read</tspan></text>
+
+      <path d="M800 285H1080" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="lock" data-message-ids="lock" data-participant-ids="read,store" data-row-type="message" data-kind="call">
+      <rect x="1052" y="310" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="1232" y="333" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1232" dy="0">Capture both files under a shared lock</tspan></text>
+
+      <path d="M1088 349H1368" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="records" data-message-ids="records" data-participant-ids="store,read" data-row-type="message" data-kind="return">
+      <rect x="1052" y="374" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="1232" y="397" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1232" dy="0">Validated records and library revision</tspan></text>
+
+      <path d="M1376 413H1096" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="answer" data-message-ids="answer" data-participant-ids="read,routes" data-row-type="message" data-kind="return">
+      <rect x="764" y="438" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="944" y="461" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="944" dy="0">One read model and local date</tspan></text>
+
+      <path d="M1088 477H808" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="project" data-message-ids="project" data-participant-ids="routes,views" data-row-type="message" data-kind="call">
+      <rect x="1052" y="502" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="1232" y="525" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1232" dy="0">Project the four views from these records</tspan></text>
+
+      <path d="M800 541H1656" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="order" data-message-ids="order" data-participant-ids="views,routes" data-row-type="message" data-kind="return">
+      <rect x="1052" y="566" width="360" height="49" rx="7" fill="#f8f8f6"/>
+      <text x="1232" y="589" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1232" dy="0">Ordered tasks and groups, including shared</tspan><tspan x="1232" dy="17">memberships</tspan></text>
+
+      <path d="M1664 620H808" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="encode" data-message-ids="encode" data-participant-ids="routes,pipe" data-row-type="message" data-kind="return">
+      <rect x="476" y="645" width="360" height="49" rx="7" fill="#f8f8f6"/>
+      <text x="656" y="668" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="656" dy="0">Tasks, sections, projects and view IDs in one</tspan><tspan x="656" dy="17">response</tspan></text>
+
+      <path d="M800 699H520" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="render" data-message-ids="render" data-participant-ids="pipe,host" data-row-type="message" data-kind="return">
+      <rect x="188" y="724" width="360" height="49" rx="7" fill="#f8f8f6"/>
+      <text x="368" y="747" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="368" dy="0">Use meta_etag to poll and store_revision to pair</tspan><tspan x="368" dy="17">history</tspan></text>
+
+      <path d="M512 778H232" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g></g>
+  <g font-family="Arial, Helvetica, sans-serif" data-export-layer="footer">
+    <path d="M70 992H1850" stroke="#ddddda"/>
+    <text x="70" y="1027" font-size="12" font-weight="600" letter-spacing="1" fill="#626b6f">CURRENT · 10 INTERACTIONS</text>
+    <text x="620" y="1027" font-size="11" fill="#7d7d77">SOURCE · Authored from internal/api/snapshot.go, internal/api/views.go, internal/api/seams.go, internal/taskquery/namedview.go and internal/api/snapshot_test.go.</text>
+  </g>
+  </svg>

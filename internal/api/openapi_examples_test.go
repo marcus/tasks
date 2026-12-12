@@ -306,6 +306,9 @@ func TestLiveResponsesMatchTheirSchemas(t *testing.T) {
 	}
 	reads := []struct{ route, target string }{
 		{"/meta", "/meta"},
+		{"/snapshot", "/snapshot"},
+		{"/snapshot", "/snapshot?archive=true"},
+		{"/archive/sections", "/archive/sections"},
 		{"/sections", "/sections"},
 		{"/tasks", "/tasks?scope=all"},
 		{"/tasks/{id}", "/tasks/" + fixFlight},

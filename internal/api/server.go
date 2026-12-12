@@ -308,6 +308,8 @@ func (s *Server) dispatch(request *http.Request, requestID string) (response, er
 		return s.readiness(request)
 	case method == http.MethodGet && path == "/api/v1/meta":
 		return s.meta(request)
+	case method == http.MethodGet && path == "/api/v1/snapshot":
+		return s.snapshot(request)
 	case method == http.MethodGet && path == "/api/v1/sections":
 		return s.sections(request)
 	case method == http.MethodGet && path == "/api/v1/tasks":
@@ -481,7 +483,7 @@ func validTaskID(value string) (string, error) {
 
 // literalRoutes are logged verbatim, having no id segment to template away.
 var literalRoutes = map[string]bool{
-	"/healthz": true, "/readyz": true, "/api/v1/meta": true, "/api/v1/sections": true,
+	"/healthz": true, "/readyz": true, "/api/v1/meta": true, "/api/v1/sections": true, "/api/v1/snapshot": true,
 	"/api/v1/tasks": true, "/api/v1/projects": true, explainPath: true,
 	"/api/v1/history": true, "/api/v1/history/undo": true, "/api/v1/history/redo": true,
 	"/api/v1/archive/sections": true, "/api/v1/archive-preview": true, "/api/v1/archive-sweeps": true, eventsPath: true,

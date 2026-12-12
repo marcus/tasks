@@ -183,6 +183,7 @@ paths:
                         redo: true
                         archive_sweep: true
                         archive_restore: true
+                        snapshot: true
                         events: true
                         views: true
                         activate: true
@@ -202,6 +203,44 @@ paths:
           $ref: "#/components/responses/MalformedRequest"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+
+  /snapshot:
+    get:
+      tags: [views]
+      operationId: getLibrarySnapshot
+      summary: Refresh tasks, sections, projects and views with one checked read.
+      description: |
+        Returns all live tasks in file order, including proposals, unavailable
+        and closed work. Each view references those tasks by id, preserving the
+        order and grouping of the matching GET /views/{name}. A task can occur
+        in several groups. Sections match GET /sections. Projects include
+        closed projects. Pass archive=true for a separate set of archived
+        tasks and sections. Keep each source’s id index separate.
+
+        For a change check, send the returned data.meta_etag to GET /meta
+        as a quoted If-None-Match or as the raw if_none_match value over
+        stdio. Refresh date-sensitive views when the clock advances even on
+        304. Use meta.store_revision for write guards and to pair the result
+        with a separate GET /history. Retry the pair if the revisions differ.
+      parameters:
+        - name: archive
+          in: query
+          description: Include both archive arrays, empty if the archive is absent.
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: All projections describe the same checked file pair and local date.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/LibrarySnapshot" }
+                  meta: { $ref: "#/components/schemas/ResponseMeta" }
+        "400": { $ref: "#/components/responses/MalformedRequest" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "503": { $ref: "#/components/responses/StoreInvalid" }
 
   /sections:
     get:
@@ -3404,16 +3443,7 @@ paths:
                 properties:
                   data:
                     type: array
-                    items:
-                      type: object
-                      required: [id, title, parent_id, state, archived_on, task_count]
-                      properties:
-                        id: { $ref: "#/components/schemas/TaskId" }
-                        title: { type: string }
-                        parent_id: { type: [string, "null"], description: Parent within the archive. }
-                        state: { type: [string, "null"] }
-                        archived_on: { type: [string, "null"], format: date }
-                        task_count: { type: integer, minimum: 0 }
+                    items: { $ref: "#/components/schemas/ArchivedSection" }
                   meta: { $ref: "#/components/schemas/ResponseMeta" }
         "503": { $ref: "#/components/responses/StoreInvalid" }
 
@@ -4563,6 +4593,9 @@ components:
             redo:
               type: boolean
               description: "`GET /history` and `POST /history/redo`."
+            snapshot:
+              type: boolean
+              description: Read tasks, projects and grouped views from one checked snapshot.
             archive_restore:
               type: boolean
               description: Targeted restore with preview and archived section listing.
@@ -4607,6 +4640,55 @@ components:
             outline:
               type: boolean
               description: "`GET /views/outline`."
+
+    LibrarySnapshot:
+      type: object
+      additionalProperties: false
+      required: [today, timezone, time_format, delegation_modes, meta_etag, tasks, sections, projects, views]
+      dependentRequired:
+        archive: [archive_sections]
+        archive_sections: [archive]
+      properties:
+        today: { $ref: "#/components/schemas/IsoDateOnly" }
+        timezone: { type: string }
+        time_format: { type: integer, enum: [12, 24] }
+        delegation_modes: { type: array, items: { type: string } }
+        meta_etag:
+          type: string
+          description: Opaque unquoted token for conditional GET /meta polls.
+        tasks: { type: array, items: { $ref: "#/components/schemas/Task" } }
+        sections: { type: array, items: { $ref: "#/components/schemas/Section" } }
+        projects: { type: array, items: { $ref: "#/components/schemas/Project" } }
+        views:
+          type: object
+          required: [inbox, agenda, next, quadrants]
+          additionalProperties: { $ref: "#/components/schemas/SnapshotView" }
+        archive: { type: array, items: { $ref: "#/components/schemas/Task" } }
+        archive_sections: { type: array, items: { $ref: "#/components/schemas/ArchivedSection" } }
+
+    SnapshotView:
+      type: object
+      required: [task_ids, groups]
+      additionalProperties: false
+      properties:
+        task_ids:
+          type: array
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/TaskId" }
+        groups:
+          type: array
+          items: { $ref: "#/components/schemas/ViewGroup" }
+
+    ArchivedSection:
+      type: object
+      required: [id, title, parent_id, state, archived_on, task_count]
+      properties:
+        id: { $ref: "#/components/schemas/TaskId" }
+        title: { type: string }
+        parent_id: { type: [string, "null"], description: Parent within the archive. }
+        state: { type: [string, "null"] }
+        archived_on: { type: [string, "null"], format: date }
+        task_count: { type: integer, minimum: 0 }
 
     Section:
       type: object
