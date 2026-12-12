@@ -812,10 +812,9 @@ func notImplemented(operation, why string) error {
 // Projects and areas are rolled-up SECTIONS, so three things about this group
 // differ from the task writes above, and all three come straight from Ruby.
 //
-// First, no If-Match. The domain exposes no per-resource revision for a section
-// retitle, a completing cascade or an archive sweep, so there is nothing for a
-// precondition to compare; requiring a header the server could only ignore
-// would be theatre. The parity difference is documented in the OpenAPI contract.
+// First, project resources have no per-section revision. Clients can
+// supply the revision of both files to guard the entire subtree. The store
+// compares it again under the exclusive lock immediately before mutation.
 //
 // Second, rename, complete and archive PRE-VALIDATE the id through the project
 // read model before writing. The store's section operations are mechanical —
@@ -832,6 +831,38 @@ func notImplemented(operation, why string) error {
 
 // projectFields is the one-member body the create and rename routes accept.
 var projectFields = []string{"title"}
+
+func staleProjectRevision() error {
+	return errorWith(412, "stale_revision", "The task list changed. Review the project before trying again.")
+}
+
+// Check the optional pin before resolving the project or testing for open
+// work. A stale preview can refer to a section that no longer exists.
+func (s *Server) projectOperation(request *http.Request, requestID string) (*application.OperationContext, error) {
+	read, err := s.options.Read()
+	if err != nil || !read.OK() {
+		return nil, readFailure(read, err)
+	}
+	headers := request.Header.Values("If-Match")
+	if len(headers) == 0 {
+		return s.operationContext(requestID)
+	}
+	if len(headers) == 1 && strings.TrimSpace(headers[0]) == ifMatchAny {
+		return nil, errorWith(428, "missing_precondition", "Use a store revision to guard a project write. A wildcard cannot protect the project contents.")
+	}
+	match := etagPattern.FindStringSubmatch(headers[0])
+	if len(headers) != 1 || match == nil {
+		return nil, errorWith(422, "validation_failed", "If-Match must contain one quoted store revision.")
+	}
+	if match[1] != read.Revision {
+		return nil, staleProjectRevision()
+	}
+	operation, err := s.operationContext(requestID)
+	if err != nil {
+		return nil, err
+	}
+	return operation.WithProjectRevision(match[1]), nil
+}
 
 // createProject creates a new empty project section under the top-level
 // "Projects" root, which the domain bootstraps when it is absent.
@@ -852,10 +883,7 @@ func (s *Server) createProject(request *http.Request, requestID string) (respons
 	if err != nil {
 		return response{}, err
 	}
-	if err := s.ensureStoreReady(); err != nil {
-		return response{}, err
-	}
-	operation, err := s.operationContext(requestID)
+	operation, err := s.projectOperation(request, requestID)
 	if err != nil {
 		return response{}, err
 	}
@@ -899,10 +927,7 @@ func (s *Server) renameProject(request *http.Request, id, requestID string) (res
 	if err != nil {
 		return response{}, err
 	}
-	if err := s.ensureStoreReady(); err != nil {
-		return response{}, err
-	}
-	operation, err := s.operationContext(requestID)
+	operation, err := s.projectOperation(request, requestID)
 	if err != nil {
 		return response{}, err
 	}
@@ -931,10 +956,7 @@ func (s *Server) completeProject(request *http.Request, id, requestID string) (r
 	if err := rejectBody(request, "Project action requests"); err != nil {
 		return response{}, err
 	}
-	if err := s.ensureStoreReady(); err != nil {
-		return response{}, err
-	}
-	operation, err := s.operationContext(requestID)
+	operation, err := s.projectOperation(request, requestID)
 	if err != nil {
 		return response{}, err
 	}
@@ -959,10 +981,7 @@ func (s *Server) dropProject(request *http.Request, id, requestID string) (respo
 	if err := rejectBody(request, "Project action requests"); err != nil {
 		return response{}, err
 	}
-	if err := s.ensureStoreReady(); err != nil {
-		return response{}, err
-	}
-	operation, err := s.operationContext(requestID)
+	operation, err := s.projectOperation(request, requestID)
 	if err != nil {
 		return response{}, err
 	}
@@ -987,10 +1006,7 @@ func (s *Server) reopenProject(request *http.Request, id, requestID string) (res
 	if err := rejectBody(request, "Project action requests"); err != nil {
 		return response{}, err
 	}
-	if err := s.ensureStoreReady(); err != nil {
-		return response{}, err
-	}
-	operation, err := s.operationContext(requestID)
+	operation, err := s.projectOperation(request, requestID)
 	if err != nil {
 		return response{}, err
 	}
@@ -1027,10 +1043,7 @@ func (s *Server) archiveProject(request *http.Request, id, requestID string) (re
 	if err := rejectBody(request, "Project action requests"); err != nil {
 		return response{}, err
 	}
-	if err := s.ensureStoreReady(); err != nil {
-		return response{}, err
-	}
-	operation, err := s.operationContext(requestID)
+	operation, err := s.projectOperation(request, requestID)
 	if err != nil {
 		return response{}, err
 	}
@@ -1215,7 +1228,7 @@ func renamedProjectView(view taskquery.ProjectView, title string) taskquery.Proj
 // vocabulary mapped onto HTTP for the section operations.
 //
 // It is deliberately not mutationFailure: a project refusal names no parent id,
-// carries no placement, has no revision to be stale against, and says "project"
+// carries no placement, uses a store revision if supplied, and says "project"
 // rather than "task" in its 404.
 func (s *Server) projectMutationFailure(outcome application.Outcome, id string) error {
 	if outcome.OK() {
@@ -1232,6 +1245,8 @@ func (s *Server) projectMutationFailure(outcome application.Outcome, id string) 
 		subject = id
 	}
 	switch outcome.Status {
+	case store.MutationStale:
+		return staleProjectRevision()
 	case store.MutationNotFound:
 		return errorWith(404, "not_found", "No project with that id.").
 			withDetails(pairDetails(detailPair{Key: "id", Value: subject}))

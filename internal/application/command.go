@@ -339,10 +339,11 @@ var operationSources = []OperationSource{SourceCLI, SourceTUI, SourceAPI}
 // rather than at every call site, so no application method needs a
 // validate_operation_context of its own.
 type OperationContext struct {
-	operationID string
-	source      OperationSource
-	actor       string
-	temporal    *temporal.Context
+	projectRevision string
+	operationID     string
+	source          OperationSource
+	actor           string
+	temporal        *temporal.Context
 }
 
 // NewOperationContext validates and builds a context. The operation id is

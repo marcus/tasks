@@ -7,18 +7,37 @@ import (
 	"github.com/marcus/tasks/internal/taskquery"
 )
 
-// Project mutations mapped to the shared outcome vocabulary, so a CLI and a
-// transport render one outcome set.
-//
-// These are the only application operations that run SEVERAL store calls, and
-// that shape is the whole reason they live here rather than in the store. Two
-// consequences follow, and both are implemented below:
-//
-//   - they gate on the checked read FIRST, so a store at another schema version
-//     is refused before any of them runs, with the same diagnostic a
-//     single-transaction mutation produces; and
-//   - they report failure through a boolean or a count, so the store's recorded
-//     rollback is the ONLY evidence a mutation wrote and reverted.
+// WithProjectRevision pins project writes to the library the caller reviewed.
+// Existing callers that supply no context or no revision remain unguarded.
+func (c *OperationContext) WithProjectRevision(revision string) *OperationContext {
+	if c == nil {
+		return nil
+	}
+	copied := *c
+	copied.projectRevision = revision
+	return &copied
+}
+
+func (c *OperationContext) expectedProjectRevision() string {
+	if c == nil {
+		return ""
+	}
+	return c.projectRevision
+}
+
+// Preserve the store's lock and rollback details for legacy project writes.
+// Stale writes never enter the mutation body and have no rollback to report.
+func projectFailure(writer ProjectWriter, status store.MutationStatus) Outcome {
+	if status != store.MutationStale {
+		if refusal := lockUnavailable(writer); refusal != nil {
+			return *refusal
+		}
+		if rollback := rollbackOutcome(writer); rollback != nil {
+			return *rollback
+		}
+	}
+	return Outcome{MutationResult: store.MutationResult{Status: status}}
+}
 
 // CreateProject creates a new empty project: a section under the top-level
 // "Projects" root.
@@ -62,7 +81,7 @@ func (a *Application) CreateProject(title string, operation *OperationContext) O
 			}}
 		}
 	}
-	return Outcome{MutationResult: writer.CreateProject(title)}
+	return Outcome{MutationResult: writer.CreateProjectAt(title, operation.expectedProjectRevision())}
 }
 
 // RenameProject renames a project or area section. A blank title is invalid; a
@@ -85,19 +104,13 @@ func (a *Application) RenameProject(id, title string, operation *OperationContex
 	if !ok {
 		return unsupported("rename a project")
 	}
-	touched, found := writer.RenameSection(id, title)
-	if found {
-		return Outcome{MutationResult: store.MutationResult{
-			Status: store.MutationOK, TouchedIDs: []string{touched},
-		}}
+	touched, status := writer.RenameSectionAt(id, title, operation.expectedProjectRevision())
+	if status != store.MutationOK {
+		return projectFailure(writer, status)
 	}
-	if refusal := lockUnavailable(writer); refusal != nil {
-		return *refusal
-	}
-	if rollback := rollbackOutcome(target); rollback != nil {
-		return *rollback
-	}
-	return Outcome{MutationResult: store.MutationResult{Status: store.MutationNotFound}}
+	return Outcome{MutationResult: store.MutationResult{
+		Status: store.MutationOK, TouchedIDs: []string{touched},
+	}}
 }
 
 // CompleteProject closes a project's open tasks and reports how many.
@@ -128,15 +141,9 @@ func (a *Application) CompleteProject(id string, operation *OperationContext) Ou
 	if !ok {
 		return unsupported("complete a project")
 	}
-	closed, found := writer.CompleteProject(id, a.today(operation))
-	if !found {
-		if refusal := lockUnavailable(writer); refusal != nil {
-			return *refusal
-		}
-		if rollback := rollbackOutcome(target); rollback != nil {
-			return *rollback
-		}
-		return Outcome{MutationResult: store.MutationResult{Status: store.MutationNotFound}}
+	closed, status := writer.CompleteProjectAt(id, a.today(operation), operation.expectedProjectRevision())
+	if status != store.MutationOK {
+		return projectFailure(writer, status)
 	}
 	if closed == 0 {
 		if rollback := rollbackOutcome(target); rollback != nil {
@@ -175,15 +182,9 @@ func (a *Application) DropProject(id string, operation *OperationContext) Outcom
 	if !ok {
 		return unsupported("drop a project")
 	}
-	closed, found := writer.DropProject(id, a.today(operation))
-	if !found {
-		if refusal := lockUnavailable(writer); refusal != nil {
-			return *refusal
-		}
-		if rollback := rollbackOutcome(target); rollback != nil {
-			return *rollback
-		}
-		return Outcome{MutationResult: store.MutationResult{Status: store.MutationNotFound}}
+	closed, status := writer.DropProjectAt(id, a.today(operation), operation.expectedProjectRevision())
+	if status != store.MutationOK {
+		return projectFailure(writer, status)
 	}
 	if closed == 0 {
 		if rollback := rollbackOutcome(target); rollback != nil {
@@ -218,15 +219,9 @@ func (a *Application) ReopenProject(id string, operation *OperationContext) Outc
 	if !ok {
 		return unsupported("reopen a project")
 	}
-	reopened, found := writer.ReopenProject(id)
-	if !found {
-		if refusal := lockUnavailable(writer); refusal != nil {
-			return *refusal
-		}
-		if rollback := rollbackOutcome(target); rollback != nil {
-			return *rollback
-		}
-		return Outcome{MutationResult: store.MutationResult{Status: store.MutationNotFound}}
+	reopened, status := writer.ReopenProjectAt(id, operation.expectedProjectRevision())
+	if status != store.MutationOK {
+		return projectFailure(writer, status)
 	}
 	if !reopened {
 		if rollback := rollbackOutcome(target); rollback != nil {
@@ -333,21 +328,15 @@ func (a *Application) ArchiveProject(id string, operation *OperationContext) Out
 	if !ok {
 		return unsupported("archive a project")
 	}
-	moved, proposedDescendants, found := writer.ArchiveProject(id, a.today(operation))
-	if proposedDescendants {
+	moved, status := writer.ArchiveProjectAt(id, a.today(operation), operation.expectedProjectRevision())
+	if status == store.MutationConflict {
 		return Outcome{MutationResult: store.MutationResult{
 			Status: store.MutationConflict,
 			Errors: []string{"decide proposed tasks before archiving the project"},
 		}}
 	}
-	if !found {
-		if refusal := lockUnavailable(writer); refusal != nil {
-			return *refusal
-		}
-		if rollback := rollbackOutcome(target); rollback != nil {
-			return *rollback
-		}
-		return Outcome{MutationResult: store.MutationResult{Status: store.MutationNotFound}}
+	if status != store.MutationOK {
+		return projectFailure(writer, status)
 	}
 	return Outcome{
 		MutationResult: store.MutationResult{Status: store.MutationOK, TouchedIDs: moved},

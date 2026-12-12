@@ -190,19 +190,16 @@ type ProposalUnrejecter interface {
 	UnrejectProposal(id, expectedRevision, today string) store.MutationResult
 }
 
-// ProjectWriter is the four project lifecycle operations.
-//
-// They are the only store calls in the whole application layer that report
-// failure through a bare boolean or count rather than a MutationResult, which
-// is why LastRollback exists: for these, the store's recorded rollback is the
-// ONLY evidence that a mutation wrote and reverted.
+// ProjectWriter accepts the store revision observed when a project action
+// was chosen. An empty revision deliberately opts out of the precondition.
 type ProjectWriter interface {
-	CreateProject(title string) store.MutationResult
-	RenameSection(id, title string) (touched string, found bool)
-	CompleteProject(id, today string) (closed int, found bool)
-	DropProject(id, today string) (closed int, found bool)
-	ReopenProject(id string) (reopened bool, found bool)
-	ArchiveProject(id, today string) (moved []string, proposedDescendants bool, found bool)
+	Store
+	CreateProjectAt(title, expected string) store.MutationResult
+	RenameSectionAt(id, title, expected string) (string, store.MutationStatus)
+	CompleteProjectAt(id, today, expected string) (int, store.MutationStatus)
+	DropProjectAt(id, today, expected string) (int, store.MutationStatus)
+	ReopenProjectAt(id, expected string) (bool, store.MutationStatus)
+	ArchiveProjectAt(id, today, expected string) ([]string, store.MutationStatus)
 	LastRollback() (reason string, stage store.RollbackStage)
 	LastLockError() string
 }

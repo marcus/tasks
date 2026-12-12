@@ -15,7 +15,7 @@ import (
 type stdioRequest struct {
 	Method      string          `json:"method"`
 	Path        string          `json:"path"`
-	IfMatch     string          `json:"if_match"`
+	IfMatch     json.RawMessage `json:"if_match"`
 	IfNoneMatch string          `json:"if_none_match"`
 	Body        json.RawMessage `json:"body"`
 }
@@ -78,7 +78,18 @@ func dispatchFrame(line []byte, host string, handler http.Handler) stdioResponse
 		return frameError(400, "unsupported_stream", "Events require HTTP. Poll /api/v1/meta over stdio.")
 	}
 	req.Header.Set("Content-Type", "application/json")
-	setCondition(req.Header, "If-Match", frame.IfMatch)
+	// Optional project guards must distinguish omission from an explicitly
+	// empty or null token. Neither can silently authorize an unguarded write.
+	if frame.IfMatch != nil {
+		var token string
+		if json.Unmarshal(frame.IfMatch, &token) != nil {
+			return frameError(400, "malformed_request", "Expected a string in if_match.")
+		}
+		if strings.TrimSpace(token) == "" {
+			return frameError(422, "validation_failed", "Supply a non-empty revision in if_match.")
+		}
+		setCondition(req.Header, "If-Match", token)
+	}
 	setCondition(req.Header, "If-None-Match", frame.IfNoneMatch)
 
 	// Capture the same handler's status, headers and envelope in memory.

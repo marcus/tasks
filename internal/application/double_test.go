@@ -316,34 +316,44 @@ type scriptedStore struct {
 	calls []recordedCall
 }
 
-func (s *scriptedStore) CreateProject(title string) store.MutationResult {
+func projectStatus(found bool) store.MutationStatus {
+	if !found {
+		return store.MutationNotFound
+	}
+	return store.MutationOK
+}
+
+func (s *scriptedStore) CreateProjectAt(title, expected string) store.MutationResult {
 	s.calls = append(s.calls, recordedCall{verb: "create_project", detail: title})
 	return s.createResult
 }
 
-func (s *scriptedStore) RenameSection(id, title string) (string, bool) {
+func (s *scriptedStore) RenameSectionAt(id, title, expected string) (string, store.MutationStatus) {
 	s.calls = append(s.calls, recordedCall{verb: "rename_section", id: id, detail: title})
-	return id, s.renameFound
+	return id, projectStatus(s.renameFound)
 }
 
-func (s *scriptedStore) CompleteProject(id, today string) (int, bool) {
+func (s *scriptedStore) CompleteProjectAt(id, today, expected string) (int, store.MutationStatus) {
 	s.calls = append(s.calls, recordedCall{verb: "complete_project", id: id, detail: today})
-	return s.completeClosed, s.completeFound
+	return s.completeClosed, projectStatus(s.completeFound)
 }
 
-func (s *scriptedStore) DropProject(id, today string) (int, bool) {
+func (s *scriptedStore) DropProjectAt(id, today, expected string) (int, store.MutationStatus) {
 	s.calls = append(s.calls, recordedCall{verb: "drop_project", id: id, detail: today})
-	return s.dropClosed, s.dropFound
+	return s.dropClosed, projectStatus(s.dropFound)
 }
 
-func (s *scriptedStore) ReopenProject(id string) (bool, bool) {
+func (s *scriptedStore) ReopenProjectAt(id, expected string) (bool, store.MutationStatus) {
 	s.calls = append(s.calls, recordedCall{verb: "reopen_project", id: id})
-	return s.reopenReopened, s.reopenFound
+	return s.reopenReopened, projectStatus(s.reopenFound)
 }
 
-func (s *scriptedStore) ArchiveProject(id, today string) ([]string, bool, bool) {
+func (s *scriptedStore) ArchiveProjectAt(id, today, expected string) ([]string, store.MutationStatus) {
 	s.calls = append(s.calls, recordedCall{verb: "archive_project", id: id})
-	return s.archiveMoved, s.archiveProposed, s.archiveFound
+	if s.archiveProposed {
+		return nil, store.MutationConflict
+	}
+	return s.archiveMoved, projectStatus(s.archiveFound)
 }
 
 func (s *scriptedStore) LastRollback() (string, store.RollbackStage) {

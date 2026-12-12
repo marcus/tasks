@@ -817,3 +817,72 @@ func TestProjectWritesAreVisibleToASecondServer(t *testing.T) {
 	assertStatus(t, second.postProject("/api/v1/projects/"+id+"/archive"), 200)
 	assertError(t, first.get("/api/v1/projects/"+id), 404, "not_found")
 }
+
+// Between showing a project and confirming the action, a second writer can
+// add tasks the first client has never seen. Include actions such as reopen
+// that would otherwise silently succeed on a stale no-op.
+func TestProjectWritesRespectOptionalStoreRevision(t *testing.T) {
+	for _, tc := range []struct {
+		name, method, path, body string
+		want                     int
+	}{
+		{"create", "POST", "/api/v1/projects", `{"title":"Another"}`, 201},
+		{"rename", "PATCH", "/api/v1/projects/" + pfxSite, `{"title":"Renamed"}`, 200},
+		{"complete", "POST", "/api/v1/projects/" + pfxSite + "/complete", "", 200},
+		{"drop", "POST", "/api/v1/projects/" + pfxSite + "/drop", "", 200},
+		{"reopen", "POST", "/api/v1/projects/" + pfxSite + "/reopen", "", 200},
+		{"archive", "POST", "/api/v1/projects/" + pfxSite + "/archive?force=true", "", 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newProjectHarness(t)
+			second := newHarnessSharing(t, h)
+			observed := h.get("/api/v1/projects").etag()
+			added := second.json("POST", "/api/v1/tasks", `{"title":"Unseen","parent_id":"`+pfxSite+`"}`, nil)
+			assertStatus(t, added, 201)
+			before, archive := string(h.storeBytes()), h.archiveBytes()
+			history := h.get("/api/v1/history").data()["undo"]
+			assertError(t, h.json(tc.method, tc.path, tc.body, h.withIfMatch(observed)), 412, "stale_revision")
+			if string(h.storeBytes()) != before || h.archiveBytes() != archive || h.get("/api/v1/history").data()["undo"] != history {
+				t.Fatal("a stale project action changed the tasks, archive or undo history")
+			}
+			current := h.get("/api/v1/projects/" + pfxSite).etag()
+			assertStatus(t, h.json(tc.method, tc.path, tc.body, h.withIfMatch(current)), tc.want)
+		})
+	}
+}
+
+func TestProjectDropRechecksRevisionAfterPreflight(t *testing.T) {
+	h := newProjectHarness(t)
+	second := newHarnessSharing(t, h)
+	pin := h.get("/api/v1/projects/" + pfxSite).etag()
+	// Interleave exactly at the checked-read boundary. A preflight-only guard
+	// would accept the stale cascade even though the writer sees newer bytes.
+	read := h.server.options.Read
+	h.server.options.Read = func() (CheckedRead, error) {
+		snapshot, err := read()
+		h.server.options.Read = read
+		added := second.json("POST", "/api/v1/tasks", `{"title":"Late arrival","state":"TODO","parent_id":"`+pfxSite+`"}`, nil)
+		assertStatus(t, added, 201)
+		return snapshot, err
+	}
+	got := h.json("POST", "/api/v1/projects/"+pfxSite+"/drop", "", h.withIfMatch(pin))
+	assertError(t, got, 412, "stale_revision")
+	if h.recordFor("Late arrival")["state"] != "TODO" || h.recordFor("Site launch")["state"] != nil {
+		t.Fatal("drop closed a project changed after preflight")
+	}
+}
+
+func TestProjectWritesRejectMalformedPreconditions(t *testing.T) {
+	h := newProjectHarness(t)
+	before := string(h.storeBytes())
+	rename := func(value string) answer {
+		return h.json("PATCH", "/api/v1/projects/"+pfxSite, `{"title":"Invalid"}`, h.withIfMatch(value))
+	}
+	for _, value := range []string{"", "unquoted", `W/"weak"`, `"one", "two"`} {
+		assertError(t, rename(value), 422, "validation_failed")
+	}
+	assertError(t, rename("*"), 428, "missing_precondition")
+	if string(h.storeBytes()) != before {
+		t.Fatal("invalid precondition allowed a rename")
+	}
+}

@@ -2054,8 +2054,9 @@ paths:
         rootless file), the root is created first, then the project beneath it.
         A blank or missing `title` is `422`; a `title` that duplicates an
         existing project or area (case-insensitive — the project candidate set,
-        so a duplicate would make later refs ambiguous) is also `422`. Like the
-        other project mutations, no `If-Match` precondition is required.
+        so a duplicate would make later refs ambiguous) is also `422`.
+      parameters:
+        - $ref: "#/components/parameters/ProjectIfMatch"
       requestBody:
         required: true
         content:
@@ -2115,6 +2116,8 @@ paths:
           $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "412": { $ref: "#/components/responses/StaleProjectRevision" }
+        "428": { $ref: "#/components/responses/ProjectWildcard" }
         "503":
           $ref: "#/components/responses/StoreInvalid"
 
@@ -2187,10 +2190,10 @@ paths:
         Inbox and the "Projects" heading are `409` (see SectionActionRefused),
         both before any write. A rename that moves an area out of scope (e.g.
         retitled "Inbox") still returns its `200` post-state, never a `404`
-        after the write committed. Unlike task writes, project mutations carry
-        no per-resource revision, so no `If-Match` precondition is required;
-        this is a deliberate transport difference under CLI/API parity (design
-        rule 7).
+        after the write committed. Project mutations can use the global store
+        revision to protect edits and subtree operations.
+      parameters:
+        - $ref: "#/components/parameters/ProjectIfMatch"
       requestBody:
         required: true
         content:
@@ -2251,6 +2254,8 @@ paths:
           $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "412": { $ref: "#/components/responses/StaleProjectRevision" }
+        "428": { $ref: "#/components/responses/ProjectWildcard" }
         "503":
           $ref: "#/components/responses/StoreInvalid"
 
@@ -2272,7 +2277,8 @@ paths:
         the write committed. Any live section the outline shows is accepted (see
         the rename note); a task or unknown id is `404` and the Inbox or the
         "Projects" heading `409`, before any write. The request takes no body.
-        No `If-Match` precondition (see the rename note).
+      parameters:
+        - $ref: "#/components/parameters/ProjectIfMatch"
       responses:
         "200":
           description: The project resource after completion (open_count now 0).
@@ -2317,6 +2323,9 @@ paths:
           $ref: "#/components/responses/MalformedRequest"
         "403":
           $ref: "#/components/responses/ForbiddenOrigin"
+        "412": { $ref: "#/components/responses/StaleProjectRevision" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "428": { $ref: "#/components/responses/ProjectWildcard" }
         "503":
           $ref: "#/components/responses/StoreInvalid"
 
@@ -2333,12 +2342,13 @@ paths:
         with `409 conflict` while the project still has open work unless
         `force=true` — deferred/held tasks (`held_count`) count as open work
         too, so a parked-but-open project also refuses. The request takes no
-        body. No `If-Match` precondition (see the rename note). Any live section
-        the outline shows is accepted; a task or unknown id is `404`, and the
-        Inbox or the "Projects" heading is a `409` whatever `force` says. The
+        body. Any live section the outline shows is accepted. A task or
+        unknown id is `404`. The Inbox and "Projects" heading return `409`
+        even with `force=true`. The
         project resource is gone after this succeeds, so the response is a
         small archive summary rather than a project.
       parameters:
+        - $ref: "#/components/parameters/ProjectIfMatch"
         - name: force
           in: query
           description: Archive even while open tasks remain. Default false.
@@ -2402,6 +2412,8 @@ paths:
           $ref: "#/components/responses/ForbiddenOrigin"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "412": { $ref: "#/components/responses/StaleProjectRevision" }
+        "428": { $ref: "#/components/responses/ProjectWildcard" }
         "503":
           $ref: "#/components/responses/StoreInvalid"
 
@@ -2419,7 +2431,9 @@ paths:
         same write as the tasks. Returns the project resource with its refreshed
         counts. Any live section the outline shows is accepted (see the rename
         note); a task or unknown id is `404` and the Inbox or the "Projects"
-        heading `409`, before any write. No `If-Match` precondition.
+        heading `409`, before any write.
+      parameters:
+        - $ref: "#/components/parameters/ProjectIfMatch"
       responses:
         "200":
           description: The project resource after dropping (open_count now 0).
@@ -2464,6 +2478,9 @@ paths:
           $ref: "#/components/responses/MalformedRequest"
         "403":
           $ref: "#/components/responses/ForbiddenOrigin"
+        "412": { $ref: "#/components/responses/StaleProjectRevision" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "428": { $ref: "#/components/responses/ProjectWildcard" }
         "503":
           $ref: "#/components/responses/StoreInvalid"
 
@@ -2478,7 +2495,9 @@ paths:
         Clears `state` and `closed` from the section, leaving its tasks untouched.
         Any live section the outline shows is accepted, the Inbox and the
         "Projects" heading included — reopen is the way back if one was closed
-        anyway. No `If-Match` precondition.
+        anyway.
+      parameters:
+        - $ref: "#/components/parameters/ProjectIfMatch"
       responses:
         "200":
           description: The reopened project resource.
@@ -2521,6 +2540,9 @@ paths:
           $ref: "#/components/responses/MalformedRequest"
         "403":
           $ref: "#/components/responses/ForbiddenOrigin"
+        "412": { $ref: "#/components/responses/StaleProjectRevision" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "428": { $ref: "#/components/responses/ProjectWildcard" }
         "503":
           $ref: "#/components/responses/StoreInvalid"
 
@@ -3590,6 +3612,18 @@ components:
       required: true
       description: Stable eight-hex task id.
       schema: { $ref: "#/components/schemas/TaskId" }
+    ProjectIfMatch:
+      name: If-Match
+      in: header
+      required: false
+      description: |
+        Supply the quoted `meta.store_revision` observed when choosing this
+        project action. The ETag from a project read also contains this value.
+        The ETag from GET /meta includes a build digest and cannot be used.
+        The store checks both task files under the write lock. A mismatch
+        returns 412 without changing either file or undo history. Omitting
+        the header keeps the existing unguarded behavior.
+      schema: { type: string }
     IfMatch:
       name: If-Match
       in: header
@@ -3709,6 +3743,16 @@ components:
                     id: "cccc0001"
                     kind: "inbox"
                   request_id: "req_3c4f"
+    StaleProjectRevision:
+      description: The task list changed. Read the project again before retrying.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    ProjectWildcard:
+      description: A wildcard cannot guard a project write. Use a quoted store revision.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
     StaleRevision:
       description: |
         The supplied `If-Match` no longer matches the task's current revision.

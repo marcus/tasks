@@ -8,36 +8,30 @@ import (
 	"github.com/marcus/tasks/internal/record"
 )
 
-// The section and project lifecycle.
-//
-// These are the only mutations that report failure through a bare id, count or
-// boolean rather than a MutationResult, and Ruby's shape is kept deliberately:
-// `create_section!`, `rename_section!`, `complete_project!` and
-// `archive_project!` all predate the typed result and their callers branch on
-// the falsy value. What that costs is visible in the application layer — a
-// rolled-back write and a clean no-op both return zero — which is exactly why
-// LastRollback exists and why every one of them clears it first.
-//
-// `create_project!` is the exception. It bootstraps the "Projects" root and
-// inserts the project beneath it in ONE checked write, so a failed child
-// insertion cannot leave a root and a stray undo entry behind, and that is worth
-// a typed result.
+// Legacy project callers use boolean results. The At variants also report
+// a stale revision without overloading the count for an already-closed project.
+// Creation still inserts both the Projects root and its child in one write.
 
-// withHistory is Store#with_history: the lock, the before-snapshot, the body,
-// and — only if the body actually changed the files — post-write validation, a
-// rollback on failure, and one journal step.
-//
-// The "only if changed" gate is load-bearing. A refusal may be inspecting a
-// preexisting invalid file precisely to report an actionable conflict; it wrote
-// nothing, so validating and rolling back would turn a correct diagnosis into a
-// failure. `failed` is the value the caller reports when a rollback happened.
+// A successful write gets one validation and journal step. A refusal or
+// unchanged snapshot must leave the files and undo history alone.
 func (s *Store) withHistory(label string, body func() (changed bool)) bool {
-	ok := true
+	return s.withHistoryAt(label, "", body) == MutationOK
+}
+
+// A project operation can affect an entire subtree. Check the live and archive
+// bytes after taking the same lock that protects the write and journal entry.
+// An empty revision keeps unguarded local operations working as before.
+func (s *Store) withHistoryAt(label, expected string, body func() bool) MutationStatus {
+	status := MutationOK
 	if err := s.withLock(func() error {
 		s.clearRollback()
 		before := s.fileSnapshot()
+		if expected != "" && revisionOfSnapshot(before) != expected {
+			status = MutationStale
+			return nil
+		}
 		if !body() {
-			ok = false
+			status = MutationNotFound
 			return nil
 		}
 		after := s.fileSnapshot()
@@ -47,15 +41,15 @@ func (s *Store) withHistory(label string, body func() (changed bool)) bool {
 		if reason := s.postWriteFailure(); reason != "" {
 			s.recordRollback(reason, RollbackValidation)
 			_ = s.restore(before)
-			ok = false
+			status = MutationStoreInvalid
 			return nil
 		}
 		s.journal().Record(label, before, after, "", false)
 		return nil
 	}); err != nil {
-		return false
+		return MutationUnavailable
 	}
-	return ok
+	return status
 }
 
 func sameSnapshot(left, right journal.Snapshot) bool {
@@ -118,6 +112,10 @@ func (s *Store) CreateSection(title, parentID string) string {
 // alike, because those titles are the project-ref candidate set: a second
 // "Home" would make every later ref to it ambiguous.
 func (s *Store) CreateProject(title string) MutationResult {
+	return s.CreateProjectAt(title, "")
+}
+
+func (s *Store) CreateProjectAt(title, expected string) MutationResult {
 	title = rubyStrip(title)
 	if title == "" {
 		return MutationResult{
@@ -132,6 +130,10 @@ func (s *Store) CreateProject(title string) MutationResult {
 		before := s.fileSnapshot()
 		if refusal := s.unsupportedSchemaRefusal(); refusal != nil {
 			result = *refusal
+			return nil
+		}
+		if expected != "" && revisionOfSnapshot(before) != expected {
+			result = MutationResult{Status: MutationStale}
 			return nil
 		}
 		if reason, ok := s.createPreflightFailure(); !ok {
@@ -230,12 +232,16 @@ func (s *Store) SectionNamed(name string) (record.Record, bool) {
 // section id, or false when the id names no section, the title is blank, or the
 // write rolled back.
 func (s *Store) RenameSection(id, title string) (string, bool) {
+	touched, status := s.RenameSectionAt(id, title, "")
+	return touched, status == MutationOK
+}
+
+func (s *Store) RenameSectionAt(id, title, expected string) (string, MutationStatus) {
 	title = rubyStrip(title)
 	if title == "" {
-		return "", false
+		return "", MutationInvalid
 	}
-	renamed := ""
-	ok := s.withHistory("rename section: "+title, func() bool {
+	status := s.withHistoryAt("rename section: "+title, expected, func() bool {
 		records := freshRecords(s.org)
 		index := sectionIndex(records, id)
 		if index < 0 {
@@ -245,13 +251,12 @@ func (s *Store) RenameSection(id, title string) (string, bool) {
 		if s.writeRecords(s.org, records) != nil {
 			return false
 		}
-		renamed = id
 		return true
 	})
-	if !ok {
-		return "", false
+	if status != MutationOK {
+		return "", status
 	}
-	return renamed, true
+	return id, status
 }
 
 // CompleteProject closes every open descendant task of a section — DONE, today's
@@ -262,19 +267,29 @@ func (s *Store) RenameSection(id, title string) (string, bool) {
 // it is also what a rollback returns. Only the second records a rollback, which
 // is the only way a caller can tell them apart.
 func (s *Store) CompleteProject(id, today string) (int, bool) {
-	return s.completeProjectWithState(id, today, "DONE", "complete project: ")
+	closed, status := s.CompleteProjectAt(id, today, "")
+	return closed, status == MutationOK
+}
+
+func (s *Store) CompleteProjectAt(id, today, expected string) (int, MutationStatus) {
+	return s.completeProjectWithState(id, today, "DONE", "complete project: ", expected)
 }
 
 // DropProject cancels every open descendant task of a section — CANCELLED,
 // today's closed date, the defer tag dropped, the recurrence cookie retired,
 // and stamps the section itself CANCELLED.
 func (s *Store) DropProject(id, today string) (int, bool) {
-	return s.completeProjectWithState(id, today, "CANCELLED", "drop project: ")
+	closed, status := s.DropProjectAt(id, today, "")
+	return closed, status == MutationOK
 }
 
-func (s *Store) completeProjectWithState(id, today, state, historyPrefix string) (int, bool) {
+func (s *Store) DropProjectAt(id, today, expected string) (int, MutationStatus) {
+	return s.completeProjectWithState(id, today, "CANCELLED", "drop project: ", expected)
+}
+
+func (s *Store) completeProjectWithState(id, today, state, historyPrefix, expected string) (int, MutationStatus) {
 	closed := 0
-	ok := s.withHistory(historyPrefix+id, func() bool {
+	status := s.withHistoryAt(historyPrefix+id, expected, func() bool {
 		records := freshRecords(s.org)
 		index := sectionIndex(records, id)
 		if index < 0 {
@@ -304,10 +319,10 @@ func (s *Store) completeProjectWithState(id, today, state, historyPrefix string)
 		closed = len(touched)
 		return true
 	})
-	if !ok {
-		return 0, false
+	if status != MutationOK {
+		return 0, status
 	}
-	return closed, true
+	return closed, status
 }
 
 // ReopenProject clears the lifecycle stamps from a section, leaving its tasks
@@ -315,8 +330,13 @@ func (s *Store) completeProjectWithState(id, today, state, historyPrefix string)
 // was found. A clean no-op (already open) and a rolled-back write both report
 // false, with only the second recording a rollback.
 func (s *Store) ReopenProject(id string) (bool, bool) {
+	reopened, status := s.ReopenProjectAt(id, "")
+	return reopened, status == MutationOK
+}
+
+func (s *Store) ReopenProjectAt(id, expected string) (bool, MutationStatus) {
 	cleared := false
-	ok := s.withHistory("reopen project: "+id, func() bool {
+	status := s.withHistoryAt("reopen project: "+id, expected, func() bool {
 		records := freshRecords(s.org)
 		index := sectionIndex(records, id)
 		if index < 0 {
@@ -336,13 +356,7 @@ func (s *Store) ReopenProject(id string) (bool, bool) {
 		cleared = true
 		return true
 	})
-	if !ok {
-		return false, false
-	}
-	if !cleared {
-		return false, true
-	}
-	return true, true
+	return cleared && status == MutationOK, status
 }
 
 // ArchiveProject moves a section's entire contiguous subtree to the archive,
@@ -361,9 +375,14 @@ func (s *Store) ReopenProject(id string) (bool, bool) {
 // zone nor a harness pin could reach — and that was fixed in lib/tasks/store.rb
 // rather than reproduced.
 func (s *Store) ArchiveProject(id, today string) ([]string, bool, bool) {
+	moved, status := s.ArchiveProjectAt(id, today, "")
+	return moved, status == MutationConflict, status == MutationOK
+}
+
+func (s *Store) ArchiveProjectAt(id, today, expected string) ([]string, MutationStatus) {
 	var moved []string
 	proposed := false
-	ok := s.withHistory("archive project: "+id, func() bool {
+	status := s.withHistoryAt("archive project: "+id, expected, func() bool {
 		records := freshRecords(s.org)
 		index := sectionIndex(records, id)
 		if index < 0 {
@@ -416,12 +435,12 @@ func (s *Store) ArchiveProject(id, today string) ([]string, bool, bool) {
 		return true
 	})
 	if proposed {
-		return nil, true, false
+		return nil, MutationConflict
 	}
-	if !ok {
-		return nil, false, false
+	if status != MutationOK {
+		return nil, status
 	}
-	return moved, false, true
+	return moved, status
 }
 
 // EnsureID gives a legacy record without a stable id one, and reports it. It is

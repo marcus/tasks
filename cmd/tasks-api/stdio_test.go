@@ -118,4 +118,18 @@ func TestStdio(t *testing.T) {
 	if string(deleted.Body) != "null" {
 		t.Fatalf("delete body: %s", deleted.Body)
 	}
+
+	projects := send(`{"method":"GET","path":"/api/v1/projects"}`, 200)
+	create := func(pin string, status int) reply {
+		return send(`{"method":"POST","path":"/api/v1/projects","if_match":`+pin+`,"body":{"title":"Plans"}}`, status)
+	}
+	for _, missing := range []string{`""`, `"  "`, `null`} {
+		create(missing, 422)
+	}
+	pin := fmt.Sprintf("%q", projects.ETag)
+	create(pin, 201)
+	if stale := create(pin, 412); !bytes.Contains(stale.Body, []byte(`"code":"stale_revision"`)) {
+		t.Fatalf("guarded project write: %s", stale.Body)
+	}
+	send(`{"method":"POST","path":"/api/v1/projects","body":{"title":"Without a pin"}}`, 201)
 }

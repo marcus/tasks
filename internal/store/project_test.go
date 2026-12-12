@@ -648,3 +648,30 @@ func TestEnsureIDMintsOnlyForARecordWithoutOne(t *testing.T) {
 		t.Error("an idempotent repeat wrote bytes")
 	}
 }
+
+// A guarded rename and drop on the same snapshot must serialize even when
+// separate processes each believe their view is current.
+func TestConcurrentProjectWritersShareOneRevision(t *testing.T) {
+	writer, _ := writerFixture(t, projectsFixture)
+	other := NewWriter(writer.org, writer.archive, writer.options)
+	pin, err := writer.StoreRevision()
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan MutationStatus, 2)
+	go func() {
+		_, status := writer.RenameSectionAt("cccc0004", "New name", pin)
+		results <- status
+	}()
+	go func() {
+		_, status := other.DropProjectAt("cccc0004", "2026-03-14", pin)
+		results <- status
+	}()
+	first, second := <-results, <-results
+	if !(first == MutationOK && second == MutationStale || second == MutationOK && first == MutationStale) {
+		t.Fatalf("got %s and %s, want one applied and one stale", first, second)
+	}
+	if status, _ := writer.HistoryStep(-1); status != HistoryOK || readStore(t, writer) != projectsFixture {
+		t.Fatalf("a single undo did not restore the original project: %v", status)
+	}
+}

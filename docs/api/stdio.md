@@ -35,6 +35,13 @@ Path discovery is never exposed to network clients.
   revision back as `if_match` for a guarded write. On status 412, keep the
   draft and compare it with `body.error.details.current` before trying again.
   The wildcard `*` has the same limits as on HTTP.
+- Project creation, rename, complete, drop, reopen and archive accept an
+  optional `if_match` containing the bare `body.meta.store_revision` from
+  the read the user reviewed. The helper checks both files under its write
+  lock. On 412 (`stale_revision`), reload and confirm the action again.
+  The `etag` from `GET /api/v1/meta` includes a build digest and will fail
+  this check. Omit the field for an unguarded action. An explicit empty
+  or null token is rejected with 422.
 - Bodyless statuses such as 204 and 304 carry `"body":null`. API errors retain
   `body.error`. Framing errors return 400 or 413 with request ID `stdio`.
   The request line limit is 1 MiB including the newline. The API still limits
