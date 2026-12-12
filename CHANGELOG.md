@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.20.1] - 2026-12-12
+
+### Bug fixes
+
+- Task update responses now report whether the transaction made a change. Clients can avoid offering Undo for someone else’s work when a request leaves a task unchanged.
+- A deletion can now require an exact library revision. Use `tasks delete --store-revision` or the `store_revision` query on DELETE to protect recent edits to nested tasks.
+- Publication now checks the Homebrew formula in a temporary trust profile.
+
 ## [1.20.0] - 2026-12-12
 
 ### Features
