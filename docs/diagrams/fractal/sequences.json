@@ -399,6 +399,30 @@
       ]
     },
     {
+      "id": "embedded-call",
+      "title": "An iPhone App Reads Its Private Library",
+      "description": "The app supplies a private directory, time zone and JSON frame. The embedded engine calls the standard snapshot route without a listener.",
+      "provenance": "Authored from cmd/tasks-api/daymark.go, cmd/tasks-api/stdio.go, internal/api/snapshot.go and cmd/tasks-api/daymark_test.go.",
+      "status": "current",
+      "participants": [
+        { "id": "host", "element": "external.app_host", "title": "iOS Host" },
+        { "id": "engine", "element": "api.embedded", "title": "C Archive" },
+        { "id": "config", "element": "platform.config", "title": "Configuration" },
+        { "id": "frame", "element": "api.stdio", "title": "JSON Frame" },
+        { "id": "api", "element": "api.routes", "title": "Snapshot API" }
+      ],
+      "steps": [
+        { "type": "message", "id": "begin", "from": "host", "to": "engine", "title": "Call DaymarkRequest with three borrowed strings", "kind": "call" },
+        { "type": "message", "id": "resolve", "from": "engine", "to": "config", "title": "Resolve app-local paths and the current time zone", "kind": "call" },
+        { "type": "message", "id": "settings", "from": "config", "to": "engine", "title": "Task files, journal location and display settings", "kind": "return" },
+        { "type": "message", "id": "dispatch", "from": "engine", "to": "frame", "title": "Dispatch the request in memory", "kind": "call" },
+        { "type": "message", "id": "read", "from": "frame", "to": "api", "title": "GET /api/v1/snapshot", "kind": "call" },
+        { "type": "message", "id": "reply", "from": "api", "to": "frame", "title": "One checked library snapshot", "kind": "return" },
+        { "type": "message", "id": "wrap", "from": "frame", "to": "engine", "title": "Status and JSON response", "kind": "return" },
+        { "type": "message", "id": "copy", "from": "engine", "to": "host", "title": "Return a UTF-8 buffer for the caller to copy and free", "kind": "return" }
+      ]
+    },
+    {
       "id": "library-snapshot",
       "title": "One Read Refreshes Four Task Views",
       "description": "A host requests a snapshot over private pipes. The API sends each live task once and keeps view membership in ordered ID lists.",

@@ -23,6 +23,9 @@ the human-readable tour of that contract.
   views in one read. Pass `?archive=true` for both archive lists. The same
   request works through `tasks-api --stdio`. Use the returned `meta_etag`
   to check for changes through `GET /api/v1/meta`.
+- An [iOS static library](docs/api/embedded.md) exposes the same JSON
+  requests in process. The caller supplies a private directory and time
+  zone for each request.
 - An embeddable TUI package (`pkg/tui`) so a host such as Sidecar can
   drop the same app into another frame. Hosts get command metadata, key
   routing, theme projection, and chrome they can suppress. They do not

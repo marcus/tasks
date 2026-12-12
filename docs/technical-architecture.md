@@ -77,6 +77,11 @@ It passes each request to the same handler in memory, preserving validation,
 revisions and journal semantics. It opens no listener. Streaming events stay
 on HTTP.
 
+The [embedded iOS entry point](api/embedded.md) takes the same JSON
+request in a C string. It resolves paths from an explicit app directory
+and timezone and calls the same in-memory dispatcher. The host owns the
+lifetime of the copied response.
+
 ## Agent adapters
 
 `internal/llm` isolates harness/provider differences. CLI and TUI agent paths

@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-labelledby="sequence-title sequence-description" data-theme="graphite" data-theme-appearance="light">
+  <title id="sequence-title">An iPhone App Reads Its Private Library</title><desc id="sequence-description">The app supplies a private directory, time zone and JSON frame. The embedded engine calls the standard snapshot route without a listener.</desc><metadata>{&quot;journeyId&quot;:&quot;embedded-call&quot;,&quot;provenance&quot;:&quot;Authored from cmd/tasks-api/daymark.go, cmd/tasks-api/stdio.go, internal/api/snapshot.go and cmd/tasks-api/daymark_test.go.&quot;,&quot;hiddenLanes&quot;:[],&quot;rows&quot;:[{&quot;id&quot;:&quot;begin&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;begin&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;host&quot;,&quot;engine&quot;]},{&quot;id&quot;:&quot;resolve&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;resolve&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;engine&quot;,&quot;config&quot;]},{&quot;id&quot;:&quot;settings&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;settings&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;config&quot;,&quot;engine&quot;]},{&quot;id&quot;:&quot;dispatch&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;dispatch&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;engine&quot;,&quot;frame&quot;]},{&quot;id&quot;:&quot;read&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;read&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;frame&quot;,&quot;api&quot;]},{&quot;id&quot;:&quot;reply&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;reply&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;api&quot;,&quot;frame&quot;]},{&quot;id&quot;:&quot;wrap&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;wrap&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;frame&quot;,&quot;engine&quot;]},{&quot;id&quot;:&quot;copy&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;copy&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;engine&quot;,&quot;host&quot;]}]}</metadata>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#85857f"/></marker>
+    <marker id="arrow-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10" fill="none" stroke="#85857f" stroke-width="1.5"/></marker>
+  </defs>
+  <rect width="1920" height="1080" fill="#f8f8f6"/>
+  <g font-family="Arial, Helvetica, sans-serif" data-export-layer="title">
+    <text x="70" y="43" font-size="11" letter-spacing="2.5" fill="#626b6f">FRACTAL / SEQUENCE JOURNEY</text>
+    <text x="70" y="88" text-anchor="start" font-size="34" fill="#292927"><tspan x="70" dy="0">An iPhone App Reads Its Private Library</tspan></text>
+    <text x="70" y="126" text-anchor="start" font-size="15" fill="#74746f"><tspan x="70" dy="0">The app supplies a private directory, time zone and JSON frame. The embedded engine calls the standard snapshot route without a listener.</tspan></text>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" transform="translate(160 222.5) scale(1)"><g data-column="host" data-members="host" data-elements="external.app_host">
+    <rect x="102" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
+    <text x="224" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="224" dy="0">iOS Host</tspan></text>
+    <path d="M224 76V625" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="engine" data-members="engine" data-elements="api.embedded">
+    <rect x="390" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
+    <text x="512" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="512" dy="0">C Archive</tspan></text>
+    <path d="M512 76V625" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="config" data-members="config" data-elements="platform.config">
+    <rect x="678" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#9AA5A0" stroke-width="2"/>
+    <text x="800" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="800" dy="0">Configuration</tspan></text>
+    <path d="M800 76V625" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="frame" data-members="frame" data-elements="api.stdio">
+    <rect x="966" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
+    <text x="1088" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1088" dy="0">JSON Frame</tspan></text>
+    <path d="M1088 76V625" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="api" data-members="api" data-elements="api.routes">
+    <rect x="1254" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
+    <text x="1376" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1376" dy="0">Snapshot API</tspan></text>
+    <path d="M1376 76V625" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-row-id="begin" data-message-ids="begin" data-participant-ids="host,engine" data-row-type="message" data-kind="call">
+      <rect x="188" y="118" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="368" y="141" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="368" dy="0">Call DaymarkRequest with three borrowed strings</tspan></text>
+
+      <path d="M224 157H504" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="resolve" data-message-ids="resolve" data-participant-ids="engine,config" data-row-type="message" data-kind="call">
+      <rect x="476" y="182" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="656" y="205" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="656" dy="0">Resolve app-local paths and the current time zone</tspan></text>
+
+      <path d="M512 221H792" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="settings" data-message-ids="settings" data-participant-ids="config,engine" data-row-type="message" data-kind="return">
+      <rect x="476" y="246" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="656" y="269" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="656" dy="0">Task files, journal location and display settings</tspan></text>
+
+      <path d="M800 285H520" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="dispatch" data-message-ids="dispatch" data-participant-ids="engine,frame" data-row-type="message" data-kind="call">
+      <rect x="620" y="310" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="800" y="333" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="800" dy="0">Dispatch the request in memory</tspan></text>
+
+      <path d="M512 349H1080" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="read" data-message-ids="read" data-participant-ids="frame,api" data-row-type="message" data-kind="call">
+      <rect x="1052" y="374" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="1232" y="397" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1232" dy="0">GET /api/v1/snapshot</tspan></text>
+
+      <path d="M1088 413H1368" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="reply" data-message-ids="reply" data-participant-ids="api,frame" data-row-type="message" data-kind="return">
+      <rect x="1052" y="438" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="1232" y="461" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1232" dy="0">One checked library snapshot</tspan></text>
+
+      <path d="M1376 477H1096" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="wrap" data-message-ids="wrap" data-participant-ids="frame,engine" data-row-type="message" data-kind="return">
+      <rect x="620" y="502" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="800" y="525" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="800" dy="0">Status and JSON response</tspan></text>
+
+      <path d="M1088 541H520" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="copy" data-message-ids="copy" data-participant-ids="engine,host" data-row-type="message" data-kind="return">
+      <rect x="188" y="566" width="360" height="49" rx="7" fill="#f8f8f6"/>
+      <text x="368" y="589" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="368" dy="0">Return a UTF-8 buffer for the caller to copy and</tspan><tspan x="368" dy="17">free</tspan></text>
+
+      <path d="M512 620H232" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g></g>
+  <g font-family="Arial, Helvetica, sans-serif" data-export-layer="footer">
+    <path d="M70 992H1850" stroke="#ddddda"/>
+    <text x="70" y="1027" font-size="12" font-weight="600" letter-spacing="1" fill="#626b6f">CURRENT · 8 INTERACTIONS</text>
+    <text x="620" y="1027" font-size="11" fill="#7d7d77">SOURCE · Authored from cmd/tasks-api/daymark.go, cmd/tasks-api/stdio.go, internal/api/snapshot.go and cmd/tasks-api/daymark_test.go.</text>
+  </g>
+  </svg>

@@ -119,17 +119,22 @@ model {
   }
 
   api = subsystem 'tasks-api' {
-    description 'The same API handler serves loopback HTTP and private pipes. The network listener binds only to loopback.'
+    description 'The same API handler serves loopback HTTP, private pipes and an embedded C interface. The network listener binds only to loopback.'
     technology 'Go net/http, cmd/tasks-api + internal/api'
-    metadata { uid 'api' fractalColor '#B59669' evidence ['cmd/tasks-api/main.go', 'cmd/tasks-api/stdio.go', 'internal/api/server.go', 'docs/api/openapi.yaml', 'docs/adr/0006-net-http-transport.md'] }
+    metadata { uid 'api' fractalColor '#B59669' evidence ['cmd/tasks-api/main.go', 'cmd/tasks-api/stdio.go', 'cmd/tasks-api/daymark.go', 'internal/api/server.go', 'docs/api/openapi.yaml', 'docs/adr/0006-net-http-transport.md'] }
 
     listener = component 'Loopback Listener & Lifecycle' {
       description 'Binds 127.0.0.1 only (port 4747), drains on SIGINT/SIGTERM and ends open /events streams first; store factories yield a fresh store per access, not per request.'
       metadata { uid 'api.listener' fractalColor '#B59669' evidence ['cmd/tasks-api/main.go', 'internal/api/seams.go', 'internal/api/events.go'] }
     }
 
-    stdio = adapter 'Private Pipes' {
-      description 'Reads one JSON request per line, sets the local host and conditional headers, and captures the handler response in memory. No listener or events stream. EOF stops the process.'
+    embedded = adapter 'iOS C Archive' {
+      description 'DaymarkRequest borrows a root, time zone and JSON request. It builds the same API in process and returns a C string that the host releases.'
+      metadata { uid 'api.embedded' fractalColor '#B59669' evidence ['cmd/tasks-api/daymark.go', 'scripts/build-ios.sh', 'docs/api/embedded.md'] }
+    }
+
+    stdio = adapter 'JSON Frames & Private Pipes' {
+      description 'Handles one request per stdin line or embedded call. Sets local headers and captures the response in memory. No listener or events stream.'
       metadata { uid 'api.stdio' fractalColor '#B59669' evidence ['cmd/tasks-api/main.go', 'cmd/tasks-api/stdio.go', 'docs/api/stdio.md'] }
     }
 
@@ -362,6 +367,11 @@ model {
       metadata { uid 'external.http_client' fractalColor '#B59669' evidence ['docs/api/openapi.yaml'] }
     }
 
+    app_host = actor 'iOS Host' {
+      description 'Links the static library, seeds the app container, sends UTF-8 requests and releases the returned buffer.'
+      metadata { uid 'external.app_host' fractalColor '#B59669' evidence ['docs/api/embedded.md', 'cmd/tasks-api/daymark_test.go'] }
+    }
+
     stdio_client = actor 'Desktop Host' {
       description 'Can resolve the library locally with --paths-json before starting tasks-api --stdio on its own pipes. Polls meta for changes and sends guarded edits.'
       metadata { uid 'external.stdio_client' fractalColor '#B59669' evidence ['docs/api/stdio.md', 'cmd/tasks-api/stdio_test.go'] }
@@ -403,6 +413,7 @@ model {
   developer .calls cli.dispatch 'Runs tasks verbs from a shell' { metadata { uid 'developer-cli' } }
   developer .calls tui.runtime 'Drives tasks-tui interactively' { metadata { uid 'developer-tui' } }
   external.http_client .calls api.gates 'HTTP requests to 127.0.0.1' { metadata { uid 'http-gates' } }
+  external.app_host .calls api.embedded 'DaymarkRequest in process' { metadata { uid 'host-embedded' } }
   external.stdio_client .calls api.stdio 'JSON lines over private pipes' { metadata { uid 'host-stdio' } }
   sidecar .calls tui.embed 'NewEmbedded, Update, View, Invoke, Close' { metadata { uid 'sidecar-embed' } }
   sidecar .supplies tui.embed 'Mapped project and context as capture defaults' {
@@ -415,6 +426,7 @@ model {
   tui.runtime .reads platform.config 'Resolves paths, settings, and pins' { metadata { uid 'tui-config' } }
   tui.embed .reads platform.config 'Resolves paths, settings, and pins' { metadata { uid 'embed-config' } }
   api.listener .reads platform.config 'Resolves paths, settings, and pins' { metadata { uid 'api-config' } }
+  api.embedded .reads platform.config 'Resolves paths, settings, and pins' { metadata { uid 'embedded-config' } }
   api.stdio .reads platform.config 'Resolves paths, settings, and pins' { metadata { uid 'stdio-config' } }
   platform.config .reads platform.determinism 'Environment map and harness pins' { metadata { uid 'config-determinism' } }
 
@@ -460,6 +472,7 @@ model {
 
   // API internals
   api.listener .calls api.gates 'Serves each request' { metadata { uid 'listener-gates' } }
+  api.embedded .calls api.stdio 'Dispatches a JSON frame' { metadata { uid 'embedded-frame' } }
   api.stdio .calls api.gates 'Passes each request to ServeHTTP' { metadata { uid 'stdio-gates' } }
   api.gates .calls api.routes 'Dispatches gated requests' { metadata { uid 'gates-routes' } }
   api.routes .calls api.precondition 'Requires If-Match on task writes' { metadata { uid 'routes-precondition' } }
