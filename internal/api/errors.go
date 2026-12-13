@@ -30,6 +30,7 @@ var errorMessages = map[string]string{
 	"too_deep":                   "Nesting the task would exceed the maximum depth.",
 	"stale_revision":             "The task changed after it was loaded.",
 	"payload_too_large":          "The request body is too large.",
+	"import_refused":             "The file cannot be imported.",
 	"unsupported_media_type":     "Request bodies must be application/json.",
 	"validation_failed":          "One or more fields are invalid.",
 	"missing_precondition":       "This write requires an If-Match header.",

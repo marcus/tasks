@@ -215,23 +215,29 @@ func jsonBody(request *http.Request) (*jsonObject, error) {
 // readLimitedBody enforces Content-Length and the streamed byte cap. Both are
 // checked because a client may lie about the former or omit it entirely.
 func readLimitedBody(request *http.Request) ([]byte, error) {
+	return readBodyWithin(request, bodyLimit)
+}
+
+// readBodyWithin is the same pair of gates against a stated limit. Only the
+// import routes pass anything but bodyLimit: they carry a whole source file.
+func readBodyWithin(request *http.Request, limit int) ([]byte, error) {
 	if declared := request.Header.Get("Content-Length"); declared != "" {
 		length, err := strconv.Atoi(declared)
 		if err != nil {
 			return nil, errorWith(400, "malformed_request", "Content-Length is malformed.")
 		}
-		if length > bodyLimit {
+		if length > limit {
 			return nil, errorOf(413, "payload_too_large")
 		}
 	}
 	if request.Body == nil {
 		return nil, nil
 	}
-	raw, err := io.ReadAll(io.LimitReader(request.Body, bodyLimit+1))
+	raw, err := io.ReadAll(io.LimitReader(request.Body, int64(limit)+1))
 	if err != nil {
 		return nil, errorWith(400, "malformed_request", "The request body could not be read.")
 	}
-	if len(raw) > bodyLimit {
+	if len(raw) > limit {
 		return nil, errorOf(413, "payload_too_large")
 	}
 	return raw, nil

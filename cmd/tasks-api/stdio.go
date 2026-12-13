@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+
+	"github.com/marcus/tasks/internal/api"
 )
 
 // One request in, one response out. A desktop client owns both pipes. The
@@ -39,7 +41,8 @@ func serveStdio(in io.Reader, out io.Writer, host string, handler *engine) error
 		oversize := false
 		if err == bufio.ErrBufferFull {
 			// Ordinary requests still have a 1 MiB limit. Grow on demand for
-			// paired transfers and drain oversized frames through the newline.
+			// paired transfers and imports, and drain oversized frames through
+			// the newline.
 			line = append([]byte(nil), line...)
 			for err == bufio.ErrBufferFull {
 				var part []byte
@@ -75,7 +78,9 @@ func dispatchFrame(line []byte, host string, handler *engine) stdioResponse {
 	decoder := json.NewDecoder(bytes.NewReader(line))
 	decoder.DisallowUnknownFields()
 	malformed := decoder.Decode(&frame) != nil || decoder.Decode(new(any)) != io.EOF
-	if len(bytes.TrimSuffix(line, []byte{'\n'})) >= maxFrame && (malformed || frame.Sync == "") {
+	// A sync frame carries a library pair and an import frame carries a whole
+	// source file; both may use the larger line the reader already allows.
+	if len(bytes.TrimSuffix(line, []byte{'\n'})) >= maxFrame && (malformed || (frame.Sync == "" && !api.ImportPath(frame.Path))) {
 		return frameError(413, "payload_too_large", "The request line exceeds 1 MiB.")
 	}
 	if malformed {

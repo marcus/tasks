@@ -1,0 +1,360 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"regexp"
+	"strings"
+
+	"github.com/marcus/tasks/internal/importer"
+	"github.com/marcus/tasks/internal/store"
+)
+
+const importUsage = "usage: tasks import preview <file|-> [--format " + importFormatList + "] [--into <section>]\n" +
+	"                            [--column field=Header]... [--date-order mdy|dmy] [--json]\n" +
+	"       tasks import apply <file|-> --token TOKEN [the same options as the preview]\n" +
+	"                            [--select REF,REF,...] [--duplicates skip|keep] [--completed include|exclude] [--json]"
+
+const importFormatList = "todoist|json|ics|csv|text"
+
+// importStale is the one sentence every surface says when a proposal no
+// longer describes what an apply would do.
+const importStale = "the library, the file or the options changed since the preview. Preview the import again."
+
+var importSectionID = regexp.MustCompile(`\A[0-9a-f]{8}\z`)
+
+func init() { register("import", (*surfaceContext).importTasks) }
+
+// importTasks is the adapter for `tasks import preview` and `tasks import
+// apply`. It reads the file, resolves a friendly --into reference to a stable
+// section id, and renders; what the file means, what is lost and what is a
+// duplicate are all decided by the shared import core.
+func (s *surfaceContext) importTasks(args []string) int {
+	if len(args) == 0 || (args[0] != "preview" && args[0] != "apply") {
+		return abort(importUsage)
+	}
+	apply := args[0] == "apply"
+	rest := args[1:]
+	values := map[string]string{}
+	for _, flag := range []string{"--format", "--into", "--date-order", "--token", "--select", "--duplicates", "--completed"} {
+		value, remaining, present, status := takeFlagValue(rest, flag)
+		if status != 0 {
+			return status
+		}
+		rest = remaining
+		if present {
+			values[flag] = value
+		}
+	}
+	columns, rest, status := takeRepeatableValue(rest, "--column")
+	if status != 0 {
+		return status
+	}
+	flags, rest, err := takeFlags(rest, "--json")
+	if err != nil {
+		return abort(err.Error())
+	}
+	if len(rest) != 1 {
+		return abort(importUsage)
+	}
+	if !apply {
+		for _, flag := range []string{"--token", "--select", "--duplicates", "--completed"} {
+			if _, given := values[flag]; given {
+				return abort(flag + " belongs to `tasks import apply`\n" + importUsage)
+			}
+		}
+	} else if values["--token"] == "" {
+		return abort("tasks import apply needs the --token a preview printed\n" + importUsage)
+	}
+	if status := s.refuseUnsupportedSchema(args, "import"); status != 0 {
+		return status
+	}
+
+	options := importer.Options{Format: values["--format"], DateOrder: defaultText(values["--date-order"], s.paths.DateOrder)}
+	for _, pair := range columns {
+		field, header, found := strings.Cut(pair, "=")
+		if !found || strings.TrimSpace(field) == "" {
+			return abort("--column takes field=Header, for example --column title=\"Task Name\"")
+		}
+		if options.Columns == nil {
+			options.Columns = map[string]string{}
+		}
+		options.Columns[strings.TrimSpace(field)] = header
+	}
+	if into := strings.TrimSpace(values["--into"]); into != "" {
+		id, status := s.importDestination(into)
+		if status != 0 {
+			return status
+		}
+		options.Into = id
+	}
+
+	source, err := readImportSource(rest[0])
+	if err != nil {
+		return abort(err.Error())
+	}
+	app, _, status := s.projectApplication()
+	if status != 0 {
+		return status
+	}
+	request := store.ImportRequest{Source: source, Options: options, Apply: apply, Token: values["--token"]}
+	if apply {
+		if selected, given := values["--select"]; given {
+			request.Selection.Refs = []string{}
+			for _, ref := range strings.Split(selected, ",") {
+				if ref = strings.TrimSpace(ref); ref != "" {
+					request.Selection.Refs = append(request.Selection.Refs, ref)
+				}
+			}
+		}
+		request.Selection.Duplicates = values["--duplicates"]
+		request.Selection.Completed = values["--completed"]
+	}
+	result := app.Import(request)
+	if !result.OK() {
+		message := defaultText(result.FirstError(), "could not import the file")
+		if result.Status == store.MutationStale {
+			message = importStale
+		}
+		if result.Refusal != nil && flags["--json"] {
+			// A refusal about the file carries its own reason and line; the
+			// generic mutation document has no place for either.
+			raw, _ := json.Marshal(map[string]any{
+				"rolled_back": false, "error": "import_refused", "action": "import",
+				"reason": result.Refusal.Code, "line": result.Refusal.Line, "message": message,
+			})
+			out(string(raw))
+			fmt.Fprintln(os.Stderr, message)
+			return 1
+		}
+		return mutationResultFailed(result.MutationResult, args, "import", message)
+	}
+	if !apply {
+		if flags["--json"] {
+			return restoreJSON(result.Proposal, result.StoreRevision)
+		}
+		printImportPreview(*result.Proposal, rest[0])
+		return 0
+	}
+	if flags["--json"] {
+		return importAppliedJSON(result)
+	}
+	printImportApplied(result)
+	return 0
+}
+
+// importDestination resolves --into: a section id, or a section name read
+// with the same widening match a capture uses.
+func (s *surfaceContext) importDestination(reference string) (string, int) {
+	if importSectionID.MatchString(strings.ToLower(reference)) {
+		return strings.ToLower(reference), 0
+	}
+	section, found := s.store.SectionNamed(reference)
+	if !found {
+		return "", abort("no project or section matches " + rubyInspectQuote(reference))
+	}
+	return section.String("id"), 0
+}
+
+// readImportSource reads the whole file, or standard input for "-". It stops
+// one byte past the import limit so an enormous file is refused by the core
+// with its real reason instead of being read into memory first.
+func readImportSource(path string) ([]byte, error) {
+	var reader io.Reader = os.Stdin
+	if path != "-" {
+		file, err := os.Open(path)
+		if err != nil {
+			return nil, fmt.Errorf("cannot read %s: %s", path, strings.TrimPrefix(err.Error(), "open "+path+": "))
+		}
+		defer file.Close()
+		reader = file
+	}
+	source, err := io.ReadAll(io.LimitReader(reader, importer.MaxSourceBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("cannot read %s: %s", path, err.Error())
+	}
+	return source, nil
+}
+
+func importAppliedJSON(result store.ImportResult) int {
+	ids := []string{}
+	tasks, projects := 0, 0
+	for _, created := range result.Created {
+		ids = append(ids, created.ID)
+		if created.Kind == "project" {
+			projects++
+		} else {
+			tasks++
+		}
+	}
+	raw, err := json.Marshal(map[string]any{
+		"data": map[string]any{
+			"format":           result.Proposal.Format,
+			"created":          result.Created,
+			"created_ids":      ids,
+			"created_headings": result.Headings,
+			"skipped":          result.Skipped,
+			"counts": map[string]int{
+				"created": len(result.Created), "created_tasks": tasks, "created_projects": projects,
+				"skipped": len(result.Skipped),
+			},
+		},
+		"meta": map[string]any{"store_revision": result.StoreRevision, "changed": result.Changed()},
+	})
+	if err != nil {
+		return abort(err.Error())
+	}
+	out(string(raw))
+	return 0
+}
+
+func importWhen(label string, value *importer.When) string {
+	if value == nil {
+		return ""
+	}
+	return "  " + label + " " + strings.TrimSpace(value.Date+" "+value.Time+" "+value.Timezone)
+}
+
+// printImportPreview is the human proposal: the items as an outline, then
+// everything that would be lost, the warnings, the duplicates and the command
+// that applies exactly this proposal.
+func printImportPreview(proposal importer.Proposal, path string) {
+	detected := ""
+	if proposal.FormatDetected {
+		detected = " (detected)"
+	}
+	counts := proposal.Counts
+	out(fmt.Sprintf("Import preview: %s%s, %s and %s", importer.FormatLabel(proposal.Format), detected,
+		pluralize(counts.Tasks, "task"), pluralize(counts.Projects, "project")))
+	place := func(target importer.Place) string {
+		if target.Exists {
+			return rubyInspectQuote(target.Title)
+		}
+		return rubyInspectQuote(target.Title) + " (created on apply)"
+	}
+	if proposal.Destination.Default {
+		out("Into: tasks to " + place(proposal.Destination.Tasks) + ", lists and projects under " + place(proposal.Destination.Projects))
+	} else {
+		out("Into: " + place(proposal.Destination.Tasks))
+	}
+	out("")
+	// A loss on most of the file (every Todoist row names its author) is said
+	// once in the summary below, not under every item. --json lists them all.
+	everywhere := map[string]bool{}
+	for _, loss := range proposal.Losses {
+		if loss.Count > 5 && loss.Count*2 > counts.Items {
+			everywhere[loss.Field+"\x00"+loss.Kind] = true
+		}
+	}
+	indents := map[string]int{}
+	for _, item := range proposal.Items {
+		indent := 0
+		if item.ParentRef != nil {
+			indent = indents[*item.ParentRef] + 1
+		}
+		indents[item.Ref] = indent
+		line := fmt.Sprintf("%5s  %s", item.Ref, strings.Repeat("  ", indent))
+		if item.Kind == "project" {
+			line += item.Title + "/"
+		} else {
+			line += *item.State + " " + item.Title
+			if item.Priority != nil {
+				line += "  [" + *item.Priority + "]"
+			}
+			line += importWhen("start", item.Scheduled) + importWhen("due", item.Deadline)
+			if item.Recurrence != nil {
+				line += "  repeats " + item.Recurrence.Rule + " (" + item.Recurrence.Description +
+					"; next " + strings.Join(item.Recurrence.Next, ", ") + ")"
+			}
+			for _, tag := range item.Tags {
+				line += " +" + strings.TrimPrefix(tag, "+")
+			}
+		}
+		if item.Duplicate != nil {
+			switch {
+			case item.Kind == "project":
+				line += "  — joins the existing project " + *item.Duplicate.MatchedID
+			case item.Duplicate.Of == "library":
+				line += "  — duplicate of " + *item.Duplicate.MatchedID + " (" + *item.Duplicate.MatchedIn + ", by " + strings.ReplaceAll(item.Duplicate.Reason, "_", " ") + ")"
+			default:
+				line += "  — duplicate of item " + *item.Duplicate.MatchedRef + " in this file"
+			}
+		}
+		out(line)
+		for _, loss := range item.Losses {
+			if everywhere[loss.Field+"\x00"+loss.Kind] {
+				continue
+			}
+			verb := "not imported"
+			if loss.Kind == importer.LossChanged {
+				verb = "changed"
+			}
+			out(fmt.Sprintf("       %s  ! %s %s (%s): %s", strings.Repeat("  ", indent), loss.Field, rubyInspectQuote(loss.Value), verb, loss.Reason))
+		}
+		for _, warning := range item.Warnings {
+			out(fmt.Sprintf("       %s  ? %s", strings.Repeat("  ", indent), warning.Message))
+		}
+	}
+	if len(proposal.Losses) > 0 {
+		out("")
+		out(fmt.Sprintf("Lost or changed (%d):", counts.Losses))
+		for _, loss := range proposal.Losses {
+			verb := "not imported"
+			if loss.Kind == importer.LossChanged {
+				verb = "changed"
+			}
+			out(fmt.Sprintf("  %-14s %4d× %s — %s (for example %s)", loss.Field, loss.Count, verb, loss.Reason, rubyInspectQuote(loss.Example)))
+		}
+	}
+	if len(proposal.Warnings) > 0 {
+		out("")
+		out("About the file:")
+		for _, warning := range proposal.Warnings {
+			out("  ? " + warning.Message)
+		}
+	}
+	out("")
+	if counts.Duplicates > 0 {
+		out(fmt.Sprintf("Likely duplicates: %d (%d already in the library, %d repeated in the file). Skipped unless you pass --duplicates keep.",
+			counts.Duplicates, counts.DuplicatesInLibrary, counts.DuplicatesInFile))
+	}
+	out(fmt.Sprintf("Applying creates %d of %s. Nothing has been written.", counts.WillCreate, pluralize(counts.Items, "item")))
+	out("")
+	out("Apply exactly this proposal with the same options and:")
+	out("  tasks import apply " + path + " --token " + proposal.Token)
+}
+
+func printImportApplied(result store.ImportResult) {
+	tasks, projects := 0, 0
+	for _, created := range result.Created {
+		if created.Kind == "project" {
+			projects++
+		} else {
+			tasks++
+		}
+	}
+	reasons := map[string]int{}
+	order := []string{}
+	for _, skipped := range result.Skipped {
+		if reasons[skipped.Reason] == 0 {
+			order = append(order, skipped.Reason)
+		}
+		reasons[skipped.Reason]++
+	}
+	skipped := ""
+	if len(result.Skipped) > 0 {
+		parts := []string{}
+		for _, reason := range order {
+			parts = append(parts, fmt.Sprintf("%d %s", reasons[reason], strings.ReplaceAll(reason, "_", " ")))
+		}
+		skipped = fmt.Sprintf("; skipped %d (%s)", len(result.Skipped), strings.Join(parts, ", "))
+	}
+	if !result.Changed() {
+		out("nothing to import" + skipped)
+		return
+	}
+	out(fmt.Sprintf("imported %s and %s from %s%s. `tasks undo` reverts all of it.",
+		pluralize(tasks, "task"), pluralize(projects, "project"), importer.FormatLabel(result.Proposal.Format), skipped))
+}

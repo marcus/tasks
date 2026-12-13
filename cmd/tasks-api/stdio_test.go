@@ -155,4 +155,55 @@ func TestStdio(t *testing.T) {
 		t.Fatalf("guarded project write: %s", stale.Body)
 	}
 	send(`{"method":"POST","path":"/api/v1/projects","body":{"title":"Without a pin"}}`, 201)
+
+	// An import frame carries a whole source file, so it alone may exceed the
+	// ordinary line limit. The same frames preview, apply and find the
+	// duplicates on a second look.
+	source := strings.Repeat("- [ ] A task with a reasonably long title to fill the line\n", 2)
+	for index := 0; len(source) < maxFrame+maxFrame/2; index++ {
+		source += fmt.Sprintf("- [ ] Imported task number %d\n    %s\n", index, strings.Repeat("A line of notes. ", 60))
+	}
+	importFrame := func(path string, members map[string]any) string {
+		members["source"] = source
+		body, err := json.Marshal(members)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprintf(`{"method":"POST","path":%q,"body":%s}`, path, body)
+	}
+	var proposal struct {
+		Data struct {
+			Token  string
+			Counts struct {
+				Items      int
+				Duplicates int
+				WillCreate int `json:"will_create"`
+			}
+		}
+		Meta struct {
+			Revision string `json:"store_revision"`
+		}
+	}
+	preview := send(importFrame("/api/v1/imports/preview", map[string]any{}), 200)
+	if err := json.Unmarshal(preview.Body, &proposal); err != nil || proposal.Data.Token == "" || proposal.Data.Counts.Items < 1000 ||
+		proposal.Data.Counts.Duplicates != 1 || preview.ETag != proposal.Meta.Revision {
+		t.Fatalf("import preview: %.300s (%v)", preview.Body, err)
+	}
+	wanted := proposal.Data.Counts.WillCreate
+	if unchanged := send(`{"method":"GET","path":"/api/v1/meta"}`, 200); !bytes.Contains(unchanged.Body, []byte(proposal.Meta.Revision)) {
+		t.Fatal("an import preview changed the library")
+	}
+	applied := send(importFrame("/api/v1/imports", map[string]any{"token": proposal.Data.Token}), 200)
+	if !bytes.Contains(applied.Body, []byte(fmt.Sprintf(`"created":%d`, wanted))) || !bytes.Contains(applied.Body, []byte(`"changed":true`)) || applied.ETag == preview.ETag {
+		t.Fatalf("import apply: %.300s", applied.Body)
+	}
+	if stale := send(importFrame("/api/v1/imports", map[string]any{"token": proposal.Data.Token}), 412); !bytes.Contains(stale.Body, []byte(`"code":"stale_revision"`)) {
+		t.Fatalf("stale import: %s", stale.Body)
+	}
+	again := send(importFrame("/api/v1/imports/preview", map[string]any{}), 200)
+	if err := json.Unmarshal(again.Body, &proposal); err != nil || proposal.Data.Counts.WillCreate != 0 {
+		t.Fatalf("second import preview: %.300s", again.Body)
+	}
+	// A frame that size on any other path is still refused.
+	send(`{"method":"POST","path":"/api/v1/tasks","body":{"title":"`+strings.Repeat("x", maxFrame)+`"}}`, 413)
 }

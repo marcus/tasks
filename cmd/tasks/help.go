@@ -217,6 +217,16 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"  project rename <ref> \"title\"   retitle the section" + "\n" +
 	"                           (refs: id · L<line> · title substring · --json/--dry-run)" + "\n" +
 	"" + "\n" +
+	"Import from other apps (nothing is written until you apply):" + "\n" +
+	"  import preview <file>   show what a file would create, what would be lost," + "\n" +
+	"                           likely duplicates, and a token for exactly that" + "\n" +
+	"                           --format todoist|json|ics|csv|text (else detected)" + "\n" +
+	"                           --into <section> · --column field=Header (csv)" + "\n" +
+	"                           --date-order mdy|dmy · `-` reads standard input" + "\n" +
+	"  import apply <file> --token T   write that proposal in one undo step" + "\n" +
+	"                           --select 1,4,7 · --duplicates skip|keep" + "\n" +
+	"                           --completed include|exclude" + "\n" +
+	"" + "\n" +
 	"Lifecycle:" + "\n" +
 	"  restore <id>            restore one archived task or section with descendants" + "\n" +
 	"                           --dry-run previews the destination and new state" + "\n" +
@@ -330,6 +340,8 @@ var helpCommands = []helpCommand{
 	{name: "activate", aliases: []string{"undefer", "resume"}, json: true, gate: true},
 	{name: "archive", aliases: []string{"x"}, json: true, gate: true},
 	{name: "restore", json: true, gate: true},
+	{name: "import preview", usage: importUsage, json: true, gate: true},
+	{name: "import apply", usage: importUsage, json: true, gate: true},
 	{name: "repair", aliases: []string{"fix"}, json: true, gate: true},
 	{name: "history", json: true, gate: true},
 	{name: "undo", json: true, gate: true},

@@ -330,6 +330,10 @@ func (s *Server) dispatch(request *http.Request, requestID string) (response, er
 		return s.archivePreview(request, requestID)
 	case method == http.MethodPost && path == "/api/v1/archive-sweeps":
 		return s.archiveSweep(request, requestID)
+	case method == http.MethodPost && path == importPreviewPath:
+		return s.importTasks(request, false)
+	case method == http.MethodPost && path == importApplyPath:
+		return s.importTasks(request, true)
 	case method == http.MethodGet && path == datesParsePath:
 		return s.parseDate(request)
 	case method == http.MethodGet && path == leadExplainPath:
@@ -488,6 +492,7 @@ var literalRoutes = map[string]bool{
 	"/api/v1/history": true, "/api/v1/history/undo": true, "/api/v1/history/redo": true,
 	"/api/v1/archive/sections": true, "/api/v1/archive-preview": true, "/api/v1/archive-sweeps": true, eventsPath: true,
 	datesParsePath: true, leadExplainPath: true,
+	importPreviewPath: true, importApplyPath: true,
 }
 
 // routeName is App#route_name: the templated path a log line names, so a log
