@@ -178,7 +178,10 @@ func (s *surfaceContext) movePlacement(args []string, queries *taskquery.Queries
 	case store.MutationCycle:
 		return abort("can't place a task relative to its own subtree")
 	case store.MutationConflict:
-		return abort(`"` + anchor.Title + `" is not a direct child of ` + destination)
+		if kind == "root" {
+			return abort(`"` + anchor.Title + `" is not at the file root`)
+		}
+		return abort(`"` + anchor.Title + `" is not directly ` + destination)
 	case store.MutationStale:
 		return mutationResultFailed(result, args, "move", "the task list changed. Reload before moving.")
 	}

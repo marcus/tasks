@@ -93,3 +93,11 @@ func TestCLIMoveHelpPublishesRootAndPin(t *testing.T) {
 		}
 	}
 }
+
+func TestCLIMoveExplainsWrongRootAnchor(t *testing.T) {
+	dir := seedStore(t, mutationFixture)
+	result := runCLI(t, dir, "move", "dddd0009", "--root", "--before", "dddd0004")
+	if result.status != 1 || !strings.Contains(result.stderr, "is not at the file root") {
+		t.Fatalf("anchor refusal: %+v", result)
+	}
+}

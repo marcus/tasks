@@ -433,7 +433,7 @@ func (m *Model) orderingPlacement(action string, task store.Item) (store.Placeme
 			m.Flash("already first among siblings")
 			return store.Placement{}, false
 		}
-		return store.Placement{ParentID: task.Parent, BeforeID: siblings[index-1].ID}, true
+		return store.Placement{ParentID: orderingParent(task), BeforeID: siblings[index-1].ID}, true
 	case "down":
 		if index == len(siblings)-1 {
 			m.Flash("already last among siblings")
@@ -446,7 +446,7 @@ func (m *Model) orderingPlacement(action string, task store.Item) (store.Placeme
 		if index+2 < len(siblings) {
 			before = siblings[index+2].ID
 		}
-		return store.Placement{ParentID: task.Parent, BeforeID: before}, true
+		return store.Placement{ParentID: orderingParent(task), BeforeID: before}, true
 	case "indent":
 		if index == 0 {
 			m.Flash("can't indent without a preceding sibling")
@@ -475,9 +475,18 @@ func (m *Model) orderingPlacement(action string, task store.Item) (store.Placeme
 		if parentIndex+1 < len(parentSiblings) {
 			before = parentSiblings[parentIndex+1].ID
 		}
-		return store.Placement{ParentID: parent.Parent, BeforeID: before}, true
+		return store.Placement{ParentID: orderingParent(parent), BeforeID: before}, true
 	}
 	return store.Placement{}, false
+}
+
+// Unfiled siblings have no parent in the snapshot. Only the placement
+// command uses the explicit root destination.
+func orderingParent(task store.Item) string {
+	if task.Parent == "" {
+		return store.RootParent
+	}
+	return task.Parent
 }
 
 // orderingSiblings is the sibling run an ordering move steps through: one

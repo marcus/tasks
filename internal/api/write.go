@@ -1397,7 +1397,7 @@ func (s *Server) mutationFailure(outcome application.Outcome, refusal mutationRe
 		}
 		return errorOf(404, "not_found")
 	case store.MutationStale:
-		return s.staleRefusal(refusal.ID)
+		return s.staleRefusal(refusal)
 	case store.MutationInvalid:
 		message := message("validation_failed")
 		if refusal.SemanticInvalid && outcome.FirstError() != "" {
@@ -1452,8 +1452,12 @@ func delegationConflictMessage(sentence string) string {
 
 // staleRefusal is the 412 with the CURRENT resource attached, which is what
 // lets a client decide again without a second round trip.
-func (s *Server) staleRefusal(id string) error {
+func (s *Server) staleRefusal(refusal mutationRefusal) error {
+	id := refusal.ID
 	failure := errorOf(412, "stale_revision")
+	if refusal.Placement {
+		failure.Message = "The task list changed. Review the order before moving this task."
+	}
 	if id == "" {
 		return failure
 	}

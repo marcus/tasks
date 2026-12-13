@@ -761,6 +761,53 @@ func TestOrderingMovesASubtreeAndReportsIt(t *testing.T) {
 	}
 }
 
+func TestOrderingUnfiledTasksAndOutdentingAtRoot(t *testing.T) {
+	const live = `{"type":"meta","version":2}
+{"type":"task","id":"bbbb0001","state":"NEXT","title":"First root"}
+{"type":"task","id":"bbbb0002","parent":"bbbb0001","state":"NEXT","title":"Nested task"}
+{"type":"task","id":"bbbb0003","state":"NEXT","title":"Other root"}
+`
+	for _, step := range []struct {
+		name, selected, key string
+	}{
+		{"up", "bbbb0003", "\x1b[1;3A"},
+		{"down", "bbbb0001", "\x1b[1;3B"},
+		{"outdent", "bbbb0002", "<"},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			h := newModelHarness(t, harnessOptions{live: live})
+			h.model.SwitchView(ViewOutline)
+			h.selectRowByID(step.selected)
+			h.pressKeys(step.key)
+			if h.content() == live || h.model.SelectedID() != step.selected {
+				t.Fatalf("ordering failed: %s", h.model.FlashMessage())
+			}
+			after := h.content()
+			child := taskLineIn(after, "bbbb0002")
+			if step.name == "outdent" {
+				if child == "" || strings.Contains(child, `"parent"`) ||
+					strings.Index(after, "First root") >= strings.Index(after, "Nested task") ||
+					strings.Index(after, "Nested task") >= strings.Index(after, "Other root") {
+					t.Fatalf("outdent should follow the parent at root: %s", h.content())
+				}
+			} else {
+				for _, output := range []string{after, rowTexts(h)} {
+					if !strings.Contains(output, "Other root") || strings.Index(output, "Other root") >= strings.Index(output, "First root") {
+						t.Fatalf("expected reordered roots: %s", output)
+					}
+				}
+				if !strings.Contains(child, `"parent":"bbbb0001"`) {
+					t.Fatalf("detached child: %s", child)
+				}
+			}
+			h.pressKeys("u")
+			if h.content() != live {
+				t.Fatalf("Undo failed: %s", h.content())
+			}
+		})
+	}
+}
+
 // Ordering is a WYSIWYG gesture: one press, one visible step. A sibling the
 // outline is not painting — a proposal, or closed work while `C` is off — must
 // be stepped OVER, not stepped onto. Otherwise alt-↑ rewrites the file and

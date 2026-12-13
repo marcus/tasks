@@ -914,6 +914,9 @@ func TestPlacementPinProtectsDestinationOrderWithUnchangedSourceETag(t *testing.
 		body := `{"placement":{"parent_id":"aaaa0003","before_id":` + anchor + `,"store_revision":"` + pin + `"},"state":"NEXT"}`
 		refused := h.json("PATCH", "/api/v1/tasks/"+fixGarden, body, h.withIfMatch(tag))
 		assertError(t, refused, 412, "stale_revision")
+		if !strings.Contains(refused.dig("error", "message").(string), "task list") {
+			t.Fatalf("a stale destination should refer to the list: %s", refused.Body)
+		}
 		if refused.etag() != tag || refused.dig("error", "details", "current", "id") != fixGarden ||
 			h.storeRevision() != before || h.get("/api/v1/history").Body != history {
 			t.Fatalf("stale response or write: %s", refused.Body)
