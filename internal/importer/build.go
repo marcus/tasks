@@ -448,8 +448,12 @@ func (p *Plan) record(current *entry, id, parentID string) record.Record {
 		row.SetString("priority", item.priority)
 	}
 	row.SetString("title", item.title)
-	if len(item.tags) > 0 {
-		row.Set("tags", record.RawStrings(item.tags))
+	tags := item.tags
+	if item.someday {
+		tags = append(append([]string{}, tags...), deferTag)
+	}
+	if len(tags) > 0 {
+		row.Set("tags", record.RawStrings(tags))
 	}
 	writeWhen(&row, "scheduled", item.start)
 	writeWhen(&row, "deadline", item.due)

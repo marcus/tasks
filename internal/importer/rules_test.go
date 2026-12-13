@@ -392,3 +392,31 @@ func TestSeveralYearlyDatesAreKept(t *testing.T) {
 		t.Fatal("a yearly and a monthly rule must not merge")
 	}
 }
+
+// daymark GH #6: a Things to-do can be cancelled on its day, or held in Someday.
+func TestInterchangeCancelledAndSomeday(t *testing.T) {
+	source := []byte(`{"format":"tasks-import/1","items":[
+		{"title":"Dropped","cancelled":true,"completed_at":"2026-11-03"},
+		{"title":"Later","someday":true,"tags":["home"]}]}`)
+	plan := mustPreview(t, source, Options{}, Library{})
+	dropped, later := plan.Proposal.Items[0], plan.Proposal.Items[1]
+	if text(dropped.State) != "CANCELLED" || text(dropped.Closed) != "2026-11-03" {
+		t.Fatalf("cancelled: %s %s", text(dropped.State), text(dropped.Closed))
+	}
+	_, written := built(t, plan, Library{}, Selection{})
+	if !strings.Contains(written, `"tags":["home","defer"],"scheduled"`) && !strings.Contains(written, `"title":"Later","tags":["home","defer"]`) {
+		t.Fatalf("someday not held: %s", written)
+	}
+	if later.Title != "Later" {
+		t.Fatalf("later: %+v", later)
+	}
+	for _, bad := range []string{
+		`{"title":"x","completed":true,"cancelled":true}`,
+		`{"title":"x","someday":true,"completed":true}`,
+		`{"kind":"project","title":"P","someday":true}`,
+	} {
+		if _, refusal := Preview([]byte(`{"format":"tasks-import/1","items":[`+bad+`]}`), Options{}, testEnv, Library{}); refusal == nil {
+			t.Errorf("%s accepted", bad)
+		}
+	}
+}

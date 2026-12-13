@@ -736,7 +736,9 @@ at most 1,000 entries and one rule object at most 4,096 bytes.
 | `start` | date object | start date |
 | `due` | date object | deadline |
 | `completed` | boolean | DONE |
-| `completed_at` | RFC 3339 timestamp or `YYYY-MM-DD` | the day it was closed. Needs `completed: true` |
+| `completed_at` | RFC 3339 timestamp or `YYYY-MM-DD` | the day it was closed. Needs `completed` or `cancelled` |
+| `cancelled` | boolean | CANCELLED, on `completed_at`'s day. Not with `completed`; not on a project |
+| `someday` | boolean | On Hold (the `defer` marker) for an open task, as Things' Someday. Not with `completed` or `cancelled`; not on a project |
 | `recurrence` | array of rule objects | a repeat, where exact, counted from `due` when the item has one and from `start` otherwise. More than one rule is a loss |
 | `children` | array of items | subtasks, or the tasks of a project. A project cannot sit under a task |
 | `checklist` | array of `{title, completed?, note?}` entries and `{heading}` headings | the task's own checklist ([ADR 0018](adr/0018-structured-checklists.md)): `completed` becomes `done`, a heading groups the entries after it |

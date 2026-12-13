@@ -43,12 +43,16 @@ type xItem struct {
 	Due         *xWhen
 	Completed   bool
 	CompletedAt string
-	CreatedAt   string
-	ModifiedAt  string
-	Location    string
-	Recurrence  []xRule
-	Alarms      []xAlarm
-	Checklist   []xCheck
+	// Cancelled closes the item as dropped, on completed_at's day; Someday
+	// holds it indefinitely (On Hold). Both are for converters such as Things.
+	Cancelled  bool
+	Someday    bool
+	CreatedAt  string
+	ModifiedAt string
+	Location   string
+	Recurrence []xRule
+	Alarms     []xAlarm
+	Checklist  []xCheck
 }
 
 type xLink struct {
@@ -379,6 +383,10 @@ func (x *xReader) item(path string, top bool, depth int) (*node, string, *Refusa
 			refusal = x.value(what, &raw.Completed)
 		case "completed_at":
 			refusal = x.value(what, &raw.CompletedAt)
+		case "cancelled":
+			refusal = x.value(what, &raw.Cancelled)
+		case "someday":
+			refusal = x.value(what, &raw.Someday)
 		case "created_at":
 			refusal = x.value(what, &raw.CreatedAt)
 		case "modified_at":
@@ -505,7 +513,7 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 	case "project":
 		item.project = true
 		if raw.URL != "" || len(raw.Links) > 0 || raw.List != "" || raw.Priority != nil || raw.Flagged ||
-			len(raw.Tags) > 0 || raw.Start != nil || raw.Due != nil || raw.Completed || raw.CompletedAt != "" ||
+			len(raw.Tags) > 0 || raw.Start != nil || raw.Due != nil || raw.Completed || raw.CompletedAt != "" || raw.Cancelled || raw.Someday ||
 			raw.Location != "" || len(raw.Recurrence) > 0 || len(raw.Alarms) > 0 || len(raw.Checklist) > 0 {
 			return fail("a project carries only id, title, notes, created_at, modified_at and children")
 		}
@@ -653,10 +661,18 @@ func (p *parser) interchangeFields(item *node, raw xItem, path string) *Refusal 
 			item.due = when
 		}
 	}
+	if raw.Completed && raw.Cancelled {
+		return fail("an item is completed or cancelled, not both")
+	}
+	if raw.Someday && (raw.Completed || raw.Cancelled) {
+		return fail("someday is for open items")
+	}
 	item.completed = raw.Completed
+	item.cancelled = raw.Cancelled
+	item.someday = raw.Someday
 	if raw.CompletedAt != "" {
-		if !raw.Completed {
-			return fail("completed_at needs completed to be true")
+		if !raw.Completed && !raw.Cancelled {
+			return fail("completed_at needs completed or cancelled to be true")
 		}
 		if date, ok := temporal.ParseDate(raw.CompletedAt); ok {
 			p.closeOn(item, "completed_at", raw.CompletedAt, date.ISO())
@@ -665,8 +681,8 @@ func (p *parser) interchangeFields(item *node, raw xItem, path string) *Refusal 
 		} else {
 			return fail("completed_at must be an RFC 3339 timestamp or a YYYY-MM-DD date")
 		}
-	} else if raw.Completed {
-		item.warn(WarnCompletionDate, "completed_at", "", "the source does not say when this was completed; it is closed as of today")
+	} else if raw.Completed || raw.Cancelled {
+		item.warn(WarnCompletionDate, "completed_at", "", "the source does not say when this was closed; it is closed as of today")
 	}
 	if raw.URL != "" {
 		item.addLink("url", raw.URL, "")

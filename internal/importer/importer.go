@@ -300,7 +300,9 @@ type node struct {
 	notes     []string
 	completed bool
 	cancelled bool
-	closedOn  string
+	// someday holds an open task indefinitely: the On Hold marker.
+	someday  bool
+	closedOn string
 	// closedLost is set when the source gave a completion date Tasks cannot
 	// store; that loss already says the task is closed as of today.
 	closedLost bool
