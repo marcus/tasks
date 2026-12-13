@@ -121,6 +121,13 @@ func SectionActionRefusal(kind, action string) string {
 		return "The Inbox is where unfiled captures land; it cannot be renamed, moved, removed, closed, or archived."
 	case SectionProjectsRoot:
 		return "The Projects heading holds every project; it cannot be renamed, moved, removed, closed, or archived."
+	case SectionArea:
+		// An area is an ongoing responsibility. Completing or dropping one
+		// would close every task inside it, finished or not (daymark GH #38).
+		// Archiving stays: it already refuses while open work remains.
+		if action == "complete" || action == "drop" {
+			return "An area is ongoing; it isn't completed or cancelled. Finish or cancel its tasks, archive it once they're done, or remove it when it's empty."
+		}
 	}
 	return ""
 }

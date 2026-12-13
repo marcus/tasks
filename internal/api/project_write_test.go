@@ -474,32 +474,18 @@ func TestCompleteMissingProjectIs404(t *testing.T) {
 	assertError(t, h.json("POST", "/api/v1/projects/ffffffff/complete", "", nil), 404, "not_found")
 }
 
-// An area drops out of the Projects listing once its open work is closed; the
-// completed 200 is the section re-read, never a post-write 404.
-func TestCompleteAreaClosesItsTasksAndReturnsZeroOpen(t *testing.T) {
+// daymark GH #38: completing or dropping an area would close every task in
+// it, finished or not, so both are refused and nothing is written.
+func TestCompletingOrDroppingAnAreaIsRefused(t *testing.T) {
 	h := newProjectHarness(t)
-	answered := h.json("POST", "/api/v1/projects/"+pfxTasks+"/complete", "", nil)
-	assertStatus(t, answered, 200)
-	data := answered.data()
-	if data["open_count"] != float64(0) || data["held_count"] != float64(0) {
-		t.Errorf("rollups = %v", data)
+	before := string(h.storeBytes())
+	for _, action := range []string{"complete", "drop"} {
+		answered := h.json("POST", "/api/v1/projects/"+pfxTasks+"/"+action, "", nil)
+		assertError(t, answered, 409, "conflict")
 	}
-	// The post-write read resolves the closed area through the Outline's
-	// section view, so the answer is the read model's: a closed section is never
-	// stuck, and it carries its lifecycle stamp.
-	if data["stuck"] != false || data["state"] != "DONE" {
-		t.Errorf("stuck = %v, state = %v, want false and DONE", data["stuck"], data["state"])
+	if string(h.storeBytes()) != before {
+		t.Fatal("a refused area action wrote")
 	}
-	if ids := stringsOf(data["task_ids"]); len(ids) != 0 {
-		t.Errorf("task_ids = %v, want empty", ids)
-	}
-	for _, title := range []string{"Reply to the vendor", "File expenses"} {
-		if record := h.recordFor(title); record == nil || record["state"] != "DONE" {
-			t.Errorf("%q was not closed: %v", title, record)
-		}
-	}
-	// The listing's own read still does not admit it.
-	assertError(t, h.get("/api/v1/projects/"+pfxTasks), 404, "not_found")
 }
 
 func TestCompleteOnInboxOrProjectsRootIsRefusedAndWritesNothing(t *testing.T) {
@@ -723,13 +709,9 @@ func TestSectionActionsReachEverySectionTheOutlineShows(t *testing.T) {
 	}
 
 	// "Done pile" is an area with no open work, so the Projects listing does
-	// not list it — but it is a section the Outline shows, and dropping it and
-	// archiving it are both one keystroke away in the terminal.
-	dropped := h.json("POST", "/api/v1/projects/"+pfxDonepile+"/drop", "", nil)
-	assertStatus(t, dropped, 200)
-	if dropped.data()["state"] != "CANCELLED" {
-		t.Fatalf("drop response = %v", dropped.data())
-	}
+	// not list it — but it is a section the Outline shows, and archiving it is
+	// one keystroke away in the terminal. Dropping an area is refused (GH #38).
+	assertError(t, h.json("POST", "/api/v1/projects/"+pfxDonepile+"/drop", "", nil), 409, "conflict")
 	archived := h.postProject("/api/v1/projects/" + pfxDonepile + "/archive")
 	assertStatus(t, archived, 200)
 	assertStrings(t, stringsOf(archived.data()["moved_ids"]), []string{pfxDonepile, pfxDoneTask}, "moved_ids")
