@@ -301,7 +301,9 @@ type node struct {
 	completed bool
 	cancelled bool
 	// someday holds an open task indefinitely: the On Hold marker.
-	someday  bool
+	someday bool
+	// unfiled files a top-level task at the library root instead of Inbox.
+	unfiled  bool
 	closedOn string
 	// closedLost is set when the source gave a completion date Tasks cannot
 	// store; that loss already says the task is closed as of today.

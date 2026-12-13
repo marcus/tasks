@@ -420,3 +420,24 @@ func TestInterchangeCancelledAndSomeday(t *testing.T) {
 		}
 	}
 }
+
+// daymark GH #6: an unfiled to-do lands at the library root as TODO, not in Inbox.
+func TestInterchangeUnfiledGoesToTheRoot(t *testing.T) {
+	source := []byte(`{"format":"tasks-import/1","items":[{"title":"Loose end","unfiled":true},{"title":"Captured"}]}`)
+	plan := mustPreview(t, source, Options{}, Library{})
+	loose := plan.Proposal.Items[0]
+	if text(loose.Outcome.State) != "TODO" || loose.Outcome.Under != nil {
+		t.Fatalf("unfiled outcome: %+v", loose.Outcome)
+	}
+	_, written := built(t, plan, Library{}, Selection{})
+	row := titled(t, written, "Loose end")
+	if row.Has("parent") || row.String("state") != "TODO" {
+		t.Fatalf("not at the root: %s", written)
+	}
+	if titled(t, written, "Captured").String("state") != "INBOX" {
+		t.Fatalf("an ordinary item left Inbox: %s", written)
+	}
+	if _, refusal := Preview([]byte(`{"format":"tasks-import/1","items":[{"title":"P","children":[{"title":"c","unfiled":true}]}]}`), Options{}, testEnv, Library{}); refusal == nil {
+		t.Error("a nested unfiled item was accepted")
+	}
+}

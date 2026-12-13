@@ -738,6 +738,7 @@ at most 1,000 entries and one rule object at most 4,096 bytes.
 | `completed` | boolean | DONE |
 | `completed_at` | RFC 3339 timestamp or `YYYY-MM-DD` | the day it was closed. Needs `completed` or `cancelled` |
 | `cancelled` | boolean | CANCELLED, on `completed_at`'s day. Not with `completed`; not on a project |
+| `unfiled` | boolean | a top-level task filed at the library root as TODO instead of Inbox, as Things' Anytime or Someday to-dos with no area. Not with `list` |
 | `someday` | boolean | On Hold (the `defer` marker) for an open task, as Things' Someday. Not with `completed` or `cancelled`; not on a project |
 | `recurrence` | array of rule objects | a repeat, where exact, counted from `due` when the item has one and from `start` otherwise. More than one rule is a loss |
 | `children` | array of items | subtasks, or the tasks of a project. A project cannot sit under a task |

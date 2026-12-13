@@ -280,7 +280,10 @@ func (p *Plan) Build(selection Selection, live []record.Record, mint func() stri
 		if parentID == "" && current.parent != nil {
 			detached[position] = true
 		}
-		if parentID == "" {
+		// An unfiled top-level task (Things' Anytime or Someday with no area)
+		// belongs at the library root, not in Inbox (daymark GH #6).
+		root := parentID == "" && current.parent == nil && item.unfiled
+		if parentID == "" && !root {
 			switch {
 			case item.project && p.projects != "":
 				parentID = p.projects
@@ -413,6 +416,7 @@ func (p *Plan) Build(selection Selection, live []record.Record, mint func() stri
 		open = append(open, row.String("id"))
 	}
 	closeTo("")
+	emit("") // new root-level tasks, after the existing top level
 	for _, made := range build.Headings {
 		out = append(out, record.Record{Fields: []record.Field{
 			{Key: "type", Value: record.RawString("section")},
@@ -442,7 +446,9 @@ func (p *Plan) record(current *entry, id, parentID string) record.Record {
 	}
 	row.SetString("type", "task")
 	row.SetString("id", id)
-	row.SetString("parent", parentID)
+	if parentID != "" {
+		row.SetString("parent", parentID)
+	}
 	row.SetString("state", p.state(current))
 	if item.priority != "" {
 		row.SetString("priority", item.priority)

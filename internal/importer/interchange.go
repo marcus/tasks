@@ -45,8 +45,10 @@ type xItem struct {
 	CompletedAt string
 	// Cancelled closes the item as dropped, on completed_at's day; Someday
 	// holds it indefinitely (On Hold). Both are for converters such as Things.
-	Cancelled  bool
-	Someday    bool
+	Cancelled bool
+	Someday   bool
+	// Unfiled puts a top-level task at the library root rather than Inbox.
+	Unfiled    bool
 	CreatedAt  string
 	ModifiedAt string
 	Location   string
@@ -387,6 +389,8 @@ func (x *xReader) item(path string, top bool, depth int) (*node, string, *Refusa
 			refusal = x.value(what, &raw.Cancelled)
 		case "someday":
 			refusal = x.value(what, &raw.Someday)
+		case "unfiled":
+			refusal = x.value(what, &raw.Unfiled)
 		case "created_at":
 			refusal = x.value(what, &raw.CreatedAt)
 		case "modified_at":
@@ -513,7 +517,7 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 	case "project":
 		item.project = true
 		if raw.URL != "" || len(raw.Links) > 0 || raw.List != "" || raw.Priority != nil || raw.Flagged ||
-			len(raw.Tags) > 0 || raw.Start != nil || raw.Due != nil || raw.Completed || raw.CompletedAt != "" || raw.Cancelled || raw.Someday ||
+			len(raw.Tags) > 0 || raw.Start != nil || raw.Due != nil || raw.Completed || raw.CompletedAt != "" || raw.Cancelled || raw.Someday || raw.Unfiled ||
 			raw.Location != "" || len(raw.Recurrence) > 0 || len(raw.Alarms) > 0 || len(raw.Checklist) > 0 {
 			return fail("a project carries only id, title, notes, created_at, modified_at and children")
 		}
@@ -522,6 +526,9 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 	}
 	if raw.List != "" && !top {
 		return fail("list is only valid on a top-level item")
+	}
+	if raw.Unfiled && (!top || raw.List != "") {
+		return fail("unfiled is for a top-level item without a list")
 	}
 	for _, stamp := range []struct{ name, value string }{{"created_at", raw.CreatedAt}, {"modified_at", raw.ModifiedAt}} {
 		if stamp.value == "" {
@@ -670,6 +677,7 @@ func (p *parser) interchangeFields(item *node, raw xItem, path string) *Refusal 
 	item.completed = raw.Completed
 	item.cancelled = raw.Cancelled
 	item.someday = raw.Someday
+	item.unfiled = raw.Unfiled
 	if raw.CompletedAt != "" {
 		if !raw.Completed && !raw.Cancelled {
 			return fail("completed_at needs completed or cancelled to be true")

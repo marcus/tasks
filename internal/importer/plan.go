@@ -792,6 +792,8 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 		}
 		under := &Under{}
 		switch {
+		case created.ParentID == "":
+			under = nil // the library root
 		case created.ParentRef != nil:
 			under.Kind, under.Ref = "item", created.ParentRef
 			under.Title = plan.Proposal.Items[position[*created.ParentRef]].Title
@@ -866,7 +868,7 @@ func (p *Plan) state(current *entry) string {
 		return "CANCELLED"
 	case item.completed:
 		return "DONE"
-	case p.inbox && current.parent == nil && item.start == nil && item.due == nil:
+	case p.inbox && current.parent == nil && item.start == nil && item.due == nil && !item.unfiled:
 		return "INBOX"
 	}
 	return "TODO"
