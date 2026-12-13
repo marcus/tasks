@@ -96,6 +96,24 @@ func (q *Queries) ProjectsIncluding(includeClosed bool) []ProjectView {
 	return sortProjects(views)
 }
 
+// ProjectsInFileOrder is every project, closed ones included, then every area,
+// including one with no open work yet, each in file order: the order a person
+// chose. Clients that show a person's own lists, such as a sidebar, use it;
+// the Projects review listing keeps its urgency order.
+func (q *Queries) ProjectsInFileOrder() []ProjectView {
+	root, hasRoot := q.projectsRoot()
+	projects, areas := []ProjectView{}, []ProjectView{}
+	for _, section := range q.liveSections() {
+		switch {
+		case hasRoot && stringOf(section, "parent") == stringOf(root, "id"):
+			projects = append(projects, q.buildProjectView(section, "project"))
+		case q.areaCandidate(section, root, hasRoot):
+			areas = append(areas, q.buildProjectView(section, "area"))
+		}
+	}
+	return append(projects, areas...)
+}
+
 // ReservedLists is every addressable reserved GTD list — the top-level sections
 // the Projects listing deliberately omits, minus Inbox, which stays
 // unaddressable. Callers that resolve a section by ref use it to widen the
@@ -118,7 +136,7 @@ func (q *Queries) ReservedLists() []ProjectView {
 
 // ProjectView is a single project, area or reserved GTD list by section id, or
 // ok=false when the id is not such a section: a task, the Projects heading, a
-// nested sub-section, or an area with no open work today.
+// nested sub-section, or an area holding only finished work.
 func (q *Queries) ProjectView(id string) (ProjectView, bool) {
 	var section record.Record
 	found := false
@@ -147,9 +165,12 @@ func (q *Queries) ProjectView(id string) (ProjectView, bool) {
 		!(hasRoot && stringOf(section, "id") == stringOf(root, "id")) {
 		return q.buildProjectView(section, "list"), true
 	}
+	// An area with open work resolves, and so does an empty one, so a new
+	// area can be named, filed into, renamed, moved or removed. One holding
+	// only finished work, or closed itself, does not.
 	if q.areaCandidate(section, root, hasRoot) {
 		view := q.buildProjectView(section, "area")
-		if view.OpenCount > 0 {
+		if view.OpenCount > 0 || (!view.HasClosed && q.emptySection(stringOf(section, "id"))) {
 			return view, true
 		}
 	}
@@ -410,4 +431,38 @@ func sortProjects(views []ProjectView) []ProjectView {
 		return leftView.Title < rightView.Title
 	})
 	return sorted
+}
+
+// emptySection reports whether nothing at all, task or section, has the
+// section as its parent.
+func (q *Queries) emptySection(id string) bool {
+	for _, parsed := range q.snapshot.LiveRecords() {
+		if stringOf(parsed, "parent") == id {
+			return false
+		}
+	}
+	return true
+}
+
+// ProjectList is every project and area, closed ones included, in the order
+// the caller asked for: the review order (projects, then areas with open
+// work, soonest first) or the file order a person chose (see
+// ProjectsInFileOrder).
+func (q *Queries) ProjectList(fileOrder bool) []ProjectView {
+	if fileOrder {
+		return q.ProjectsInFileOrder()
+	}
+	return q.ProjectsIncluding(true)
+}
+
+// FilterClosed keeps open views ("exclude"), every view ("include"), or only
+// closed ones ("only").
+func FilterClosed(views []ProjectView, closed string) []ProjectView {
+	kept := []ProjectView{}
+	for _, view := range views {
+		if closed == "include" || (closed == "only") == view.HasClosed {
+			kept = append(kept, view)
+		}
+	}
+	return kept
 }

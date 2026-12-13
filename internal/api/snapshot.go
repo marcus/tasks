@@ -51,7 +51,8 @@ func (s *Server) snapshot(request *http.Request) (response, error) {
 		w.EndArray()
 		w.Key("projects")
 		w.BeginArray()
-		for _, project := range q.ProjectsIncluding(true) {
+		// The person's own order, empty areas included (daymark GH #4).
+		for _, project := range q.ProjectsInFileOrder() {
 			writeProject(w, project)
 		}
 		w.EndArray()

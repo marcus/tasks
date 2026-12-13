@@ -470,7 +470,7 @@ func findInSource(queries *taskquery.Queries, id string, source store.Source) (s
 }
 
 func (s *Server) listProjects(request *http.Request) (response, error) {
-	params, err := queryParams(request, "closed")
+	params, err := queryParams(request, "closed", "order")
 	if err != nil {
 		return response{}, err
 	}
@@ -483,23 +483,18 @@ func (s *Server) listProjects(request *http.Request) (response, error) {
 	default:
 		return response{}, validationError(reason("closed", "must be exclude, include, or only"))
 	}
+	order := "review"
+	if params.Has("order") {
+		order = params.Get("order")
+	}
+	if order != "review" && order != "file" {
+		return response{}, validationError(reason("order", "must be review or file"))
+	}
 	read, err := s.options.Read()
 	if err != nil || !read.OK() {
 		return response{}, readFailure(read, err)
 	}
-	var views []taskquery.ProjectView
-	switch closedParam {
-	case "exclude":
-		views = read.Queries.Projects()
-	case "include":
-		views = read.Queries.ProjectsIncluding(true)
-	case "only":
-		for _, view := range read.Queries.ProjectsIncluding(true) {
-			if view.HasClosed {
-				views = append(views, view)
-			}
-		}
-	}
+	views := taskquery.FilterClosed(read.Queries.ProjectList(order == "file"), closedParam)
 	w := jsonout.New()
 	writeSuccess(w, func(w *jsonout.Writer) {
 		w.BeginArray()

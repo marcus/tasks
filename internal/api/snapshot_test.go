@@ -26,7 +26,7 @@ func TestSnapshotMatchesCanonicalReads(t *testing.T) {
 			t.Errorf("resource mismatch for %s", id)
 		}
 	}
-	for key, path := range map[string]string{"sections": "/sections", "projects": "/projects?closed=include", "archive": "/tasks?scope=archived", "archive_sections": "/archive/sections"} {
+	for key, path := range map[string]string{"sections": "/sections", "projects": "/projects?closed=include&order=file", "archive": "/tasks?scope=archived", "archive_sections": "/archive/sections"} {
 		want := h.get("/api/v1" + path)
 		assertStatus(t, want, 200)
 		if !reflect.DeepEqual(bundle.dig("data", key), want.dig("data")) {
@@ -107,7 +107,7 @@ func TestSnapshotOptionsAndTime(t *testing.T) {
 	assertStatus(t, h.postProject("/api/v1/projects/"+pfxSite+"/complete"), 200)
 	snap := h.get("/api/v1/snapshot")
 	assertStatus(t, snap, 200)
-	if !reflect.DeepEqual(snap.dig("data", "projects"), h.get("/api/v1/projects?closed=include").dig("data")) {
+	if !reflect.DeepEqual(snap.dig("data", "projects"), h.get("/api/v1/projects?closed=include&order=file").dig("data")) {
 		t.Fatal("closed project missing")
 	}
 	for _, key := range []string{"archive", "archive_sections"} {

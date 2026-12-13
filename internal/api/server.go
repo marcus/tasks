@@ -445,6 +445,13 @@ func (s *Server) dispatch(request *http.Request, requestID string) (response, er
 			if method == http.MethodPatch {
 				return s.renameProject(request, id, requestID)
 			}
+			if method == http.MethodDelete {
+				return s.removeProject(request, id, requestID)
+			}
+		case "/move":
+			if method == http.MethodPost {
+				return s.moveProject(request, id, requestID)
+			}
 		case "/complete":
 			if method == http.MethodPost {
 				return s.completeProject(request, id, requestID)
@@ -484,7 +491,7 @@ var (
 	// The briefing has its own route for the same reason work_ref does: an
 	// owner correcting instructions should not have to restate the delegation.
 	delegationNotePath = regexp.MustCompile(`^/api/v1/tasks/([^/]+)/delegation_note$`)
-	projectPath        = regexp.MustCompile(`^/api/v1/projects/([^/]+?)(/complete|/drop|/reopen|/archive)?$`)
+	projectPath        = regexp.MustCompile(`^/api/v1/projects/([^/]+?)(/complete|/drop|/reopen|/archive|/move)?$`)
 )
 
 func validTaskID(value string) (string, error) {
@@ -540,6 +547,9 @@ func routeName(path string) string {
 	if archiveRoute.MatchString(path) {
 		return "/api/v1/projects/{id}/archive"
 	}
+	if moveRoute.MatchString(path) {
+		return "/api/v1/projects/{id}/move"
+	}
 	if projectRoute.MatchString(path) {
 		return "/api/v1/projects/{id}"
 	}
@@ -555,6 +565,7 @@ var (
 	dropRoute     = regexp.MustCompile(`^/api/v1/projects/[^/]+/drop$`)
 	reopenRoute   = regexp.MustCompile(`^/api/v1/projects/[^/]+/reopen$`)
 	archiveRoute  = regexp.MustCompile(`^/api/v1/projects/[^/]+/archive$`)
+	moveRoute     = regexp.MustCompile(`^/api/v1/projects/[^/]+/move$`)
 	projectRoute  = regexp.MustCompile(`^/api/v1/projects/[^/]+$`)
 )
 

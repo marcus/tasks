@@ -2143,6 +2143,18 @@ paths:
             type: string
             enum: [exclude, include, only]
             default: exclude
+        - name: order
+          in: query
+          description: |
+            `review` (the default) is the order above. `file` lists every
+            project and then every area, including an area with no open work,
+            each in file order: the order a person set with
+            `POST /projects/{id}/move`. `/snapshot` uses `closed=include&order=file`.
+          required: false
+          schema:
+            type: string
+            enum: [review, file]
+            default: review
       responses:
         "200":
           description: Projects then areas, in display order.
@@ -2205,10 +2217,12 @@ paths:
     post:
       tags: [projects]
       operationId: createProject
-      summary: Create a new empty project.
+      summary: Create a new empty project or area.
       description: |
         Creates a new empty project — a section filed under the top-level
-        "Projects" root. When the store has no such root yet (an empty or
+        "Projects" root. With `"kind": "area"` it creates a top-level area
+        instead, appended after the existing sections; its title may not be
+        the Inbox, "Projects" or a saved GTD list (`422`). When the store has no such root yet (an empty or
         rootless file), the root is created first, then the project beneath it.
         A blank or missing `title` is `422`; a `title` that duplicates an
         existing project or area (case-insensitive — the project candidate set,
@@ -2289,7 +2303,8 @@ paths:
       description: |
         Returns a single project or area by its section id. An id that is not a
         project or area (a task, Inbox, the Projects heading, a nested
-        sub-section, or an area with no open work today) is `404`.
+        sub-section, or an area holding only finished work) is `404`. An
+        empty area resolves.
         This read keeps the listing's vocabulary; the section actions below are
         wider, and `GET /views/outline` carries every section with its role and
         lifecycle.
@@ -2398,6 +2413,92 @@ paths:
                       task_ids: ["cccc000b"]
                     meta:
                       store_revision: "s2.1a2b3c4d"
+        "409":
+          $ref: "#/components/responses/SectionActionRefused"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "403":
+          $ref: "#/components/responses/ForbiddenOrigin"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "412": { $ref: "#/components/responses/StaleProjectRevision" }
+        "428": { $ref: "#/components/responses/ProjectWildcard" }
+        "503":
+          $ref: "#/components/responses/StoreInvalid"
+    delete:
+      tags: [projects]
+      operationId: removeProject
+      summary: Delete an empty project or area.
+      description: |
+        Removes a section that holds nothing: no tasks and no sub-sections,
+        open or closed. One that holds anything is `409` and nothing is
+        written; move or archive its contents first. The Inbox and the
+        "Projects" heading are `409`. Archived tasks that came from it restore
+        to the Inbox. One undoable write. The body must be empty.
+      parameters:
+        - $ref: "#/components/parameters/ProjectIfMatch"
+      responses:
+        "204":
+          description: Removed.
+        "409":
+          $ref: "#/components/responses/SectionActionRefused"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "403":
+          $ref: "#/components/responses/ForbiddenOrigin"
+        "412": { $ref: "#/components/responses/StaleProjectRevision" }
+        "428": { $ref: "#/components/responses/ProjectWildcard" }
+        "503":
+          $ref: "#/components/responses/StoreInvalid"
+
+  /projects/{id}/move:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+    post:
+      tags: [projects]
+      operationId: moveProject
+      summary: Reorder a project or area among its siblings.
+      description: |
+        Moves the section, with everything inside it, to just before or just
+        after another section with the same parent: a project among projects,
+        an area among top-level sections. Any other target is `422`; the Inbox
+        and the "Projects" heading are `409`. This is the order
+        `GET /projects?order=file` and `/snapshot` list. One undoable write.
+      parameters:
+        - $ref: "#/components/parameters/ProjectIfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MoveProjectRequest" }
+            examples:
+              before:
+                summary: Put this area before another.
+                value:
+                  before: "cccc000d"
+      responses:
+        "200":
+          description: The moved project or area.
+          headers:
+            ETag:
+              description: Current global store revision.
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/Project" }
+                  meta: { $ref: "#/components/schemas/ResponseMeta" }
         "409":
           $ref: "#/components/responses/SectionActionRefused"
         "404":
@@ -2548,7 +2649,7 @@ paths:
                   value:
                     error:
                       code: "conflict"
-                      message: "The Projects heading holds every project; it cannot be renamed, closed, or archived."
+                      message: "The Projects heading holds every project; it cannot be renamed, moved, removed, closed, or archived."
                       details:
                         id: "cccc0003"
                         kind: "projects_root"
@@ -4115,7 +4216,7 @@ components:
               value:
                 error:
                   code: "conflict"
-                  message: "The Inbox is where unfiled captures land; it cannot be renamed, closed, or archived."
+                  message: "The Inbox is where unfiled captures land; it cannot be renamed, moved, removed, closed, or archived."
                   details:
                     id: "cccc0001"
                     kind: "inbox"
@@ -6028,13 +6129,31 @@ components:
 
     CreateProjectRequest:
       type: object
-      description: Create a new empty project under the "Projects" root.
+      description: Create a new empty project under the "Projects" root, or a top-level area.
       required: [title]
       additionalProperties: false
       properties:
         title:
           type: string
           minLength: 1
+        kind:
+          type: string
+          enum: [project, area]
+          default: project
+
+    MoveProjectRequest:
+      type: object
+      description: Exactly one sibling section to land just before or just after.
+      additionalProperties: false
+      minProperties: 1
+      maxProperties: 1
+      properties:
+        before:
+          type: string
+          pattern: "^[0-9a-f]{8}$"
+        after:
+          type: string
+          pattern: "^[0-9a-f]{8}$"
 
     RenameProjectRequest:
       type: object

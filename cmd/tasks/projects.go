@@ -12,7 +12,7 @@ import (
 // review's read: not "what should I do next" but "is anything I committed to
 // quietly stalled", which is what the `(stuck)` marker answers.
 func (s *surfaceContext) projects(args []string) int {
-	flags, rest, err := takeFlags(args, "--json", "--closed", "--all")
+	flags, rest, err := takeFlags(args, "--json", "--closed", "--all", "--file-order")
 	if err != nil {
 		return abort(err.Error())
 	}
@@ -22,7 +22,7 @@ func (s *surfaceContext) projects(args []string) int {
 	// `projects` takes no arguments at all: a stray word is more likely a ref
 	// meant for `project show` than something to ignore.
 	if len(rest) > 0 {
-		return abort("usage: tasks projects [--json] [--closed|--all]")
+		return abort("usage: tasks projects [--json] [--closed|--all] [--file-order]")
 	}
 	queries, status := s.readQueries(args, "projects")
 	if status != 0 {
@@ -36,19 +36,16 @@ func (s *surfaceContext) projects(args []string) int {
 	if checked, err := s.store.CheckedReadSnapshot(); err != nil || !checked.OK() {
 		return abort("task file is invalid — run `tasks check`")
 	}
-	var views []taskquery.ProjectView
+	// The review order by default; --file-order lists every project and area,
+	// empty areas included, in the order a person chose (HTTP ?order=file).
+	closed := "exclude"
 	switch {
 	case flags["--closed"]:
-		for _, view := range queries.ProjectsIncluding(true) {
-			if view.HasClosed {
-				views = append(views, view)
-			}
-		}
+		closed = "only"
 	case flags["--all"]:
-		views = queries.ProjectsIncluding(true)
-	default:
-		views = queries.Projects()
+		closed = "include"
 	}
+	views := taskquery.FilterClosed(queries.ProjectList(flags["--file-order"]), closed)
 
 	if flags["--json"] {
 		w := jsonout.New()

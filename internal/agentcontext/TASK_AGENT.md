@@ -230,6 +230,10 @@ task merely because it also contains task text.
                       then `tasks move "<ref>" "<title>"` files tasks into it)
   - complete a project: `tasks project complete "<ref>"`  (closes its whole open subtree)
   - rename a project: `tasks project rename "<ref>" "<new title>"`
+  - create an area:   `tasks project create "<title>" --area`
+  - reorder:          `tasks project move "<ref>" --before|--after "<ref>"`
+                      (siblings only; sets the order people see)
+  - remove an EMPTY project or area: `tasks project remove "<ref>"`
   - archive a project: `tasks project archive "<ref>"`  (add `--force` past open tasks)
   - delete a task:    `tasks delete "<ref>"`  (hard delete; add `--cascade`
                       if it has subtasks) — usually `cancel`/`archive` is the

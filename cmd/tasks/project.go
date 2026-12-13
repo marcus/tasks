@@ -13,7 +13,7 @@ import (
 	"github.com/marcus/tasks/internal/temporal"
 )
 
-const projectUsage = "usage: tasks project <create|show|complete|drop|reopen|archive|rename> <title|ref> [...]"
+const projectUsage = "usage: tasks project <create|show|complete|drop|reopen|archive|rename|move|remove> <title|ref> [...]"
 
 // projectSubcommands is CliCommands.subcommands_of("project"): every accepted
 // sub-verb spelling mapped to its canonical command.
@@ -29,6 +29,8 @@ var projectSubcommands = map[string]string{
 	"reopen":  "project reopen",
 	"archive": "project archive",
 	"rename":  "project rename",
+	"move":    "project move",
+	"remove":  "project remove", "rm": "project remove",
 }
 
 // project dispatches the five project lifecycle sub-verbs.
@@ -58,6 +60,10 @@ func (s *surfaceContext) project(args []string) int {
 		return s.projectDrop(rest)
 	case "project reopen":
 		return s.projectReopen(rest)
+	case "project move":
+		return s.projectMove(rest)
+	case "project remove":
+		return s.projectRemove(rest)
 	default:
 		return s.projectArchive(rest)
 	}
@@ -66,23 +72,36 @@ func (s *surfaceContext) project(args []string) int {
 // projectCreate creates a new empty project section under the top-level
 // "Projects" root, bootstrapping that root when it is absent.
 func (s *surfaceContext) projectCreate(args []string) int {
-	flags, rest, err := takeFlags(args, "--dry-run", "--json")
+	flags, rest, err := takeFlags(args, "--dry-run", "--json", "--area")
 	if err != nil {
 		return abort(err.Error())
 	}
 	title := joinPositional(rest)
 	if title == "" {
-		return abort("usage: tasks project create <title>")
+		return abort("usage: tasks project create <title> [--area]")
 	}
 	if status := s.refuseUnsupportedSchema(args, "project create"); status != 0 {
 		return status
 	}
+	kind := "project"
+	if flags["--area"] {
+		kind = "area"
+	}
 	if flags["--dry-run"] {
-		out(`would create project "` + title + `"`)
+		out(`would create ` + kind + ` "` + title + `"`)
 		return 0
 	}
 
-	result := s.writeStore().CreateProject(title)
+	var result store.MutationResult
+	if flags["--area"] {
+		app, _, status := s.projectApplication()
+		if status != 0 {
+			return status
+		}
+		result = app.CreateArea(title, nil).MutationResult
+	} else {
+		result = s.writeStore().CreateProject(title)
+	}
 	if result.Status == store.MutationInvalid {
 		fmt.Fprintln(os.Stderr, defaultText(result.FirstError(), "invalid project title"))
 		return result.ExitCode()
@@ -476,6 +495,14 @@ func projectCandidates(queries *taskquery.Queries) []taskquery.ProjectView {
 	for _, view := range views {
 		seen[view.ID] = true
 	}
+	// An empty area is named too, so a new one can be renamed, moved or
+	// removed; one holding only finished work still is not.
+	for _, view := range queries.ProjectsInFileOrder() {
+		if _, resolves := queries.ProjectView(view.ID); resolves && !seen[view.ID] {
+			seen[view.ID] = true
+			views = append(views, view)
+		}
+	}
 	for _, section := range queries.ReservedLists() {
 		if !seen[section.ID] {
 			views = append(views, section)
@@ -592,4 +619,91 @@ func openDescendantIDs(queries *taskquery.Queries, sectionID string) []string {
 
 func init() {
 	register("project", (*surfaceContext).project)
+}
+
+// projectMove puts a project or area just before or after a sibling, which is
+// the order a person's sidebar lists them in.
+func (s *surfaceContext) projectMove(args []string) int {
+	usage := "usage: tasks project move <ref> --before <ref> | --after <ref>"
+	beforeRef, remaining, hasBefore, status := takeFlagValue(args, "--before")
+	if status != 0 {
+		return status
+	}
+	afterRef, remaining, hasAfter, status := takeFlagValue(remaining, "--after")
+	if status != 0 {
+		return status
+	}
+	flags, rest, err := takeFlags(remaining, "--dry-run", "--json")
+	if err != nil {
+		return abort(err.Error())
+	}
+	if len(rest) != 1 || hasBefore == hasAfter {
+		return abort(usage)
+	}
+	view, status := s.resolveProject(args, "project move", rest[0])
+	if status != 0 {
+		return status
+	}
+	after := hasAfter
+	targetRef := beforeRef
+	if after {
+		targetRef = afterRef
+	}
+	target, status := s.resolveProject(args, "project move", targetRef)
+	if status != 0 {
+		return status
+	}
+	where := "before"
+	if after {
+		where = "after"
+	}
+	if flags["--dry-run"] {
+		out(`would move "` + view.Title + `" ` + where + ` "` + target.Title + `"`)
+		return 0
+	}
+	app, _, status := s.projectApplication()
+	if status != 0 {
+		return status
+	}
+	outcome := app.MoveSection(view.ID, target.ID, after, nil)
+	if status := mutationResultFailed(outcome.MutationResult, args, "project move",
+		defaultText(outcome.FirstError(), "failed to move project")); status != 0 {
+		return status
+	}
+	return s.emitProject(args, view.ID, flags["--json"], `moved "`+view.Title+`" `+where+` "`+target.Title+`"`)
+}
+
+// projectRemove deletes an empty project or area. One that holds anything,
+// open or finished, is refused: move or archive its contents first.
+func (s *surfaceContext) projectRemove(args []string) int {
+	flags, rest, err := takeFlags(args, "--dry-run", "--json")
+	if err != nil {
+		return abort(err.Error())
+	}
+	if len(rest) != 1 || strings.TrimSpace(rest[0]) == "" {
+		return abort("usage: tasks project remove <ref>")
+	}
+	view, status := s.resolveProject(args, "project remove", rest[0])
+	if status != 0 {
+		return status
+	}
+	if flags["--dry-run"] {
+		out(`would remove "` + view.Title + `"`)
+		return 0
+	}
+	app, _, status := s.projectApplication()
+	if status != 0 {
+		return status
+	}
+	outcome := app.RemoveSection(view.ID, nil)
+	if status := mutationResultFailed(outcome.MutationResult, args, "project remove",
+		defaultText(outcome.FirstError(), "failed to remove project")); status != 0 {
+		return status
+	}
+	if flags["--json"] {
+		out(`{"removed":` + strconv.Quote(view.ID) + `}`)
+		return 0
+	}
+	out(`removed "` + view.Title + `"`)
+	return 0
 }

@@ -118,9 +118,9 @@ func SectionActionRefusal(kind, action string) string {
 	}
 	switch kind {
 	case SectionInbox:
-		return "The Inbox is where unfiled captures land; it cannot be renamed, closed, or archived."
+		return "The Inbox is where unfiled captures land; it cannot be renamed, moved, removed, closed, or archived."
 	case SectionProjectsRoot:
-		return "The Projects heading holds every project; it cannot be renamed, closed, or archived."
+		return "The Projects heading holds every project; it cannot be renamed, moved, removed, closed, or archived."
 	}
 	return ""
 }

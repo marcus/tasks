@@ -60,7 +60,12 @@ func (a *Application) CreateProject(title string, operation *OperationContext) O
 	if !ok {
 		return unsupported("create a project")
 	}
-	existing, err := a.ListProjects(operation)
+	// Every open project and area, empty areas included, is a ref candidate.
+	queries, err := a.Queries(false, operation)
+	var existing []taskquery.ProjectView
+	if err == nil {
+		existing = taskquery.FilterClosed(queries.ProjectsInFileOrder(), "exclude")
+	}
 	if err != nil {
 		return Outcome{MutationResult: store.MutationResult{
 			Status: store.MutationUnavailable, Errors: []string{store.UnavailableMessage(err)},
@@ -357,4 +362,66 @@ func lockUnavailable(writer ProjectWriter) *Outcome {
 
 func inspect(value string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(value) + `"`
+}
+
+// SectionOrganizer creates areas, removes empty sections and reorders them.
+type SectionOrganizer interface {
+	ProjectWriter
+	CreateAreaAt(title, expected string, reserved func(string) bool) store.MutationResult
+	RemoveEmptySectionAt(id, expected string) store.MutationResult
+	MoveSectionAt(id, targetID string, after bool, expected string) store.MutationResult
+}
+
+// CreateArea creates a top-level area, appended after the existing sections.
+// Its title follows the project rules: not blank, not a duplicate of a project
+// or area, and not one of the built-in lists.
+func (a *Application) CreateArea(title string, operation *OperationContext) Outcome {
+	if strings.TrimSpace(title) == "" {
+		return invalid("title cannot be blank")
+	}
+	target := a.store()
+	if refusal := unsupportedSchemaRefusal(target); refusal != nil {
+		return *refusal
+	}
+	organizer, ok := target.(SectionOrganizer)
+	if !ok {
+		return unsupported("create an area")
+	}
+	return Outcome{MutationResult: organizer.CreateAreaAt(title, operation.expectedProjectRevision(), taskquery.ReservedListTitle)}
+}
+
+// RemoveSection deletes an empty project or area. The Inbox and the Projects
+// heading are refused like any other section action on them; a section that
+// still holds tasks or sub-sections, open or closed, is a conflict.
+func (a *Application) RemoveSection(id string, operation *OperationContext) Outcome {
+	target := a.store()
+	if refusal := unsupportedSchemaRefusal(target); refusal != nil {
+		return *refusal
+	}
+	if refusal := a.sectionRefusal(id, "remove", operation); refusal != nil {
+		return *refusal
+	}
+	organizer, ok := target.(SectionOrganizer)
+	if !ok {
+		return unsupported("remove a project")
+	}
+	return Outcome{MutationResult: organizer.RemoveEmptySectionAt(id, operation.expectedProjectRevision())}
+}
+
+// MoveSection puts a project or area just before or after a sibling, which is
+// how a person orders their projects and areas: the sidebar lists them in file
+// order.
+func (a *Application) MoveSection(id, targetID string, after bool, operation *OperationContext) Outcome {
+	target := a.store()
+	if refusal := unsupportedSchemaRefusal(target); refusal != nil {
+		return *refusal
+	}
+	if refusal := a.sectionRefusal(id, "move", operation); refusal != nil {
+		return *refusal
+	}
+	organizer, ok := target.(SectionOrganizer)
+	if !ok {
+		return unsupported("move a project")
+	}
+	return Outcome{MutationResult: organizer.MoveSectionAt(id, targetID, after, operation.expectedProjectRevision())}
 }

@@ -872,7 +872,15 @@ func (s *Server) createProject(request *http.Request, requestID string) (respons
 	if err != nil {
 		return response{}, err
 	}
-	title, err := projectTitle(body)
+	kind := "project"
+	if body.has("kind") {
+		value, isText := body.text("kind")
+		if !isText || (value != "project" && value != "area") {
+			return response{}, validationError(reason("kind", "must be project or area"))
+		}
+		kind = value
+	}
+	title, err := projectTitleFrom(body, createProjectFields)
 	if err != nil {
 		return response{}, err
 	}
@@ -880,7 +888,12 @@ func (s *Server) createProject(request *http.Request, requestID string) (respons
 	if err != nil {
 		return response{}, err
 	}
-	outcome := s.options.App.CreateProject(title, operation)
+	var outcome application.Outcome
+	if kind == "area" {
+		outcome = s.options.App.CreateArea(title, operation)
+	} else {
+		outcome = s.options.App.CreateProject(title, operation)
+	}
 	if err := s.projectMutationFailure(outcome, ""); err != nil {
 		return response{}, err
 	}
@@ -1087,7 +1100,15 @@ func (s *Server) archiveProject(request *http.Request, id, requestID string) (re
 // projectTitle is the shared body validation of create and rename: exactly one
 // member, present, a string, and not blank.
 func projectTitle(body *jsonObject) (string, error) {
-	if err := rejectUnknownFields(body, projectFields); err != nil {
+	return projectTitleFrom(body, projectFields)
+}
+
+// createProjectFields adds the kind a new section is: a project under the
+// Projects heading, or a top-level area.
+var createProjectFields = []string{"title", "kind"}
+
+func projectTitleFrom(body *jsonObject, fields []string) (string, error) {
+	if err := rejectUnknownFields(body, fields); err != nil {
 		return "", err
 	}
 	if !body.has("title") {
@@ -1486,4 +1507,69 @@ func capabilityRefusal(outcome application.Outcome) bool {
 		}
 	}
 	return false
+}
+
+// removeProject deletes an empty project or area. Anything inside it is a
+// conflict, since removing it would delete someone's tasks.
+func (s *Server) removeProject(request *http.Request, id, requestID string) (response, error) {
+	if _, err := queryParams(request); err != nil {
+		return response{}, err
+	}
+	if err := rejectBody(request, "Project removal requests"); err != nil {
+		return response{}, err
+	}
+	operation, err := s.projectOperation(request, requestID)
+	if err != nil {
+		return response{}, err
+	}
+	if _, err := s.sectionTarget(id, "remove", operation); err != nil {
+		return response{}, err
+	}
+	outcome := s.options.App.RemoveSection(id, operation)
+	if err := s.projectMutationFailure(outcome, id); err != nil {
+		return response{}, err
+	}
+	return response{status: 204}, nil
+}
+
+// moveProject puts a project or area just before or after a sibling, given
+// as {"before": id} or {"after": id}.
+func (s *Server) moveProject(request *http.Request, id, requestID string) (response, error) {
+	if _, err := queryParams(request); err != nil {
+		return response{}, err
+	}
+	body, err := jsonBody(request)
+	if err != nil {
+		return response{}, err
+	}
+	if err := rejectUnknownFields(body, []string{"before", "after"}); err != nil {
+		return response{}, err
+	}
+	if body.has("before") == body.has("after") {
+		return response{}, validationError(reason("before", "give exactly one of before or after"))
+	}
+	field := "before"
+	if body.has("after") {
+		field = "after"
+	}
+	targetText, isText := body.text(field)
+	if !isText {
+		return response{}, validationError(reason(field, "must be a section id"))
+	}
+	target, err := validTaskID(targetText)
+	if err != nil {
+		return response{}, validationError(reason(field, "must be a section id"))
+	}
+	operation, err := s.projectOperation(request, requestID)
+	if err != nil {
+		return response{}, err
+	}
+	if _, err := s.sectionTarget(id, "move", operation); err != nil {
+		return response{}, err
+	}
+	outcome := s.options.App.MoveSection(id, target, field == "after", operation)
+	if err := s.projectMutationFailure(outcome, id); err != nil {
+		return response{}, err
+	}
+	return s.projectAfterMutation(id, operation, func() taskquery.ProjectView { return taskquery.ProjectView{ID: id} })
 }

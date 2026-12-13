@@ -208,6 +208,7 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"Projects (a project/area is a rolled-up section):" + "\n" +
 	"  projects  pj             list projects & areas (see Read above)" + "\n" +
 	"  project create \"title\"   new empty project under the \"Projects\" root" + "\n" +
+	"                           (--area: a new top-level area instead)" + "\n" +
 	"  project show <ref>       one project/area in full" + "\n" +
 	"  project complete <ref>   close tasks + stamp project DONE (aka done)" + "\n" +
 	"  project drop <ref>       cancel tasks + stamp project CANCELLED (aka cancel)" + "\n" +
@@ -215,6 +216,8 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"  project archive <ref>    sweep the project's subtree to archive.jsonl" + "\n" +
 	"                           (--force past remaining open tasks)" + "\n" +
 	"  project rename <ref> \"title\"   retitle the section" + "\n" +
+	"  project move <ref> --before|--after <ref>   reorder among its siblings" + "\n" +
+	"  project remove <ref>     delete an EMPTY project or area (aka rm)" + "\n" +
 	"                           (refs: id · L<line> · title substring · --json/--dry-run)" + "\n" +
 	"" + "\n" +
 	"Import from other apps (nothing is written until you apply):" + "\n" +
@@ -306,6 +309,8 @@ var helpCommands = []helpCommand{
 	{name: "project reopen", json: true, gate: true},
 	{name: "project archive", json: true, gate: true},
 	{name: "project rename", json: true, gate: true},
+	{name: "project move", json: true, gate: true},
+	{name: "project remove", aliases: []string{"project rm"}, json: true, gate: true},
 	{name: "capture", aliases: []string{"add", "c"}, json: true, gate: true},
 	{name: "propose", json: true, gate: true},
 	{name: "approve", json: true, gate: true},
