@@ -149,8 +149,8 @@ model {
     }
 
     precondition = component 'ETag / If-Match Precondition' {
-      description 'Every task-resource write needs a quoted If-Match (428 missing, 422 malformed); stale is 412 with the current resource. A PATCH of delta members only may send If-Match: * and applies under the store lock. Chain membership and targeted restore use the global revision. Project writes and deletes accept an optional global revision, checked inside the write lock.'
-      metadata { uid 'api.precondition' fractalColor '#B59669' evidence ['internal/api/request.go', 'internal/api/write.go', 'internal/api/deltas.go', 'internal/store/project.go', 'internal/store/delete.go', 'docs/api/openapi.yaml', 'docs/adr/0007-concurrency-and-revisions.md'] }
+      description 'Every task-resource write needs a quoted If-Match (428 missing, 422 malformed); stale is 412 with the current resource. A PATCH of delta members only may send If-Match: * and applies under the store lock. Chain membership and targeted restore use the global revision. Project writes, deletes and placements can also require a global revision under the write lock.'
+      metadata { uid 'api.precondition' fractalColor '#B59669' evidence ['internal/api/request.go', 'internal/api/write.go', 'internal/api/deltas.go', 'internal/api/validate.go', 'internal/store/changeset.go', 'internal/store/project.go', 'internal/store/delete.go', 'docs/api/openapi.yaml', 'docs/adr/0007-concurrency-and-revisions.md'] }
     }
 
     seams = adapter 'Checked Reader & Changeset Seams' {
@@ -248,7 +248,7 @@ model {
     metadata { uid 'store' fractalColor '#89A579' evidence ['internal/store/store.go', 'internal/store/mutation.go', 'docs/conventions.md'] }
 
     core = component 'Store Transactions' {
-      description 'Exclusive lock, snapshot, preflight, plan and commit. A completion can schedule the next chain step or create distinct follow-up tasks. The same lock guards open limits, archive restores and verified private sync with a protected recovery checkpoint.'
+      description 'Exclusive lock, snapshot, preflight, plan and commit. Moves target a task, section or the file root. Completion can schedule a chain step or create follow-up tasks. The same lock guards open limits, archive restores and verified private sync with a protected recovery checkpoint.'
       metadata { uid 'store.core' fractalColor '#89A579' evidence ['internal/store/write.go', 'internal/store/chain.go', 'internal/store/flow.go', 'internal/store/mutation.go', 'internal/store/delete.go', 'internal/store/patch.go', 'internal/store/changeset.go', 'internal/store/placement.go', 'internal/store/delegation.go', 'internal/store/archive.go', 'internal/store/restore.go', 'internal/store/sync.go', 'internal/store/sync_merge.go', 'internal/store/project.go', 'internal/store/repair.go'] }
     }
 

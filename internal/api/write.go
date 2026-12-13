@@ -43,7 +43,7 @@ var patchFields = []string{
 	"deadline", "deadline_time", "recurrence", "lead", "parent_id", "placement", "state",
 }
 
-var placementFields = []string{"parent_id", "before_id"}
+var placementFields = []string{"parent_id", "before_id", "store_revision"}
 
 // rejectFields is App::REJECT_FIELDS: the one member a reject body may carry.
 var rejectFields = []string{"notes"}

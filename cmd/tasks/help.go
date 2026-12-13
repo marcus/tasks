@@ -156,6 +156,9 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"               <ref> --top         unnest the subtree back to the section level" + "\n" +
 	"               <ref> [\"Section\"|--under <ref>] --before <ref>" + "\n" +
 	"                                   place the subtree before a stable sibling" + "\n" +
+	"               <ref> --root [--before <ref>]  move to the file root (unfiled)" + "\n" +
+	"               --store-revision REV  guard any placement except --top" + "\n" +
+	"                                     with the pin from history --json" + "\n" +
 	"  recur repeat <ref> <schedule>    repeat on done: weekly · 2w · .+1m · off" + "\n" +
 	"                                   calendar: every mon,wed · m:15 · 2nd tuesday ·" + "\n" +
 	"                                   last day of the month · every july 4" + "\n" +
@@ -258,6 +261,7 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 
 // helpCommand is one row of the dispatch registry.
 type helpCommand struct {
+	usage      string
 	name       string
 	aliases    []string
 	json       bool
@@ -310,7 +314,7 @@ var helpCommands = []helpCommand{
 	{name: "link rm", json: true, gate: true},
 	{name: "link set", json: true, gate: true},
 	{name: "note", json: true, gate: true},
-	{name: "move", json: true, gate: true},
+	{name: "move", usage: moveUsage, json: true, gate: true},
 	{name: "delete", json: true, gate: true},
 	{name: "flow set", json: true, gate: true},
 	{name: "flow clear", json: true, gate: true},
@@ -356,6 +360,9 @@ func helpSurface(_ *surfaceContext, args []string) int {
 	for _, command := range helpCommands {
 		w.BeginObject()
 		w.KeyStr("name", command.name)
+		if command.usage != "" {
+			w.KeyStr("usage", command.usage)
+		}
 		w.Key("aliases")
 		w.Strings(command.aliases)
 		w.KeyBool("json", command.json)

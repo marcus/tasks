@@ -375,7 +375,7 @@ func (a *Application) MoveTask(id string, placement store.Placement, label strin
 	revision, _ := placer.TaskRevision(id)
 	return Outcome{MutationResult: placer.ApplyChangeset(store.Changeset{
 		ID:               id,
-		Changes:          []store.Change{{Field: store.FieldLocation, Value: store.PlacementValue(placement.ParentID, placement.BeforeID)}},
+		Changes:          []store.Change{{Field: store.FieldLocation, Value: placement.Value()}},
 		ExpectedRevision: revision, HistoryLabel: label,
 		Today: a.today(operation), Context: a.contextFor(operation),
 	})}, true

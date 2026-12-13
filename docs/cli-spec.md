@@ -1100,14 +1100,14 @@ back cleanly):
 - `capture --under P` requires `task_depth(P) + 1 ≤ max_depth`.
 - `move <ref> --under P` of subtree S requires `task_depth(P) + height(S) ≤
   max_depth`.
-- A move to a section (positional `move <ref> "Section"`) or `move <ref> --top`
-  is **never** depth-checked — it can only reduce depth, so it's the escape
-  hatch for a legacy file already deeper than the cap.
+- Moves to a section, `--top` and `--root` skip the depth check. They cannot
+  increase task depth, even in a legacy file already deeper than the cap.
 
 `capture --under <ref>` files the new task as the last child of an existing task
 (mutually exclusive with `--project`, which files under a section). `move`'s
-destination is exactly one of a positional section, `--under <ref>` (nest the
-whole subtree below another task), or `--top` (unnest to the section level).
+explicit destinations are a positional section, `--under <ref>` (nest the
+whole subtree below another task), `--top` (unnest to the section level)
+and `--root` (unfile). A lone `--before` infers the destination.
 `move` resolves a PROPOSED source as readily as an open one — relocating a
 proposal never changes its state — and, like `capture --under`, opens its
 destination refs to proposals only when the moving subtree is itself proposed,
@@ -1137,16 +1137,26 @@ tasks that still exist), in `$XDG_STATE_HOME/tasks/tui.json`.
 **Manual sibling placement.** The exact CLI forms are:
 
 ```text
-tasks move <ref> --before <anchor-ref>
-tasks move <ref> --under <parent-ref> --before <anchor-ref>
-tasks move <ref> "Section" --before <anchor-ref>
+tasks move <ref> --before <anchor-ref> [--store-revision REV]
+tasks move <ref> --under <parent-ref> [--before <anchor-ref>] [--store-revision REV]
+tasks move <ref> "Section" [--before <anchor-ref>] [--store-revision REV]
+tasks move <ref> --root [--before <anchor-ref>] [--store-revision REV]
 ```
 
-`--before` alone infers the anchor's current direct parent. With `--under` or a
-positional section, the anchor must be a direct child of that explicit
-destination. `--before` cannot be combined with `--top`; at most one explicit
-destination is allowed. Existing `move <ref> --under <ref>`, `move <ref>
---top`, and positional section moves remain append operations.
+`--before` alone infers the anchor's direct parent, including the file root
+for unfiled tasks. With an explicit destination, the anchor must be a task
+directly under it. Use `--root` to remove the subtree's parent and place it
+among unfiled tasks. Without an anchor the subtree goes at the end of the
+destination, after any intervening sections and their children. At most one
+explicit destination is allowed. The separate `--top` operation unnests to
+the enclosing section and accepts neither `--before` nor `--store-revision`.
+
+To guard the displayed order, read `store_revision` from `tasks history --json`
+before reviewing the destination. Pass it as `--store-revision REV` on the
+move. A missing or blank value exits 1. The store checks the live and archive
+bytes under its write lock. A mismatch refuses even an append or a no-op
+(exit 1, `error: "stale"` with `--json`). Reload before retrying. Without a pin
+a change to another parent's child order alone will not block the move.
 
 Source, parent, and anchor task refs use normal exact-id/line/fuzzy resolution:
 no match or ambiguity exits 2. A PROPOSED source resolves like an open one; a
@@ -1159,21 +1169,18 @@ cycles, and excessive depth exit 1 and write nothing. A placement that already
 describes the exact slot succeeds with exit 0, writes nothing, and creates no
 undo entry.
 
-Every new `--before` form has a non-null anchor. Its successful human output
-prints a summary followed by the moved task's standard post-write headline; the
-summary names the task and destination and ends with `before "<anchor>"`.
-`--dry-run` prefixes that summary with `would`, prints the current headline,
-and writes nothing; it takes precedence over `--json` and remains
-human-readable. Non-dry-run `--json` keeps the standard `touched` array and adds
-`placement` with `parent_id`, `parent_type` (`task`/`section`), `parent_title`,
-and non-null `before_id` and `before_title`.
+Moves with `--before`, `--root` or `--store-revision` print a summary and
+the task's post-write headline. The summary names the task and destination
+and adds `before "<anchor>"` for anchored moves. `--dry-run` checks the same
+placement against a temporary copy, prints `would move` and the current
+headline, and takes precedence over `--json` on success.
 
-The legacy positional section, `--under`, and `--top` forms continue to build
-their existing append/unnest location values and keep their current human,
-JSON, and dry-run output. They do not emit the new placement summary or
-`placement` JSON member. Appending through `TaskPlacement` remains available to
-the API/TUI via an omitted/null `before_id`; no CLI grammar for that conversion
-is added in this slice.
+Successful `--json` output includes `touched` and a `placement` object with
+`parent_id`, `parent_type` (`task`, `section` or `root`), `parent_title`,
+`before_id` and `before_title`. The root uses `parent_id: "root"` and a null
+title. The two anchor fields are null for appends. The legacy positional
+section, `--under` and `--top` forms used alone retain their existing output
+without a placement summary.
 
 Agenda, Next, Quadrants, Inbox, and Projects are not eligible for ordering:
 they filter, regroup, or sort away live siblings. The fifth **Outline** tab
@@ -1401,7 +1408,7 @@ than what would be nicer.
 | `retitle` | ✅ | `{touched: [task]}` |
 | `tag` | ✅ | `{touched: [task]}` |
 | `note` | ✅ | `{touched: [task]}` |
-| `move` | ✅ | `{touched: [task]}`; the `--before` form adds `placement: {…}` |
+| `move` | ✅ | `{touched: [task]}`; `--before`, `--root` or `--store-revision` adds `placement: {…}` |
 | `delete` | ✅ | `{deleted: [task]}` (pre-delete headlines) |
 | `recur` | ✅ | setting: `{touched: [task], next}`; reading: the preview payload; `--explain`: the engine payload |
 | `lead` | ✅ | setting: `{touched: [task]}`; reading: the window preview payload; `--explain`: the `/lead/explain` payload |
@@ -1544,7 +1551,7 @@ display text to parse.
 | `claim <ref> --worker <id> [--json]` | | ✅ | Atomic compare-and-set from `ready` to `claimed` under the store mutation lock — exactly one worker can ever hold a task. `--worker` defaults from `TASKS_WORKER_ID`; the flag always wins, and missing both is a usage error (exit 1). A lost race exits 1 with `conflict: already claimed by <holder> at <ts>` on stderr — `<ts>` in the reader's own zone and clock format, as every human print of `delegation.at` is — plus a `{"error":"conflict","action":"claim","id","holder","at","message"}` object on stdout under `--json`, whose `at` and `message` both keep the stored UTC instant. Success prints `claimed by <id>: <title>`; `--json` re-emits the **full canonical task resource** (the `show --json` shape) so an agent claims and reads its authority in one step. |
 | `release <ref> --worker <id> [--note "text"] [--force]` | | ✅ | Hand a claim back (`claimed → ready`, assignee dropped, `work_ref` kept). Requires the worker id matching the live claim unless `--force` (the owner override, which needs no worker). `--note` appends a blocker line to the body through the ordinary note seam, folded into the **same undo step** as the release. A worker mismatch exits 1 with `conflict: claim is held by <holder>, not "<id>"`. Prints `released → agent-ready (<mode>): <title>`. |
 | `move <ref> ("Section" \| --under <ref> \| --top)` | | ✅ | Relocate a task's whole subtree by re-pointing its `parent`. Exactly one destination: a positional **section** name (out of `Inbox` into `Work`), `--under <ref>` to **nest** below another task, or `--top` to **unnest** to the section level. A section name resolves in the same widening tiers as `capture --project` (exact top-level, exact any-level, substring top-level, substring any-level; case-insensitive), so a **nested project sub-section** — e.g. a project under the "Projects" root — is a valid destination, not just a top-level heading. Section and `--top` moves are never depth-checked; `--under` is capped at `max_depth` (over-cap exits 1 with a depth message). Nesting under itself or a descendant exits 1 (cycle). `--top` on an already-top-level task prints "already at top level" (exit 0, no-op). Resolves accepted open tasks and PROPOSED tasks: filing a proposal is a location change, not a decision, so the task stays PROPOSED and the destination refs may name a proposal only when the moving subtree is itself proposed (accepted work under an undecided proposal is refused — exit 2 at ref resolution, or exit 1 from the store backstop when `--include-done` widens the ref scope). See Nesting. |
-| `move <ref> ["Section" \| --under <ref>] --before <ref>` | | ✅ | Place the whole subtree before a stable sibling. Without an explicit destination, infer the anchor's current parent; otherwise require the anchor to be a direct child of the named task/section. Not combinable with `--top`. The source and anchor resolve in the same scope as the append forms — a PROPOSED source is accepted, and a proposed anchor or `--under` parent only when the moving subtree is itself proposed. Exact errors and human/JSON/dry-run output are frozen under Manual sibling placement above. |
+| `move <ref> ["Section" \| --under <ref> \| --root] [--before <ref>] [--store-revision REV]` | | ✅ | Place the whole subtree before a sibling or append to an explicit destination. A lone anchor infers its parent. Use `--root` for unfiled tasks. A store pin guards the displayed order. See Manual sibling placement for the exact forms and output. |
 | `recur <ref> <schedule>` | `repeat`, `every` | ✅ | Attach/replace the `recur` value on the task's date. `<schedule>` is any input form the one parser takes (see Recurrence): an interval cookie (`.+1w`/`+2d`/`++1m`) or friendly interval (`weekly`/`2w`/`every 3 days`), a calendar phrase (`every mon,wed`/`weekdays`/`the 15th`/`2nd tuesday`/`last day of the month`/`every july 4`), or the canonical calendar grammar (`w:mon,wed`/`2w:mon`/`m:15`/`m:last`/`m:2tue`/`y:07-04`, optional `+` one-hop prefix); `off`/`none` clears it. Input is stored canonical, so two spellings of one schedule store identically. `--from schedule\|completion` picks `+`/`.+` for a bare **interval** (default `completion` → `.+`); with a calendar schedule it exits 1 naming the prefix the input lacks — bare input is told to write `+w:mon` for one-hop, `+`-prefixed input is told to drop the `+` for catch-up. `--on <date>` seeds a `deadline` when the task has no date yet (else it errors); the seed and the schedule land in **one checked transaction**, so a refused schedule leaves the file byte-unchanged and a successful one is a single `undo`. Unreadable input exits 1 with the parser's reason (quoting the input verbatim) plus an example line; a schedule that could never fire from the task's stamp is refused by the store with its reason. Success prints `↻ <humanized> (<canonical>) → next <date> (<Dow>)` above the touched headline, where `<date>` is the task's stamp after the write — the stamp *is* the next occurrence, the same convention `done` prints; `--json` carries that date as `"next"` beside `touched`. `--dry-run`/`--json`/`--include-done`. |
 | `recur <ref>` | | ✅ | Read-only preview — no schedule argument, no write. Prints the headline, `↻ <humanized> (<canonical>)`, then `--count N` occurrence dates (default 5, max 50). The list **starts with the task's stamp** — that is its next occurrence — and projects forward from there, so `--count 5` is the stamp plus four. A task with no recurrence says so and exits 0. `--json` emits `{"id","line","title","recur","recur_human","anchor","next":[…]}` with `next` starting at the stamp likewise (`recur`/`recur_human` null when absent, `"error"` added when nothing can be projected past the stamp — the stamp itself still lists). Rejects `--from`/`--on`/`--dry-run`, which only make sense when setting. |
 | `recur --explain "<schedule>"` | | ✅ | Taskless parse/preview: no ref, no store access. Prints `<canonical> — <humanized>` and the next `--count N` dates (default 5) from today. Three outcomes: understood and projected (exit 0); understood but never firing from today's anchor (dates empty, reason on stderr, exit 1); unreadable (parser reason plus the example line on stderr, exit 1). `off` reports that it clears the schedule (exit 0). `--json` emits the engine payload verbatim — `{"input","canonical","human","next":[ISO dates]}`, with `"error"` present on either failure and dates as ISO strings — on stdout, with the same exit codes. The agent-facing contract: propose a schedule, explain it, verify the dates, then commit. |
@@ -1744,7 +1751,7 @@ no fuzzy refs (a transport difference per design rule 7). See
 | `config [--json]` | | ✅ | Print resolved file paths, `urgent_days`, `max_depth`, theme/colors, effective `timezone`, `time_format`, `delegation_modes`, tzdb version, fallback warning, prompt facts, and each setting's source. |
 | `install-merge-driver [DATA_REPO] [--json]` | | ✅ | Verify both JSONL paths select `merge=tasksjsonl`, then idempotently configure Git with the absolute installed executable. Defaults to the configured task-data repository, else the current Git repository. |
 | `version [--json]` | `--version` | ✅ | Print the executable version and optional commit metadata without resolving task data. |
-| `help [--json]` | `-h`, `--help` | ✅ | Grouped command reference. Also printed (to stderr, exit 1) on an unknown/absent command. `--json` emits the dispatch registry instead — `{commands: [{name, aliases, json, json_reason}]}` — which is the machine-readable form of Structured output (`--json`) coverage above. |
+| `help [--json]` | `-h`, `--help` | ✅ | Grouped command reference. Also printed (to stderr, exit 1) on an unknown/absent command. `--json` emits the dispatch registry with command names, aliases, JSON and schema gate support, reasons for exceptions, and optional `usage` (currently on `move`). |
 
 Ideas beyond this spec live in `docs/ideas.md`.
 

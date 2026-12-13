@@ -99,15 +99,38 @@ func TestStdio(t *testing.T) {
 
 	const task = "/api/v1/tasks/00000001"
 	old := send(`{"method":"GET","path":"`+task+`"}`, 200)
-	var resource struct{ Data struct{ Revision string } }
+	var resource struct {
+		Data struct {
+			Revision  string
+			ParentID  *string `json:"parent_id"`
+			SectionID *string `json:"section_id"`
+		}
+		Meta struct {
+			Revision string `json:"store_revision"`
+		}
+	}
 	if err := json.Unmarshal(old.Body, &resource); err != nil || old.ETag == "" || resource.Data.Revision != old.ETag {
 		t.Fatalf("missing or quoted revision: %s, %v", old.Body, err)
+	}
+	// The single-task fixture is a valid unfiled task. A pinned root append
+	// must be a no-op, and a stale pin must refuse even with a fresh task ETag.
+	if resource.Data.ParentID != nil || resource.Data.SectionID != nil || resource.Meta.Revision == "" {
+		t.Fatalf("expected unfiled task with a store revision: %s", old.Body)
+	}
+	place := func(tag string, status int) reply {
+		return send(fmt.Sprintf(`{"method":"PATCH","path":"%s","if_match":%q,"body":{"placement":{"parent_id":"root","before_id":null,"store_revision":%q}}}`, task, tag, resource.Meta.Revision), status)
+	}
+	if noop := place(old.ETag, 200); !bytes.Contains(noop.Body, []byte(`"changed":false`)) || noop.ETag != old.ETag {
+		t.Fatalf("root append changed an unfiled task: %s", noop.Body)
 	}
 	send(`{"method":"PATCH","path":"`+task+`","body":{"title":"No revision"}}`, 428)
 	edit := fmt.Sprintf(`{"method":"PATCH","path":"%s","if_match":%q,"body":{"title":"Water & prune 🌱"}}`, task, old.ETag)
 	updated := send(edit, 200)
 	if updated.ETag == old.ETag || !bytes.Contains(updated.Body, []byte("Water & prune 🌱")) {
 		t.Fatalf("edit did not return the new resource: %s", updated.Body)
+	}
+	if stalePin := place(updated.ETag, 412); !bytes.Contains(stalePin.Body, []byte(`"code":"stale_revision"`)) {
+		t.Fatalf("stale pin: %s", stalePin.Body)
 	}
 	stale := send(edit, 412)
 	if stale.ETag != updated.ETag || !bytes.Contains(stale.Body, []byte(`"code":"stale_revision"`)) {

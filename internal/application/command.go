@@ -303,17 +303,8 @@ func (c DelegationCommand) validate() []string {
 	return []string{fmt.Sprintf("unknown delegation action: %s", c.Action)}
 }
 
-// Placement is an immutable structural destination for one task subtree —
-// lib/tasks/task_placement.rb. The store resolves these stable ids under its
-// mutation lock; an adapter must not translate them into record indexes. An
-// empty BeforeID means append as the destination parent's last child.
-type Placement struct {
-	ParentID string
-	BeforeID string
-}
-
-// Appends reports the append form: no anchor, so the subtree lands last.
-func (p Placement) Appends() bool { return p.BeforeID == "" }
+// Placement carries the destination and optional store pin into one transaction.
+type Placement = store.Placement
 
 // -- operation context --------------------------------------------------------
 

@@ -643,8 +643,8 @@
     {
       "id": "http-conditional-write",
       "title": "An HTTP Conditional Write Refused as Stale",
-      "description": "PATCH /api/v1/tasks/{id} with an If-Match that no longer matches: the loopback gates pass, the precondition is present, but the store compares revisions under its lock and the adapter answers 412 with the current resource and a fresh ETag.",
-      "provenance": "Authored 2026-09-11 from cmd/tasks-api/main.go, internal/api/server.go (enforceHost, enforceOrigin, dispatch), internal/api/request.go (ifMatch, jsonBody), internal/api/write.go (updateTask, ensureStoreReady, staleRefusal), internal/api/read.go (readFailure), internal/api/seams.go, internal/store/changeset.go (ApplyChangeset, changesetRevisionError), internal/store/revision.go (taskRevision), and docs/api/openapi.yaml. Authored scenario, not a captured trace.",
+      "description": "PATCH /api/v1/tasks/{id} carries a task revision. A placement can also pin the library. The store checks both under the same lock and returns 412 with the current task if either is stale.",
+      "provenance": "Authored 2026-09-11 from cmd/tasks-api/main.go, internal/api/server.go (enforceHost, enforceOrigin, dispatch), internal/api/request.go (ifMatch, jsonBody), internal/api/write.go (updateTask, ensureStoreReady, staleRefusal), internal/api/read.go (readFailure), internal/api/seams.go, internal/store/changeset.go (ApplyChangeset, changesetRevisionError), internal/store/placement.go (stale), internal/store/revision.go (taskRevision), and docs/api/openapi.yaml. Authored scenario, not a captured trace.",
       "status": "current",
       "participants": [
         {
@@ -852,7 +852,7 @@
               "id": "compare",
               "from": "core",
               "to": "revision",
-              "title": "taskRevision v1.<own>.<location>.<lifecycle> vs ExpectedRevision: own always; location and lifecycle only when the change touches them",
+              "title": "Check any placement pin against both files. Compare task content and the location or lifecycle components required by the edit.",
               "kind": "call"
             },
             {
@@ -860,7 +860,7 @@
               "id": "mismatch",
               "from": "revision",
               "to": "core",
-              "title": "Mismatch: another writer changed this task since the client read it",
+              "title": "Another writer changed the task or the pinned library",
               "kind": "return"
             },
             {
@@ -901,7 +901,7 @@
               "to": "client",
               "title": "412 stale_revision · details.current = canonical task · ETag: \"<fresh revision>\" · x-request-id",
               "kind": "return",
-              "description": "The client can decide again without a second round trip. A matching If-Match would instead have produced 200 with the updated resource and its new ETag."
+              "description": "The current task alone cannot show changes to the destination order. Reload the library before retrying a pinned move."
             }
           ]
         }

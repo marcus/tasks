@@ -161,11 +161,14 @@ func locationValueErrors(value PatchValue) []string {
 	}
 	if placement, ok := value.Placement(); ok {
 		errors := []string{}
-		if !stableTaskID(placement.ParentID) {
+		if placement.ParentID != RootParent && !stableTaskID(placement.ParentID) {
 			errors = append(errors, "parent_id must be a stable id")
 		}
 		if placement.BeforeID != "" && !stableTaskID(placement.BeforeID) {
 			errors = append(errors, "before_id must be a stable id or nil")
+		}
+		if placement.StoreRevision != "" && strings.TrimSpace(placement.StoreRevision) == "" {
+			errors = append(errors, "store_revision must be a non-empty revision")
 		}
 		return errors
 	}
@@ -235,11 +238,8 @@ func changesetRevisionError(current, expected string, ordered []Change) Mutation
 	}
 	required := []int{0}
 	for _, change := range ordered {
-		// A PLACEMENT deliberately does not require the location component. An
-		// anchored move states its own precondition — the anchor must still be a
-		// child of the destination — and that is a sharper check than "no sibling
-		// anywhere has changed", which an unrelated capture elsewhere in the file
-		// would otherwise fail.
+		// Placement checks the anchor's parent and any explicit store pin
+		// separately. Only a legacy move needs the task location component.
 		if change.Field == FieldLocation {
 			if _, anchored := change.Value.Placement(); !anchored {
 				required = append(required, 1)
@@ -308,6 +308,12 @@ func (s *Store) ApplyChangeset(changeset Changeset) MutationResult {
 			placement, anchored := change.Value.Placement()
 			if change.Field != FieldLocation || !anchored {
 				continue
+			}
+			// The task revision cannot see another parent's child order.
+			// Check the caller's snapshot before resolving even an append or no-op.
+			if placement.stale(before) {
+				result = MutationResult{Status: MutationStale}
+				return nil
 			}
 			resolved := resolvePlacementTargets(records, placement)
 			if resolved.status != MutationOK {

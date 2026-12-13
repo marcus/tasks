@@ -162,6 +162,11 @@ task merely because it also contains task text.
   - move a task:      `tasks move "<ref>" "<Section>"`  (top-level or nested project section)
   - nest a subtree:   `tasks move "<ref>" --under "<ref>"`  (below another task; ≤ max_depth)
   - unnest a subtree: `tasks move "<ref>" --top`  (back to the section level)
+  - unfile a subtree: `tasks move "<ref>" --root [--before "<unfiled-ref>"]`
+                      With no anchor, append at the end of the file.
+  - guard a move:     Read `store_revision` from `tasks history --json` before
+                      reviewing the order. Add `--store-revision REV` to the
+                      move (except `--top`). On stale, review the order again.
   - reorder a subtree:`tasks move "<ref>" --before "<sibling-ref>"`  (infers the sibling's parent)
   - place a subtree:  `tasks move "<ref>" --under "<parent-ref>" --before "<sibling-ref>"`
   - place in section: `tasks move "<ref>" "<Section>" --before "<sibling-ref>"`

@@ -829,7 +829,20 @@ paths:
         resolution, self/descendant cycle checks run before anchor
         direct-parentage, so a descendant anchor is `409 cycle`; an unrelated
         wrongly-parented anchor is `409 conflict`. Legacy `parent_id` keeps its
-        existing `own` plus separate `location` comparison.
+        existing `own` plus separate `location` comparison. Top-level
+        `parent_id: null` still unnests to the enclosing section.
+
+        Set `placement.parent_id` to `root` to unfile the subtree. Its anchor
+        must be a task with neither a parent nor a section. Appending places
+        the subtree at the end of the live file.
+
+        To guard the displayed order, include `placement.store_revision` from
+        the same snapshot's `meta.store_revision` alongside the task If-Match.
+        The store compares both files under the write lock before applying
+        any changes. A stale pin returns 412 even if the task ETag still
+        matches or the destination already holds the task in that slot.
+        Reload the destination before retrying. Omitting the pin keeps the
+        ordinary task and anchor checks.
       parameters:
         - $ref: "#/components/parameters/IfMatch"
       requestBody:
@@ -870,6 +883,14 @@ paths:
                   placement:
                     parent_id: "9f8e7d6c"
                     before_id: "4d5e6f7a"
+              unfile_before:
+                summary: Change state and place the subtree before an unfiled task in one write.
+                value:
+                  state: "NEXT"
+                  placement:
+                    parent_id: "root"
+                    before_id: "4d5e6f7a"
+                    store_revision: "s1.6f2a9c0b"
               place_at_end:
                 summary: Append the subtree as the last child of an explicit parent.
                 value:
@@ -1166,7 +1187,7 @@ paths:
                       message: "One or more fields are invalid."
                       details:
                         fields:
-                          placement: ["must contain only parent_id and before_id"]
+                          placement: ["must contain only parent_id, before_id and store_revision"]
                       request_id: "req_6a2b"
         "428":
           description: |
@@ -3955,7 +3976,7 @@ components:
           schema: { $ref: "#/components/schemas/ErrorEnvelope" }
     StaleRevision:
       description: |
-        The supplied `If-Match` no longer matches the task's current revision.
+        The task revision or a supplied store revision is stale.
         The current resource is included when it is safe to disclose it.
       headers:
         ETag:
@@ -5794,14 +5815,21 @@ components:
       type: object
       description: |
         Stable anchor-relative placement for a whole task subtree. `parent_id`
-        identifies the destination live task or section. `before_id`, when
-        present and non-null, identifies a live direct-child task of that
-        parent; omitting it or sending null appends as the last child.
+        identifies a live task, section or the file root. A non-null
+        `before_id` must identify a live task directly under that destination.
+        Omit it or send null to append as the last child.
       required: [parent_id]
       additionalProperties: false
       properties:
         parent_id:
-          $ref: "#/components/schemas/TaskId"
+          oneOf:
+            - { $ref: "#/components/schemas/TaskId" }
+            - { const: "root" }
+        store_revision:
+          type: string
+          minLength: 1
+          pattern: '\S'
+          description: Optional opaque meta.store_revision from the snapshot used to choose the destination.
         before_id:
           oneOf:
             - { $ref: "#/components/schemas/TaskId" }

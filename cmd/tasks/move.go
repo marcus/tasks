@@ -15,21 +15,30 @@ import (
 	"github.com/marcus/tasks/internal/updatestamp"
 )
 
-const moveUsage = `tasks move <ref> ("Section" | --under <ref> | --top | ["Section" | --under <ref>] --before <ref>)`
+const moveUsage = `tasks move <ref> (--top | ("Section" | --under <ref> | --root) [--before <ref>] [--store-revision REV] | --before <ref> [--store-revision REV])`
 
-// move relocates a task's subtree.
-//
-// Four destinations, and the argument rules differ between them because they
-// mean different things. Without `--before` exactly ONE destination is
-// required — a section name, `--under`, or `--top` — because an append with no
-// destination has nowhere to go. WITH `--before` the anchor can infer its own
-// parent, so zero or one explicit destination is accepted and `--top` is not:
-// "put it before that task" and "put it at the top level" are contradictory
-// instructions.
+// move relocates a task's subtree. Only --before can infer a destination.
+// --top is the legacy enclosing-section operation, never a root placement.
 func (s *surfaceContext) move(args []string) int {
-	under, rest, _ := extractValue(args, "--under")
-	before, rest, hasBefore := extractValue(rest, "--before")
-	flags, rest, err := takeFlags(rest, "--dry-run", "--json", "--include-done", "--top")
+	under, rest, hasUnder, status := takeFlagValue(args, "--under")
+	if status != 0 {
+		return status
+	}
+	before, rest, hasBefore, status := takeFlagValue(rest, "--before")
+	if status != 0 {
+		return status
+	}
+	pin, rest, pinned, status := takeFlagValue(rest, "--store-revision")
+	if status != 0 {
+		return status
+	}
+	if pinned && strings.TrimSpace(pin) == "" {
+		return abort("--store-revision needs a revision (see tasks history --json)")
+	}
+	if (hasUnder && strings.TrimSpace(under) == "") || (hasBefore && strings.TrimSpace(before) == "") {
+		return abort("usage: " + moveUsage)
+	}
+	flags, rest, err := takeFlags(rest, "--dry-run", "--json", "--include-done", "--top", "--root")
 	if err != nil {
 		return abort(err.Error())
 	}
@@ -41,16 +50,12 @@ func (s *surfaceContext) move(args []string) int {
 	top := flags["--top"]
 
 	destinations := 0
-	for _, given := range []bool{section != "", under != "", top} {
+	for _, given := range []bool{section != "", hasUnder, top, flags["--root"]} {
 		if given {
 			destinations++
 		}
 	}
-	if hasBefore {
-		if top || destinations > 1 {
-			return abort("usage: " + moveUsage)
-		}
-	} else if destinations != 1 {
+	if destinations > 1 || (!hasBefore && destinations == 0) || (top && (hasBefore || pinned)) {
 		return abort("usage: " + moveUsage)
 	}
 
@@ -74,8 +79,8 @@ func (s *surfaceContext) move(args []string) int {
 	}
 
 	switch {
-	case hasBefore:
-		return s.movePlacement(args, queries, item, before, under, section, flags)
+	case hasBefore || flags["--root"] || pinned:
+		return s.movePlacement(args, queries, item, before, under, section, pin, flags)
 	case top:
 		return s.moveTop(args, queries, item, flags)
 	case under != "":
@@ -85,106 +90,105 @@ func (s *surfaceContext) move(args []string) int {
 	}
 }
 
-// movePlacement is the anchored move: land the subtree immediately in front of
-// a named sibling.
-//
-// Every refusal below is checked BEFORE the write, and each names the argument
-// that caused it. That matters more here than for the append forms, because the
-// caller supplied two ids and a generic "could not move" leaves it unable to
-// tell which one was wrong.
+// movePlacement resolves CLI refs and leaves structural checks to the same
+// changeset for previews and writes. The task revision comes from the snapshot
+// that resolved the source, even when another writer edits it in the meantime.
 func (s *surfaceContext) movePlacement(args []string, queries *taskquery.Queries, item store.Item,
-	before, under, section string, flags map[string]bool) int {
+	before, under, section, pin string, flags map[string]bool) int {
 
-	anchor, code := resolveRef(queries, before, refScope{
-		includeDone: flags["--include-done"], includeProposed: proposalDestinations(item),
-	})
-	if code != 0 {
-		return code
-	}
-	writer := s.writeStore()
-	anchorRecord, found := placementRecord(writer, anchor.ID)
-	if !found {
-		return abort("anchor task no longer exists")
-	}
-
-	var parent record.Record
-	missingParent := ""
-	switch {
-	case under != "":
-		parentItem, code := resolveRef(queries, under, refScope{
-			includeDone: flags["--include-done"], includeProposed: proposalDestinations(item),
-		})
+	scope := refScope{includeDone: flags["--include-done"], includeProposed: proposalDestinations(item)}
+	var anchor store.Item
+	if before != "" {
+		var code int
+		anchor, code = resolveRef(queries, before, scope)
 		if code != 0 {
 			return code
 		}
-		parent, found = placementRecord(writer, parentItem.ID)
-		missingParent = `destination task "` + under + `" no longer exists`
-	case section != "":
-		parent, found = writer.SectionNamed(section)
-		missingParent = `could not move (no "` + section + `" section?)`
-	default:
-		parent, found = placementRecord(writer, anchorRecord.String("parent"))
-		missingParent = "anchor has no live task or section parent"
-	}
-	if !found {
-		return abort(missingParent)
-	}
-	parentID := parent.String("id")
-
-	if !editable(writer, item.ID) {
-		return abort("task no longer exists")
-	}
-	subtree := map[string]bool{}
-	for _, moving := range subtreeItems(queries, item) {
-		subtree[moving.ID] = true
-	}
-	switch {
-	case anchor.ID == item.ID:
-		return abort("can't place a task before itself")
-	case subtree[parentID] || subtree[anchor.ID]:
-		return abort("can't place a task relative to its own subtree")
-	}
-	if anchorRecord.String("parent") != parentID {
-		return abort(`"` + anchor.Title + `" is not a direct child of ` + placementDestination(parent))
-	}
-
-	summary := `move "` + item.Title + `" ` + placementDestination(parent) +
-		` before "` + anchor.Title + `"`
-	label := "move before " + anchor.Title + ": " + item.Title
-	placement := store.PlacementValue(parentID, anchor.ID)
-
-	if flags["--dry-run"] {
-		// The preview runs the REAL placement path against an isolated
-		// byte-for-byte copy of the store, so depth, cycle, anchor and post-write
-		// validation all apply to it. A preview that re-derived those rules would
-		// be a second implementation of them, and the two would drift.
-		preview, status := s.previewPlacement(item.ID, placement, label)
-		if status != 0 {
-			return status
+		if anchor.ID == "" {
+			return abort("anchor task has no stable id")
 		}
-		if code := s.placementResultFailed(preview, args, anchor, parent); code != 0 {
+		if anchor.ID == item.ID {
+			return abort("can't place a task before itself")
+		}
+		if anchor.State == "PROPOSED" && !scope.includeProposed {
+			return abort("can't place accepted work before a proposed task")
+		}
+	}
+
+	writer := s.writeStore()
+	parentID, kind, title := store.RootParent, "root", ""
+	switch {
+	case under != "":
+		parent, code := resolveRef(queries, under, scope)
+		if code != 0 {
 			return code
 		}
-		out("would " + summary)
-		out(taskquery.Headline(item))
-		return 0
+		parentID, kind, title = parent.ID, "task", parent.Title
+	case section != "":
+		parent, found := writer.SectionNamed(section)
+		if !found {
+			return abort(`could not move (no "` + section + `" section?)`)
+		}
+		parentID, kind, title = parent.String("id"), "section", parent.String("title")
+	case !flags["--root"] && anchor.HasParent:
+		node := queries.NodeFor(anchor)
+		if node == nil || node.Parent == nil {
+			return abort("anchor has no live task or section parent")
+		}
+		parentID, kind, title = node.Parent.ID, "section", node.Parent.Title
+		if node.Parent.Task() {
+			kind = "task"
+		}
 	}
 
-	today, status := s.today()
-	if status != 0 {
-		return status
+	destination := "at the file root"
+	switch kind {
+	case "task":
+		destination = `under task "` + title + `"`
+	case "section":
+		destination = `in section "` + title + `"`
+	}
+	summary := ` "` + item.Title + `" ` + destination
+	label := "move " + destination + ": " + item.Title
+	if before != "" {
+		summary += ` before "` + anchor.Title + `"`
+		label = "move before " + anchor.Title + ": " + item.Title
+	}
+	if flags["--dry-run"] {
+		dir, cleanup, err := copyStoreToTemp(s.paths.Org, s.paths.Archive)
+		if err != nil {
+			return abort(err.Error())
+		}
+		defer cleanup()
+		writer = s.previewStore(dir)
 	}
 	context, status := s.temporalContext()
 	if status != 0 {
 		return status
 	}
-	revision, _ := writer.TaskRevision(item.ID)
+	placement := store.Placement{ParentID: parentID, BeforeID: anchor.ID, StoreRevision: pin}
 	result := settlePatch(writer.ApplyChangeset(store.Changeset{
-		ID: item.ID, Changes: []store.Change{{Field: store.FieldLocation, Value: placement}},
-		ExpectedRevision: revision, HistoryLabel: label, Today: today, Context: context,
+		ID: item.ID, Changes: []store.Change{{Field: store.FieldLocation, Value: placement.Value()}},
+		ExpectedRevision: queries.Snapshot().RevisionFor(item), HistoryLabel: label,
+		Today: context.LocalDate().ISO(), Context: context,
 	}))
-	if code := s.placementResultFailed(result, args, anchor, parent); code != 0 {
+	switch result.Status {
+	case store.MutationTooDeep:
+		return abort(depthRefusal(s.paths.MaxDepth))
+	case store.MutationCycle:
+		return abort("can't place a task relative to its own subtree")
+	case store.MutationConflict:
+		return abort(`"` + anchor.Title + `" is not a direct child of ` + destination)
+	case store.MutationStale:
+		return mutationResultFailed(result, args, "move", "the task list changed. Reload before moving.")
+	}
+	if code := mutationResultFailed(result, args, "move", "could not place task "+destination); code != 0 {
 		return code
+	}
+	if flags["--dry-run"] {
+		out("would move" + summary)
+		out(taskquery.Headline(item))
+		return 0
 	}
 
 	if flags["--json"] {
@@ -193,10 +197,10 @@ func (s *surfaceContext) movePlacement(args []string, queries *taskquery.Queries
 				w.Key("placement")
 				w.BeginObject()
 				w.KeyStr("parent_id", parentID)
-				w.KeyStr("parent_type", parent.String("type"))
-				w.KeyStrOrNull("parent_title", parent.String("title"))
-				w.KeyStr("before_id", anchor.ID)
-				w.KeyStr("before_title", anchor.Title)
+				w.KeyStr("parent_type", kind)
+				w.KeyStrOrNull("parent_title", title)
+				w.KeyStrOrNull("before_id", anchor.ID)
+				w.KeyStrOrNull("before_title", anchor.Title)
 				w.EndObject()
 			})
 	}
@@ -204,7 +208,7 @@ func (s *surfaceContext) movePlacement(args []string, queries *taskquery.Queries
 	if result.Status == store.MutationNoChange {
 		verb = "already placed"
 	}
-	out(verb + ` "` + item.Title + `" ` + placementDestination(parent) + ` before "` + anchor.Title + `"`)
+	out(verb + summary)
 	return s.reportTouched(result, []string{item.ID}, false)
 }
 
@@ -304,51 +308,6 @@ func (s *surfaceContext) patchLocation(writer *store.Store, item store.Item, par
 	}))
 }
 
-// previewPlacement runs the write through the SAME store code against an
-// isolated copy of the files, so what the preview reports is what the real
-// write would do — including a post-write validation failure.
-func (s *surfaceContext) previewPlacement(id string, placement store.PatchValue,
-	label string) (store.MutationResult, int) {
-
-	dir, cleanup, err := copyStoreToTemp(s.paths.Org, s.paths.Archive)
-	if err != nil {
-		return store.MutationResult{}, abort(err.Error())
-	}
-	defer cleanup()
-
-	today, status := s.today()
-	if status != 0 {
-		return store.MutationResult{}, status
-	}
-	context, status := s.temporalContext()
-	if status != 0 {
-		return store.MutationResult{}, status
-	}
-	preview := s.previewStore(dir)
-	revision, _ := preview.TaskRevision(id)
-	return preview.ApplyChangeset(store.Changeset{
-		ID: id, Changes: []store.Change{{Field: store.FieldLocation, Value: placement}},
-		ExpectedRevision: revision, HistoryLabel: label, Today: today, Context: context,
-	}), 0
-}
-
-// placementResultFailed maps the placement-specific refusals. Each names the
-// thing the caller can act on: the cap, the subtree, or the anchor's real
-// parent.
-func (s *surfaceContext) placementResultFailed(result store.MutationResult, args []string,
-	anchor store.Item, parent record.Record) int {
-
-	switch result.Status {
-	case store.MutationTooDeep:
-		return abort(depthRefusal(s.paths.MaxDepth))
-	case store.MutationCycle:
-		return abort("can't place a task relative to its own subtree")
-	case store.MutationConflict:
-		return abort(`"` + anchor.Title + `" is not a direct child of ` + placementDestination(parent))
-	}
-	return mutationResultFailed(result, args, "move", "could not place task before anchor")
-}
-
 // depthRefusal is the nesting cap's one message, shared by `move --under` and
 // the anchored move so a user reads the same fix either way.
 func depthRefusal(maxDepth int) string {
@@ -413,37 +372,6 @@ func (s *surfaceContext) previewStore(dir string) *store.Store {
 // that blocked it — instead of a store refusal after the destination was
 // accepted.
 func proposalDestinations(item store.Item) bool { return item.State == "PROPOSED" }
-
-// placementDestination is how a destination is named back to the user: a task
-// is nested UNDER, a section is filed IN.
-func placementDestination(parent record.Record) string {
-	kind := "in section"
-	if parent.String("type") == "task" {
-		kind = "under task"
-	}
-	return kind + ` "` + parent.String("title") + `"`
-}
-
-// placementRecord is a live task or section by id. A record of any other type
-// is not a placement destination and must miss rather than be accepted.
-func placementRecord(reader *store.Store, id string) (record.Record, bool) {
-	if id == "" {
-		return record.Record{}, false
-	}
-	snapshot, err := reader.ReadSnapshot(false)
-	if err != nil {
-		return record.Record{}, false
-	}
-	for _, parsed := range snapshot.LiveRecords() {
-		if parsed.String("id") != id {
-			continue
-		}
-		if kind := parsed.String("type"); kind == "task" || kind == "section" {
-			return parsed, true
-		}
-	}
-	return record.Record{}, false
-}
 
 // nearestSectionID walks up to the task's nearest ancestor SECTION. A rootless
 // task has no top-level destination, which is the refusal `move --top` reports.

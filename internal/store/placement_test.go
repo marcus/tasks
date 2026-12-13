@@ -2,6 +2,7 @@ package store
 
 import (
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -686,5 +687,137 @@ func TestPlacementValueShapeIsRefusedBeforeTheTransaction(t *testing.T) {
 		if result.Status != MutationInvalid || result.FirstError() != testCase.want {
 			t.Errorf("%s: %q / %q", testCase.name, result.Status, result.FirstError())
 		}
+	}
+}
+
+func TestRootPlacementCarriesTheSubtreeWithoutStoringTheMarker(t *testing.T) {
+	target, _ := writerFixture(t, placementTree)
+	mustOK(t, place(t, target, "b0000001", RootParent, ""))
+	for _, step := range []struct {
+		before string
+		order  []string
+	}{
+		{"b0000001", []string{"a0000001", "b0000001"}},
+		{"", []string{"b0000001", "a0000001"}},
+	} {
+		before := readStore(t, target)
+		result := place(t, target, "a0000001", RootParent, step.before)
+		mustOK(t, result)
+		assertIDs(t, result.TouchedIDs, []string{"a0000001", "a0000002", "a0000003"}, "subtree")
+		assertIDs(t, childIDs(t, target, ""), step.order, "unfiled tasks")
+		assertIDs(t, childIDs(t, target, "a0000001"), []string{"a0000002"}, "child")
+		assertIDs(t, childIDs(t, target, "a0000002"), []string{"a0000003"}, "grandchild")
+		assertChecked(t, target)
+		after := readStore(t, target)
+		if strings.Contains(after, `"parent":"root"`) || strings.Contains(after, `"parent":""`) {
+			t.Fatal("root placement persisted a parent key")
+		}
+		noChange := place(t, target, "a0000001", RootParent, step.before)
+		if noChange.Status != MutationNoChange || after != readStore(t, target) {
+			t.Fatalf("repeat: %+v", noChange)
+		}
+		if status, _ := target.HistoryStep(-1); status != HistoryOK || readStore(t, target) != before {
+			t.Fatal("one undo must restore the previous bytes")
+		}
+		if status, _ := target.HistoryStep(1); status != HistoryOK || readStore(t, target) != after {
+			t.Fatal("redo must restore the moved bytes")
+		}
+	}
+	for anchor, want := range map[string]MutationStatus{
+		"a0000001": MutationCycle, "a0000002": MutationCycle, "c0000001": MutationConflict,
+		"10000001": MutationNotFound, "deadbeef": MutationNotFound,
+	} {
+		if result := place(t, target, "a0000001", RootParent, anchor); result.Status != want {
+			t.Errorf("anchor %s: got %s, want %s", anchor, result.Status, want)
+		}
+	}
+}
+
+func TestStorePinGuardsPlacementBeforeApplyingAnyField(t *testing.T) {
+	target, _ := writerFixture(t, placementTree)
+	const source = "a0000001"
+	pin := target.PeekHistory().StoreRevision
+	rev, _ := target.TaskRevision(source)
+	mustOK(t, place(t, target, "f0000001", "20000001", "e0000001"))
+	if current, _ := target.TaskRevision(source); current != rev {
+		t.Fatal("reordering the destination unexpectedly changed the source revision")
+	}
+
+	files, history := target.FileSnapshot(), target.journal().Load()
+	for _, dest := range []Placement{
+		{ParentID: "20000001", StoreRevision: pin},
+		{ParentID: "20000001", BeforeID: "e0000001", StoreRevision: pin},
+		{ParentID: RootParent, StoreRevision: pin},
+		{ParentID: "10000001", BeforeID: "b0000001", StoreRevision: pin}, // already there
+	} {
+		change := Change{Field: FieldLocation, Value: dest.Value()}
+		combined := []Change{
+			change,
+			{Field: FieldState, Value: TextValue("NEXT")},
+			{Field: FieldTitle, Value: TextValue("Changed")},
+		}
+		for _, fields := range [][]Change{{change}, combined} {
+			result := target.ApplyChangeset(Changeset{
+				ID: source, ExpectedRevision: rev, Today: "2026-06-10", Changes: fields,
+			})
+			if result.Status != MutationStale {
+				t.Fatalf("stale placement %+v: %+v", dest, result)
+			}
+		}
+		expected, _ := target.ExpectedFor(source, FieldLocation)
+		result := target.Patch(PatchRequest{ID: source, Field: FieldLocation, Value: change.Value, Expected: expected})
+		if result.Status != MutationStale {
+			t.Fatalf("single patch bypassed store pin: %+v", result)
+		}
+	}
+	if !sameSnapshot(files, target.FileSnapshot()) || !reflect.DeepEqual(history, target.journal().Load()) {
+		t.Fatal("a stale placement changed files or history")
+	}
+}
+
+func TestPlacementPinIncludesArchiveBytes(t *testing.T) {
+	target, _ := writerFixture(t, placementTree)
+	pin := target.PeekHistory().StoreRevision
+	if err := os.WriteFile(target.archive, []byte("{\"type\":\"meta\",\"version\":2}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	before := target.FileSnapshot()
+	dest := Placement{ParentID: RootParent, StoreRevision: pin}
+	result := target.ApplyChangeset(Changeset{ID: "a0000001", Changes: []Change{{Field: FieldLocation, Value: dest.Value()}}})
+	if result.Status != MutationStale || !sameSnapshot(before, target.FileSnapshot()) || target.PeekHistory().Undo != nil {
+		t.Fatalf("archive change: %+v", result)
+	}
+}
+
+// Different tasks have independent content revisions. Only the store pin
+// prevents both writers from appending against the same displayed order.
+func TestConcurrentPinnedAppendsCommitOnlyOnce(t *testing.T) {
+	target, _ := writerFixture(t, placementTree)
+	before := target.FileSnapshot()
+	pin := target.PeekHistory().StoreRevision
+	start := make(chan struct{})
+	results := make(chan MutationStatus, 2)
+	for _, id := range []string{"a0000001", "b0000001"} {
+		rev, _ := target.TaskRevision(id)
+		go func() {
+			<-start
+			dest := Placement{ParentID: "20000001", StoreRevision: pin}
+			result := target.ApplyChangeset(Changeset{
+				ID: id, ExpectedRevision: rev, Today: "2026-06-10",
+				Changes: []Change{{Field: FieldLocation, Value: dest.Value()}},
+			})
+			results <- result.Status
+		}()
+	}
+	close(start)
+	counts := map[MutationStatus]int{}
+	for range 2 {
+		counts[<-results]++
+	}
+	if counts[MutationOK] != 1 || counts[MutationStale] != 1 {
+		t.Fatalf("concurrent results: %v", counts)
+	}
+	if status, _ := target.HistoryStep(-1); status != HistoryOK || !sameSnapshot(before, target.FileSnapshot()) {
+		t.Fatal("one undo did not restore the original files")
 	}
 }

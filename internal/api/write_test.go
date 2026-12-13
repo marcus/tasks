@@ -276,6 +276,13 @@ func TestPatchRejectsMalformedAndMutuallyExclusivePlacements(t *testing.T) {
 		{`{"placement":[]}`, "placement"},
 		{`{"placement":{}}`, "placement.parent_id"},
 		{`{"placement":{"parent_id":null}}`, "placement.parent_id"},
+		{`{"parent_id":"root"}`, "parent_id"},
+		{`{"placement":{"parent_id":"ROOT"}}`, "placement.parent_id"},
+		{`{"placement":{"parent_id":"root","before_id":"root"}}`, "placement.before_id"},
+		{`{"placement":{"parent_id":"root","store_revision":null}}`, "placement.store_revision"},
+		{`{"placement":{"parent_id":"root","store_revision":""}}`, "placement.store_revision"},
+		{`{"placement":{"parent_id":"root","store_revision":"  "}}`, "placement.store_revision"},
+		{`{"placement":{"parent_id":"root","store_revision":123}}`, "placement.store_revision"},
 		{`{"placement":{"parent_id":"aaaa0003","before_id":"short"}}`, "placement.before_id"},
 		{`{"placement":{"parent_id":"aaaa0003","after_id":"aaaa0006"}}`, "placement"},
 	}
@@ -855,4 +862,61 @@ func TestPlacementOverHTTPCarriesItsAnchor(t *testing.T) {
 	unnest := h.json("PATCH", "/api/v1/tasks/"+fixPR, `{"parent_id":null}`,
 		h.withIfMatch(h.etagOf(fixPR)))
 	assertStatus(t, unnest, 200)
+}
+
+func TestRootPlacementWithStateIsOneConditionalWrite(t *testing.T) {
+	h := newHarness(t)
+	const path = "/api/v1/tasks/" + fixPR
+	appendRoot := h.json("PATCH", "/api/v1/tasks/"+fixGarden, `{"placement":{"parent_id":"root"}}`, h.withIfMatch(h.etagOf(fixGarden)))
+	assertStatus(t, appendRoot, 200)
+	before := string(h.storeBytes())
+	pin := h.storeRevision()
+	body := `{"state":"TODO","placement":{"parent_id":"root","before_id":"aaaa0002","store_revision":"` + pin + `"}}`
+	assertError(t, h.json("PATCH", path, body, h.withIfMatch("*")), 428, "missing_precondition")
+	tag := h.etagOf(fixPR)
+	moved := h.json("PATCH", path, body, h.withIfMatch(tag))
+	assertStatus(t, moved, 200)
+	if moved.dig("meta", "changed") != true || moved.data()["state"] != "TODO" ||
+		moved.data()["section_id"] != nil || moved.data()["parent_id"] != nil {
+		t.Fatalf("root receipt: %s", moved.Body)
+	}
+	live := string(h.storeBytes())
+	if !(strings.Index(live, fixPR) < strings.Index(live, fixChild) &&
+		strings.Index(live, fixChild) < strings.Index(live, fixGrand) &&
+		strings.Index(live, fixGrand) < strings.Index(live, fixGarden)) {
+		t.Fatalf("subtree order: %s", live)
+	}
+	// A current store pin cannot override a stale task precondition.
+	fresh := strings.Replace(body, pin, h.storeRevision(), 1)
+	assertError(t, h.json("PATCH", path, fresh, h.withIfMatch(tag)), 412, "stale_revision")
+	noop := h.json("PATCH", path, fresh, h.withIfMatch(moved.etag()))
+	assertStatus(t, noop, 200)
+	if noop.dig("meta", "changed") != false {
+		t.Fatalf("no-op: %s", noop.Body)
+	}
+	assertStatus(t, h.historyStep("undo", h.storeRevision()), 200)
+	if string(h.storeBytes()) != before {
+		t.Fatal("one Undo did not restore both state and location")
+	}
+}
+
+func TestPlacementPinProtectsDestinationOrderWithUnchangedSourceETag(t *testing.T) {
+	h := newHarness(t)
+	pin, tag := h.storeRevision(), h.etagOf(fixGarden)
+	other := newHarnessSharing(t, h)
+	assertStatus(t, other.json("PATCH", "/api/v1/tasks/"+fixEval,
+		`{"placement":{"parent_id":"aaaa0003","before_id":"aaaa0004"}}`, other.withIfMatch(other.etagOf(fixEval))), 200)
+	if tag != h.etagOf(fixGarden) {
+		t.Fatal("destination reorder changed the source ETag")
+	}
+	before, history := h.storeRevision(), h.get("/api/v1/history").Body
+	for _, anchor := range []string{`null`, `"aaaa0004"`} {
+		body := `{"placement":{"parent_id":"aaaa0003","before_id":` + anchor + `,"store_revision":"` + pin + `"},"state":"NEXT"}`
+		refused := h.json("PATCH", "/api/v1/tasks/"+fixGarden, body, h.withIfMatch(tag))
+		assertError(t, refused, 412, "stale_revision")
+		if refused.etag() != tag || refused.dig("error", "details", "current", "id") != fixGarden ||
+			h.storeRevision() != before || h.get("/api/v1/history").Body != history {
+			t.Fatalf("stale response or write: %s", refused.Body)
+		}
+	}
 }

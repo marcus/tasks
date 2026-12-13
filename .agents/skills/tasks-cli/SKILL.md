@@ -107,6 +107,8 @@ tasks capture "sub" --under "<ref>" # nest a new task below an existing one
 tasks move "<ref>" "Section"     # relocate the block under a heading (incl. PROPOSED)
 tasks move "<ref>" --under "<ref>"  # nest the subtree below another task
 tasks move "<ref>" --top         # unnest the subtree back to the section level
+tasks move "<ref>" --root        # unfile the subtree at the end of the live file
+tasks move "<ref>" --root --before "<ref>" --store-revision REV
 tasks move "<ref>" --before "<ref>" # reorder before a sibling (infers its parent)
 tasks move "<ref>" --under "<parent>" --before "<sibling>" # reparent at an exact slot
 tasks lead "<ref>" 3w             # hide until 3w before its date; "off" clears
@@ -344,7 +346,11 @@ top-level task is a harmless no-op.
 Use `move "<ref>" --before "<sibling>"` for exact manual ordering; it infers the
 sibling's current parent. Add `--under "<parent>"` or a positional section name
 to reparent at the same time. The anchor must be a direct child of that explicit
-destination. `--before` cannot be combined with `--top`.
+destination. Use `--root` to require an unfiled anchor. Omit the anchor to
+append. To guard the order, take `store_revision` from `tasks history --json`
+before reviewing the destination. Pass it as `--store-revision REV` on the move.
+If either file changed, reload and review the order again. `--top` accepts
+neither `--before` nor a store revision.
 
 Mutations accept `--dry-run` (print, don't write), `--json` (structured
 result), and dates in any form: `fri`, `+3`, `07-15`, `2026-07-15`, `today`.

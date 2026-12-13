@@ -35,6 +35,12 @@ Path discovery is never exposed to network clients.
   revision back as `if_match` for a guarded write. On status 412, keep the
   draft and compare it with `body.error.details.current` before trying again.
   The wildcard `*` has the same limits as on HTTP.
+- For a move, keep the task revision in `if_match`. To guard the displayed
+  order, copy `body.meta.store_revision` from that snapshot into
+  `body.placement.store_revision`. Any change to the live or archive bytes
+  then returns 412, even with the same task revision. Reload the destination
+  before retrying. Use `"parent_id":"root"` inside `placement` for unfiled
+  tasks. A null or omitted `before_id` appends at the end of that destination.
 - Project creation, rename, complete, drop, reopen and archive accept an
   optional `if_match` containing the bare `body.meta.store_revision` from
   the read the user reviewed. The helper checks both files under its write
@@ -53,7 +59,7 @@ Example frames, with the task ID and revision supplied by an earlier read.
 
 ```jsonl
 {"method":"GET","path":"/api/v1/views/outline?include_closed=true"}
-{"method":"PATCH","path":"/api/v1/tasks/00000001","if_match":"<revision>","body":{"title":"Water the plants"}}
+{"method":"PATCH","path":"/api/v1/tasks/00000001","if_match":"<revision>","body":{"placement":{"parent_id":"root","before_id":null,"store_revision":"<store_revision>"}}}
 ```
 
 ## Private sync

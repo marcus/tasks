@@ -4,22 +4,34 @@ import (
 	"regexp"
 
 	"github.com/marcus/tasks/internal/check"
+	"github.com/marcus/tasks/internal/journal"
 	"github.com/marcus/tasks/internal/record"
 )
+
+// RootParent names the file root in a placement. A root record has no parent key.
+const RootParent = "root"
 
 // Placement is Tasks::TaskPlacement: an immutable, transport-neutral structural
 // destination for one task subtree.
 //
 // It is a VALUE, not a pair of record indexes, and that is the whole point. The
-// store resolves the two stable ids under its own mutation lock; an adapter that
+// store resolves the destination under its own mutation lock; an adapter that
 // translated them into positions first would be resolving them against a read it
 // no longer holds, so a concurrent write between the read and the mutation would
 // silently move a different task.
 //
 // An empty BeforeID means "append as the destination parent's last child".
 type Placement struct {
-	ParentID string
-	BeforeID string
+	ParentID      string // A task or section ID, or RootParent.
+	BeforeID      string
+	StoreRevision string // Optional pin over the exact live and archive bytes.
+}
+
+// Value keeps the destination and its precondition together across adapters.
+func (p Placement) Value() PatchValue { return PatchValue{kind: kindPlacement, placement: p} }
+
+func (p Placement) stale(before journal.Snapshot) bool {
+	return p.StoreRevision != "" && p.StoreRevision != revisionOfSnapshot(before)
 }
 
 // Appends reports the no-anchor spelling: land at the end of the parent's
@@ -36,7 +48,7 @@ var stableIDPattern = regexp.MustCompile(`\A[0-9a-f]{8}\z`)
 
 // PlacementValue is a location change expressed as a structural destination.
 func PlacementValue(parentID, beforeID string) PatchValue {
-	return PatchValue{kind: kindPlacement, placement: Placement{ParentID: parentID, BeforeID: beforeID}}
+	return Placement{ParentID: parentID, BeforeID: beforeID}.Value()
 }
 
 // UnnestValue is TaskChangeset::UNNEST: "move this task up to the section that
@@ -64,39 +76,22 @@ type placementTargets struct {
 }
 
 // resolvePlacementTargets locates the destination parent and the optional
-// anchor. A parent may be a section or a task; an anchor may only be a task,
-// because a section is never a sibling a task is placed in front of.
+// anchor. A parent may be the file root, a section or a task. Only live tasks
+// can be anchors.
 func resolvePlacementTargets(records []record.Record, placement Placement) placementTargets {
-	parentIndex := -1
-	for index, parsed := range records {
-		if parsed.String("id") != placement.ParentID {
-			continue
-		}
-		if kind := parsed.String("type"); kind == "section" || kind == "task" {
-			parentIndex = index
-		}
-		break
-	}
-	beforeIndex := -1
-	if placement.BeforeID != "" {
-		for index, parsed := range records {
-			if parsed.String("id") != placement.BeforeID {
-				continue
+	parentIndex := -1 // The file root has no record of its own.
+	if placement.ParentID != RootParent {
+		parentIndex = locateStableIndex(records, placement.ParentID)
+		if parentIndex < 0 || (records[parentIndex].String("type") != "section" && records[parentIndex].String("type") != "task") {
+			message := "parent_id does not identify a live task or section"
+			return placementTargets{
+				status: MutationNotFound, errors: []string{message},
+				fieldErrors: map[string][]string{"parent_id": {message}},
 			}
-			if parsed.String("type") == "task" {
-				beforeIndex = index
-			}
-			break
 		}
 	}
-	if parentIndex < 0 {
-		message := "parent_id does not identify a live task or section"
-		return placementTargets{
-			status: MutationNotFound, errors: []string{message},
-			fieldErrors: map[string][]string{"parent_id": {message}},
-		}
-	}
-	if placement.BeforeID != "" && beforeIndex < 0 {
+	beforeIndex := locateStableIndex(records, placement.BeforeID)
+	if placement.BeforeID != "" && (beforeIndex < 0 || records[beforeIndex].String("type") != "task") {
 		message := "before_id does not identify a live task"
 		return placementTargets{
 			status: MutationNotFound, errors: []string{message},
@@ -214,8 +209,12 @@ func patchPlacement(records []record.Record, index int, placement Placement, con
 	}
 
 	parentIndex, beforeIndex := resolved.parentIndex, resolved.beforeIndex
-	if refusal := proposedParentRefusal(records[parentIndex], target); refusal != nil {
-		return *refusal
+	parentID := ""
+	if parentIndex >= 0 {
+		parentID = placement.ParentID
+		if refusal := proposedParentRefusal(records[parentIndex], target); refusal != nil {
+			return *refusal
+		}
 	}
 
 	end := subtreeEnd(records, index)
@@ -223,12 +222,12 @@ func patchPlacement(records []record.Record, index int, placement Placement, con
 		(beforeIndex >= 0 && beforeIndex >= index && beforeIndex < end) {
 		return patchOutcome{status: MutationCycle, summary: summary}
 	}
-	if beforeIndex >= 0 && records[beforeIndex].String("parent") != placement.ParentID {
+	if beforeIndex >= 0 && records[beforeIndex].String("parent") != parentID {
 		conflict := summary
 		conflict.CurrentParentID = records[beforeIndex].String("parent")
 		return patchOutcome{status: MutationConflict, summary: conflict}
 	}
-	if depthExceeded(records, index, parentIndex, context.maxDepth) {
+	if parentIndex >= 0 && depthExceeded(records, index, parentIndex, context.maxDepth) {
 		return patchOutcome{status: MutationTooDeep, summary: summary}
 	}
 
@@ -241,21 +240,27 @@ func patchPlacement(records []record.Record, index int, placement Placement, con
 		}
 	}
 
-	moved, rest, newParentIndex := detachSubtree(records, index, end, placement.ParentID)
-	insertAt := subtreeEnd(rest, newParentIndex)
-	if placement.BeforeID != "" {
+	moved, rest, newParentIndex := detachSubtree(records, index, end, parentID)
+	insertAt := len(rest)
+	if !placement.Appends() {
 		insertAt = locateStableIndex(rest, placement.BeforeID)
+	} else if newParentIndex >= 0 {
+		insertAt = subtreeEnd(rest, newParentIndex)
 	}
 	// After removing the moving span, its old physical boundary is still `index`
 	// in the detached array. The placement is already satisfied only when the
 	// freshly resolved insertion boundary is that exact slot.
-	if from == placement.ParentID && index == insertAt {
+	if from == parentID && index == insertAt {
 		settled := summary
 		settled.MovedIDs = []string{}
 		return patchOutcome{status: MutationOK, touchedIDs: []string{}, summary: settled}
 	}
 
-	moved[0].SetString("parent", placement.ParentID)
+	if parentID == "" {
+		moved[0].Delete("parent")
+	} else {
+		moved[0].SetString("parent", parentID)
+	}
 	spliced := spliceAt(rest, insertAt, moved)
 	copy(records, spliced)
 

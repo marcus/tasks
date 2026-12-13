@@ -74,15 +74,21 @@ func validatePlacement(body *jsonObject) error {
 	}
 	for _, key := range placement.keys {
 		if !containsString(placementFields, key) {
-			return validationError(reason("placement", "must contain only parent_id and before_id"))
+			return validationError(reason("placement", "must contain only parent_id, before_id and store_revision"))
 		}
 	}
 	if !placement.has("parent_id") {
 		return validationError(reason("placement.parent_id", "is required"))
 	}
 	parentID, isText := placement.text("parent_id")
-	if !isText || !taskIDPattern.MatchString(parentID) {
-		return validationError(reason("placement.parent_id", "must be a stable task or section id"))
+	if !isText || (parentID != store.RootParent && !taskIDPattern.MatchString(parentID)) {
+		return validationError(reason("placement.parent_id", "must be root or a stable task or section id"))
+	}
+	if placement.has("store_revision") {
+		pin, isText := placement.text("store_revision")
+		if !isText || strings.TrimSpace(pin) == "" {
+			return validationError(reason("placement.store_revision", "must be a non-empty revision"))
+		}
 	}
 	if placement.has("before_id") && !placement.isNull("before_id") {
 		beforeID, isText := placement.text("before_id")
@@ -527,7 +533,8 @@ func locationValue(body *jsonObject, key string) store.PatchValue {
 	}
 	parent, _ := placement.text("parent_id")
 	before, _ := placement.text("before_id")
-	return store.PlacementValue(parent, before)
+	pin, _ := placement.text("store_revision")
+	return store.Placement{ParentID: parent, BeforeID: before, StoreRevision: pin}.Value()
 }
 
 // normalizeBody is App#normalize_body: a list of lines joins with newlines.

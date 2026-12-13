@@ -7,9 +7,7 @@ import (
 	"github.com/marcus/tasks/internal/store"
 )
 
-// test_task_placement.rb's value-object half: a destination is two stable ids,
-// and no anchor means "append as the parent's last child".
-func TestPlacementIsTwoStableIDsAndNothingElse(t *testing.T) {
+func TestPlacementAppendsWithoutAnAnchor(t *testing.T) {
 	appended := Placement{ParentID: fixWork}
 	if !appended.Appends() {
 		t.Fatal("no anchor means append")
@@ -20,6 +18,21 @@ func TestPlacementIsTwoStableIDsAndNothingElse(t *testing.T) {
 	}
 	if anchored.ParentID != fixWork || anchored.BeforeID != fixFlight {
 		t.Fatalf("placement = %+v", anchored)
+	}
+}
+
+func TestMoveTaskForwardsTheStorePin(t *testing.T) {
+	h := newHarness(t, harnessOptions{})
+	pin, err := h.app.StoreRevision()
+	if err != nil || pin == "" {
+		t.Fatalf("revision %q: %v", pin, err)
+	}
+	dest := Placement{ParentID: store.RootParent, StoreRevision: pin}
+	if moved, supported := h.app.MoveTask(fixGarden, dest, "", nil); !supported || !moved.Changed() {
+		t.Fatalf("root append: %+v", moved)
+	}
+	if stale, _ := h.app.MoveTask(fixPlants, dest, "", nil); !stale.Stale() {
+		t.Fatalf("reused store pin: %+v", stale)
 	}
 }
 

@@ -136,7 +136,7 @@ const (
 	FieldBody PatchField = "body"
 	// FieldLinks replaces the ordered formal-link list.
 	FieldLinks PatchField = "links"
-	// FieldLocation moves the task. Not implemented — see applyFieldPatch.
+	// FieldLocation moves the task.
 	FieldLocation PatchField = "location"
 
 	// FieldTagDelta is the CLI `tag` verb's whole-sequence add/remove.
@@ -980,11 +980,21 @@ var patchableFields = map[PatchField]bool{
 // mutation: lock, schema gate, preflight, conflict check, detached apply,
 // write, post-write validation, rollback, one journal step, re-read.
 func (s *Store) Patch(request PatchRequest) MutationResult {
+	placement, placed := request.Value.Placement()
+	if placed && request.Field == FieldLocation {
+		if problems := locationValueErrors(request.Value); len(problems) > 0 {
+			return MutationResult{Status: MutationInvalid, Errors: problems}
+		}
+	}
 	var result MutationResult
 	err := s.withLock(func() error {
 		before := s.fileSnapshot()
 		if refusal := s.unsupportedSchemaRefusal(); refusal != nil {
 			result = *refusal
+			return nil
+		}
+		if placed && request.Field == FieldLocation && placement.stale(before) {
+			result = MutationResult{Status: MutationStale}
 			return nil
 		}
 		repair := false
