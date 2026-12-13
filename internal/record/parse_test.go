@@ -163,6 +163,7 @@ func TestParseUsesRubyMalformedJSONDiagnostics(t *testing.T) {
 		{name: "incomplete exponent sign", input: `{"a":1e+}`, want: "invalid JSON: invalid number: '1e+}' at line 1 column 6"},
 		{name: "leading decimal point", input: `{"a":.1}`, want: "invalid JSON: unexpected character: '.1}' at line 1 column 6"},
 		{name: "unpaired surrogate", input: `{"a":"\uD800"}`, want: `invalid JSON: incomplete surrogate pair at '\uD800"}' at line 1 column 7`},
+		{name: "unpaired surrogate after an escaped backslash", input: `{"a":"\\\uD800"}`, want: `invalid JSON: incomplete surrogate pair at '\uD800"}' at line 1 column 9`},
 		{name: "high high surrogate pair", input: `{"a":"\uD800\uD800"}`, want: `invalid JSON: invalid surrogate pair at '\uD800\uD800"}' at line 1 column 7`},
 		{name: "incomplete negative exponent", input: `{"a": 1e-}`, want: "invalid JSON: invalid number: '1e-}' at line 1 column 7"},
 		{name: "incomplete decimal exponent", input: `{"a": 1.0e}`, want: "invalid JSON: invalid number: '1.0e}' at line 1 column 7"},
@@ -276,4 +277,21 @@ func errorLines(result Result) []int {
 		lines[index] = parseError.Line
 	}
 	return lines
+}
+
+// A title holding the text \ud800 is written with an escaped backslash. It is
+// a valid record, and the surrogate diagnostic must not read the escaped
+// backslash and the letters after it as a \u escape. A store holding such a
+// title was refused by the checker, so a capture or an import of it rolled
+// back after the write.
+func TestAnEscapedBackslashBeforeULettersIsText(t *testing.T) {
+	for _, line := range []string{`{"a":"\\ud800"}`, `{"a":"x\\\\ud83d\\ude00y"}`, `{"a":"😀 \\ud800"}`} {
+		result := Parse([]byte(line))
+		if len(result.Errors) != 0 || len(result.Records) != 1 {
+			t.Fatalf("%s: errors %#v", line, result.Errors)
+		}
+	}
+	if got := Parse([]byte(`{"a":"\\ud800"}`)).Records[0].String("a"); got != `\ud800` {
+		t.Fatalf("value %q", got)
+	}
 }

@@ -556,13 +556,22 @@ func adjacentLiteralDiagnostic(line []byte) string {
 	return ""
 }
 
+// surrogateDiagnostic finds the first \u escape that opens a UTF-16
+// surrogate pair and does not complete it. Escapes are walked in pairs, so
+// an escaped backslash followed by "ud800" (the text \ud800, written
+// "\\ud800") is the text it is and never mistaken for an escape.
 func surrogateDiagnostic(line []byte) (string, string, int) {
-	for start := 0; start+6 <= len(line); start++ {
-		if !bytes.Equal(line[start:start+2], []byte(`\u`)) || !hex4(line[start+2:start+6]) {
+	for start := 0; start+1 < len(line); start++ {
+		if line[start] != '\\' {
+			continue
+		}
+		if line[start+1] != 'u' || start+6 > len(line) || !hex4(line[start+2:start+6]) {
+			start++ // a two-character escape such as \\ or \"
 			continue
 		}
 		code, err := strconv.ParseUint(string(line[start+2:start+6]), 16, 16)
 		if err != nil || code < 0xd800 || code > 0xdbff {
+			start += 5
 			continue
 		}
 		if start+12 > len(line) || !bytes.Equal(line[start+6:start+8], []byte(`\u`)) || !hex4(line[start+8:start+12]) {
@@ -576,6 +585,7 @@ func surrogateDiagnostic(line []byte) (string, string, int) {
 			}
 			return kind, string(line[start:]), start + 1
 		}
+		start += 11 // a complete pair
 	}
 	return "", "", 0
 }

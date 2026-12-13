@@ -10,6 +10,10 @@
 - **Large and hostile files cost little memory.** An import is refused the moment it passes a limit, while it is being read. An 8 MiB file over the item limit used to allocate up to several gigabytes first and now allocates at most about 50 MB. The file is read before the library is locked, so other writers do not wait, and the HTTP API reads two import requests at once.
 - Two tasks with the same title in one file are imported as two tasks. Zero-width and text-direction characters are removed from imported titles and tags, reported, and ignored when titles are compared.
 
+### Bug fixes
+
+- **A title holding the text `\ud800` can be saved.** A title with a backslash followed by `u` and a surrogate code, such as a pasted escape sequence, was refused by the file check after the write, so the capture or import rolled back. The check now reads an escaped backslash as text.
+
 ## [1.21.0] - 2026-12-12
 
 ### Features
