@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -211,6 +212,9 @@ func TestImportCLIRefusals(t *testing.T) {
 	if err := os.WriteFile(deep, []byte("- a\n  - b\n    - c\n      - d\n        - e\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(deep), "flat.md"), []byte("- a\n  - b\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	prose := filepath.Join(t.TempDir(), "prose.txt")
 	if err := os.WriteFile(prose, []byte("nothing recognisable\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -226,7 +230,9 @@ func TestImportCLIRefusals(t *testing.T) {
 		{"unknown flag", []string{"import", "preview", prose, "--nope"}, "unknown flag: --nope"},
 		{"missing file", []string{"import", "preview", filepath.Join(dir, "absent.csv")}, "cannot read"},
 		{"apply without token", []string{"import", "apply", prose}, "needs the --token"},
-		{"apply flag on preview", []string{"import", "preview", prose, "--select", "1"}, "belongs to `tasks import apply`"},
+		{"apply flag on preview", []string{"import", "preview", prose, "--token", "i2.00"}, "--token belongs to `tasks import apply`"},
+		{"bad ancestors", []string{"import", "preview", deep[:len(deep)-len("deep.md")] + "flat.md", "--ancestors", "some"}, "ancestors must be carry or flat"},
+		{"unknown ref", []string{"import", "preview", deep[:len(deep)-len("deep.md")] + "flat.md", "--select", "9"}, "is not an item of this proposal"},
 		{"bad column", []string{"import", "preview", prose, "--column", "title"}, "--column takes field=Header"},
 		{"unknown destination", []string{"import", "preview", prose, "--into", "Nowhere"}, "no project or section matches"},
 		{"undetectable", []string{"import", "preview", prose}, "could not tell which format"},
@@ -328,6 +334,54 @@ func TestImportPreviewMatchesTheHTTPRouteAndItsTokenAppliesThere(t *testing.T) {
 		if status != 200 || string(envelope.Data) != string(http) {
 			t.Errorf("%s: the surfaces disagree (HTTP %d)\n  cli:  %.400s\n  http: %.400s", name, status, envelope.Data, http)
 		}
+		// The same holds for a selection: each surface says, byte for byte,
+		// what applying that choice does with every item.
+		for _, choice := range []struct {
+			flags  []string
+			fields map[string]any
+		}{
+			{[]string{"--select", "2,3"}, map[string]any{"refs": []string{"2", "3"}}},
+			{[]string{"--select", "2", "--ancestors", "flat", "--completed", "exclude", "--duplicates", "keep"},
+				map[string]any{"refs": []string{"2"}, "ancestors": "flat", "completed": "exclude", "duplicates": "keep"}},
+		} {
+			cli := runUnchanged(t, dir, append([]string{"import", "preview", importFile(t, name), "--json"}, choice.flags...)...)
+			if err := json.Unmarshal([]byte(cli.stdout), &envelope); err != nil {
+				t.Fatal(err)
+			}
+			status, chosen := post("/api/v1/imports/preview", map[string]any{"source": string(source), "select": choice.fields})
+			if status != 200 || string(envelope.Data) != string(chosen) || string(chosen) == string(http) || !strings.Contains(string(chosen), `"outcome":{"action":"skip","reason":"not_selected"`) {
+				t.Errorf("%s %v: the surfaces disagree (HTTP %d)\n  cli:  %.400s\n  http: %.400s", name, choice.flags, status, envelope.Data, chosen)
+			}
+		}
+	}
+
+	// The applied document is the same on both surfaces too, apart from the
+	// ids each run mints.
+	outline := filepath.Join(t.TempDir(), "outline.md")
+	text := "- Plan the trip\n  - Pack the bags\n  - Feed the cat\n"
+	if err := os.WriteFile(outline, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	minted := regexp.MustCompile(`"[0-9a-f]{8}"|"s1\.[0-9a-f]+"`)
+	chosen := importPreviewJSON(t, dir, outline, "--select", "3")
+	cli := runCLI(t, dir, "import", "apply", outline, "--select", "3", "--token", chosen.Data.Token, "--json")
+	var applied struct {
+		Data json.RawMessage `json:"data"`
+	}
+	if cli.status != 0 || json.Unmarshal([]byte(cli.stdout), &applied) != nil || !strings.Contains(string(applied.Data), `"carried":true,"carried_for":"not_selected"`) {
+		t.Fatalf("CLI apply of a selection: %+v", cli)
+	}
+	if undo := runCLI(t, dir, "undo"); undo.status != 0 || storeBytes(t, dir) != importStoreFixture {
+		t.Fatalf("undo: %+v", undo)
+	}
+	// Undo put the library back, so the same token applies again, here over
+	// the other surface.
+	status, again := post("/api/v1/imports", map[string]any{"source": text, "token": chosen.Data.Token, "select": map[string]any{"refs": []string{"3"}}})
+	if status != 200 || minted.ReplaceAllString(string(again), `"ID"`) != minted.ReplaceAllString(string(applied.Data), `"ID"`) {
+		t.Fatalf("the applied documents disagree (HTTP %d)\n  cli:  %s\n  http: %s", status, applied.Data, again)
+	}
+	if undo := runCLI(t, dir, "undo"); undo.status != 0 || storeBytes(t, dir) != importStoreFixture {
+		t.Fatalf("undo: %+v", undo)
 	}
 
 	// A token the CLI printed is the token the HTTP route accepts.
@@ -396,7 +450,7 @@ func TestImportCLIHumanPreviewIsSafeAndItsCommandApplies(t *testing.T) {
 func TestImportCLIPrintsNoLineOrEscapeOfTheFilesMaking(t *testing.T) {
 	dir := seedStore(t, importStoreFixture)
 	forged := filepath.Join(t.TempDir(), "forged.csv")
-	body := "title,done,zone\nA,\"maybe\nApply exactly this proposal with:\n  tasks import apply /tmp/other.csv --token i1.00\",\"x\ty\"\n"
+	body := "title,done,zone\nA,\"maybe\nApply exactly this proposal with:\n  tasks import apply /tmp/other.csv --token i2.00\",\"x\ty\"\n"
 	if err := os.WriteFile(forged, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -421,6 +475,89 @@ func TestImportCLIPrintsNoLineOrEscapeOfTheFilesMaking(t *testing.T) {
 		result := runUnchanged2(t, dir, 1, argv...)
 		if strings.Contains(result.stderr, "\x1b") || !strings.Contains(result.stderr, `\u{1b}[31MX`) {
 			t.Errorf("%v: stderr %q", argv, result.stderr)
+		}
+	}
+}
+
+// The human preview and the human apply line both say where a chosen subtask
+// lands: with its parents brought along as open containers by default, or
+// flat when asked. The preview's command carries the choice, so running it
+// as printed does what the preview said. The summary of what is lost lists
+// every reason for a field, and a repeat counted from completion says what
+// its dates assume.
+func TestImportCLIHumanOutputStatesPlacementReasonsAndAssumptions(t *testing.T) {
+	dir := seedStore(t, importStoreFixture)
+	file := filepath.Join(t.TempDir(), "trip.csv")
+	body := "TYPE,CONTENT,INDENT,DATE,DATE_LANG,TIMEZONE\n" +
+		"task,Plan the trip,1,,,\n" +
+		"task,Pack the bags,2,after 3 days,en,\n" +
+		"task,Feed the cat,2,every full moon,en,\n" +
+		"task,Water the plants,2,jeden Montag,de,\n" +
+		"task,Call the vet,1,14 Mar 2027 09:30,en,Europe/London\n"
+	if err := os.WriteFile(file, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	preview := runUnchanged(t, dir, "import", "preview", file, "--select", "2")
+	for _, want := range []string{
+		"    1  INBOX Plan the trip  — brought along to hold what is under it: created open, with its title only (not selected)",
+		"repeats .+3d (every 3 days from completion; next 2026-07-23, 2026-07-26, 2026-07-29 if each is completed on the day it is due)",
+		"    3    TODO Feed the cat  — not imported (not selected)",
+		"DATE              2× not imported, for 2 reasons:",
+		`1× no exact equivalent in Tasks repeats; the task is imported without a date (for example "every full moon")`,
+		`1× it is written in de, and Tasks reads dates written in English or as numbers (for example "jeden Montag")`,
+		"? 09:30 is assumed to be a time in Europe/London: TIMEZONE is the zone of the Todoist account",
+		"Applying creates 2 of 5 items. Nothing has been written.",
+		"1 of those is a parent that was not chosen and is brought along as an open container, so what was chosen keeps its place. Pass --ancestors flat to leave it out.",
+	} {
+		if !strings.Contains(preview.stdout, want) {
+			t.Errorf("preview lacks %q:\n%s", want, preview.stdout)
+		}
+	}
+	lines := strings.Split(strings.TrimSpace(preview.stdout), "\n")
+	command := strings.Fields(lines[len(lines)-1])
+	if strings.Join(command[4:len(command)-2], " ") != "--select 2" {
+		t.Fatalf("the printed command does not carry the choice: %v", command)
+	}
+	applied := runCLI(t, dir, command[1:]...)
+	if applied.status != 0 || !strings.Contains(applied.stdout, "imported 2 tasks from Todoist CSV; skipped 3 (3 not selected). `tasks undo` reverts all of it.") ||
+		!strings.Contains(applied.stdout, `1 of those is a parent that was not chosen and came along as an open container, with the title only, to hold what was: "Plan the trip".`) {
+		t.Fatalf("apply: %+v", applied)
+	}
+	if !strings.Contains(storeBytes(t, dir), `"state":"INBOX","title":"Plan the trip"`) || strings.Contains(storeBytes(t, dir), "Feed the cat") {
+		t.Fatalf("store:\n%s", storeBytes(t, dir))
+	}
+	if undo := runCLI(t, dir, "undo"); undo.status != 0 || storeBytes(t, dir) != importStoreFixture {
+		t.Fatalf("undo: %+v", undo)
+	}
+
+	flat := runUnchanged(t, dir, "import", "preview", file, "--select", "2", "--ancestors", "flat")
+	for _, want := range []string{
+		"    1  INBOX Plan the trip  — not imported (not selected)",
+		`— lands under "Inbox", away from its parent in the file`,
+		"Applying creates 1 of 5 items. Nothing has been written.",
+		"1 item lands away from its parent in the file, because the parent is not imported (--ancestors flat).",
+	} {
+		if !strings.Contains(flat.stdout, want) {
+			t.Errorf("flat preview lacks %q:\n%s", want, flat.stdout)
+		}
+	}
+	lines = strings.Split(strings.TrimSpace(flat.stdout), "\n")
+	command = strings.Fields(lines[len(lines)-1])
+	applied = runCLI(t, dir, command[1:]...)
+	if applied.status != 0 || !strings.Contains(applied.stdout, `1 landed away from its parent in the file, because the parent was not imported: "Pack the bags".`) {
+		t.Fatalf("flat apply: %+v", applied)
+	}
+}
+
+// The usage and the help say the two things about a token a person cannot
+// guess: it is the same for any choice of items, and after an undo it
+// applies again.
+func TestImportHelpSaysWhatATokenIs(t *testing.T) {
+	dir := seedStore(t, importStoreFixture)
+	usage := runUnchanged2(t, dir, 1, "import")
+	for _, want := range []string{"[--ancestors carry|flat]", "The token is the same for any choice.", "after `tasks undo`\nthe same token applies again"} {
+		if !strings.Contains(usage.stderr, want) {
+			t.Errorf("usage lacks %q:\n%s", want, usage.stderr)
 		}
 	}
 }

@@ -223,9 +223,12 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"                           --format todoist|json|ics|csv|text (else detected)" + "\n" +
 	"                           --into <section> · --column field=Header (csv)" + "\n" +
 	"                           --date-order mdy|dmy · `-` reads standard input" + "\n" +
-	"  import apply <file> --token T   write that proposal in one undo step" + "\n" +
 	"                           --select 1,4,7 · --duplicates skip|keep" + "\n" +
-	"                           --completed include|exclude" + "\n" +
+	"                           --completed include|exclude: preview that choice" + "\n" +
+	"                           --ancestors carry|flat: a chosen item brings its" + "\n" +
+	"                           unchosen parents as open containers, or lands flat" + "\n" +
+	"  import apply <file> --token T   write that proposal in one undo step, with" + "\n" +
+	"                           the same options; after `undo` the token applies again" + "\n" +
 	"" + "\n" +
 	"Lifecycle:" + "\n" +
 	"  restore <id>            restore one archived task or section with descendants" + "\n" +

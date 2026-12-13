@@ -31,10 +31,7 @@ var csvSynonyms = map[string][]string{
 	"id":        {"id", "uid", "identifier"},
 }
 
-var (
-	csvHeaderNoise = regexp.MustCompile(`[\s_\-]+`)
-	csvTagSplit    = regexp.MustCompile(`[,;|]`)
-)
+var csvHeaderNoise = regexp.MustCompile(`[\s_\-]+`)
 
 func csvHeaderKey(header string) string {
 	return strings.TrimSpace(csvHeaderNoise.ReplaceAllString(strings.ToLower(header), " "))
@@ -62,11 +59,12 @@ func csvDelimiter(header string) rune {
 }
 
 func splitHeader(header string, delimiter rune) []string {
-	rows, _, refusal := readRows([]byte(header), delimiter)
-	if refusal != nil || len(rows) == 0 {
+	rows, refusal := newRows([]byte(header), delimiter)
+	if refusal != nil {
 		return nil
 	}
-	return rows[0]
+	row, _, _, _ := rows.next()
+	return row
 }
 
 // suggestColumn finds the header a field is usually called by.
@@ -94,14 +92,17 @@ func (p *parser) parseCSV(source []byte) (*document, *Refusal) {
 	if delimiter == 0 {
 		delimiter = ','
 	}
-	rows, lines, refusal := readRows(source, delimiter)
+	rows, refusal := newRows(source, delimiter)
 	if refusal != nil {
 		return nil, refusal
 	}
-	if len(rows) == 0 {
+	headers, headerLine, found, refusal := rows.next()
+	if refusal != nil {
+		return nil, refusal
+	}
+	if !found {
 		return nil, refuse(RefusalMalformed, "the file is empty")
 	}
-	headers := rows[0]
 
 	// Explicit choices first, then suggestions for whatever is left.
 	column := map[string]int{}
@@ -149,18 +150,18 @@ func (p *parser) parseCSV(source []byte) (*document, *Refusal) {
 		}
 	}
 	if _, found := column["title"]; !found {
-		return nil, refuseAt(lines[0], RefusalMalformed,
+		return nil, refuseAt(headerLine, RefusalMalformed,
 			"no column holds the task title. Name it with a column mapping, for example title=<header>.")
 	}
 
-	doc := &document{mapping: []MappingNote{
-		{Source: "priority", Target: "priority", Rule: "high, 1, p1, A or !!! → A; medium, 2, p2, B or !! → B; low, 3, p3, C or ! → C; anything else → no priority"},
-		{Source: "completed", Target: "state", Rule: "yes, true, 1, x, done or completed → DONE; a date → DONE on that day; empty, no, false, 0 or open → open"},
-		{Source: "tags", Target: "tags", Rule: "split on commas, semicolons and vertical bars"},
-		{Source: "project", Target: "projects", Rule: "rows naming the same project are filed under one project with that name"},
-		{Source: "due", Target: "deadline", Rule: "kept as the deadline"},
-		{Source: "start", Target: "start date", Rule: "kept as the date the task becomes available"},
-	}}
+	doc := p.document(
+		MappingNote{Source: "priority", Target: "priority", Rule: "high, 1, p1, A or !!! → A; medium, 2, p2, B or !! → B; low, 3, p3, C or ! → C; anything else → no priority"},
+		MappingNote{Source: "completed", Target: "state", Rule: "yes, true, 1, x, done or completed → DONE; a date → DONE on that day; empty, no, false, 0 or open → open"},
+		MappingNote{Source: "tags", Target: "tags", Rule: "split on commas, semicolons and vertical bars"},
+		MappingNote{Source: "project", Target: "projects", Rule: "rows naming the same project are filed under one project with that name"},
+		MappingNote{Source: "due", Target: "deadline", Rule: "kept as the deadline"},
+		MappingNote{Source: "start", Target: "start date", Rule: "kept as the date the task becomes available"},
+	)
 	fieldOf := map[int]string{}
 	for field, index := range column {
 		fieldOf[index] = field
@@ -171,7 +172,7 @@ func (p *parser) parseCSV(source []byte) (*document, *Refusal) {
 		if field, mapped := fieldOf[index]; mapped {
 			mapping.Field = &field
 		} else if name != "" {
-			doc.warn(WarnUnknownColumn, name, "", "column \""+name+"\" feeds no import field and is not imported", lines[0])
+			doc.warn(WarnUnknownColumn, name, "", "column \""+quoted(name)+"\" feeds no import field and is not imported", headerLine)
 		}
 		doc.columns = append(doc.columns, mapping)
 	}
@@ -186,16 +187,26 @@ func (p *parser) parseCSV(source []byte) (*document, *Refusal) {
 
 	projects := map[string]*node{}
 	numericPriority := false
-	for index := 1; index < len(rows); index++ {
-		row, line := rows[index], lines[index]
+	for {
+		row, line, more, refusal := rows.next()
+		if refusal == nil {
+			refusal = p.over()
+		}
+		if refusal != nil {
+			return nil, refusal
+		}
+		if !more {
+			break
+		}
 		if blankRow(row) {
 			continue
 		}
-		item := &node{line: line, nativeID: get(row, "id")}
+		item := p.node(line)
+		item.nativeID = get(row, "id")
 		item.setTitle(get(row, "title"))
 		item.addNotes(get(row, "notes"))
 		if tags := get(row, "tags"); tags != "" {
-			item.addTags(header("tags"), csvTagSplit.Split(tags, -1)...)
+			eachPart(tags, ",;|", func(tag string) { item.addTag(header("tags"), tag) })
 		}
 		if priority := get(row, "priority"); priority != "" {
 			mapped, known := csvPriority(priority)
@@ -238,23 +249,24 @@ func (p *parser) parseCSV(source []byte) (*document, *Refusal) {
 		}
 		name := cleanTitle(get(row, "project"))
 		if name == "" {
-			doc.roots = append(doc.roots, item)
+			p.place(doc, nil, item)
 			continue
 		}
 		key := normalTitle(name)
 		project, exists := projects[key]
 		if !exists {
-			project = &node{project: true, title: name, line: line}
+			project = p.node(line)
+			project.project, project.title = true, name
 			projects[key] = project
-			doc.roots = append(doc.roots, project)
+			p.place(doc, nil, project)
 		}
-		project.children = append(project.children, item)
+		p.place(doc, project, item)
 	}
 	if numericPriority {
 		doc.warn(WarnPriorityScale, header("priority"), "",
-			"numeric priorities were read with 1 as the highest; check a few tasks if your source counts the other way", lines[0])
+			"numeric priorities were read with 1 as the highest; check a few tasks if your source counts the other way", headerLine)
 	}
-	return doc, nil
+	return doc, p.over()
 }
 
 // csvPriority reads the common spellings of a three-level priority.
@@ -296,5 +308,5 @@ func (p *parser) csvCompleted(item *node, field, text string) {
 			return
 		}
 	}
-	item.warn(WarnUnreadableValue, field, text, "\""+text+"\" does not say whether the task is done; it is imported as open")
+	item.warn(WarnUnreadableValue, field, text, "\""+quoted(text)+"\" does not say whether the task is done; it is imported as open")
 }

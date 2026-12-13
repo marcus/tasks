@@ -10,6 +10,8 @@ import (
 	"github.com/marcus/tasks/internal/timezones"
 )
 
+var dateWords = strings.NewReplacer(" AM", "am", " PM", "pm", " am", "am", " pm", "pm", ",", " ")
+
 // earliestYear is the first year a source date is taken at its word. Earlier
 // dates in a task export are placeholders or damage, never a real deadline.
 const earliestYear = 1900
@@ -40,7 +42,7 @@ func (p *parser) readDate(item *node, field, text string) (*When, bool) {
 	}
 	// The engine writes a.m./p.m. as "am"/"pm" and separates numeric dates
 	// with "-" or "/".
-	normal := strings.NewReplacer(" AM", "am", " PM", "pm", " am", "am", " pm", "pm", ",", " ").Replace(cleaned)
+	normal := dateWords.Replace(cleaned)
 	normal = strings.TrimSpace(collapseSpaces.ReplaceAllString(normal, " "))
 	if match := dottedDate.FindString(normal); match != "" {
 		normal = strings.ReplaceAll(match, ".", "/") + normal[len(match):]
@@ -59,12 +61,12 @@ func (p *parser) readDate(item *node, field, text string) (*When, bool) {
 				order = "day first"
 			}
 			item.warn(WarnAmbiguousDate, field, text,
-				"\""+text+"\" was read "+order+" as "+when.Date+"; set the date order if the day and month are swapped")
+				"\""+quoted(text)+"\" was read "+order+" as "+when.Date+"; set the date order if the day and month are swapped")
 		}
 	}
 	if !fourDigitYear.MatchString(normal) {
 		item.warn(WarnRelativeDate, field, text,
-			"\""+text+"\" names no year and was read relative to today as "+when.Date)
+			"\""+quoted(text)+"\" names no year and was read relative to today as "+when.Date)
 	}
 	return when, true
 }
@@ -137,7 +139,7 @@ func (p *parser) zone(item *node, field string, when *When, zone string) {
 	id, err := timezones.Get(zone)
 	if err != nil {
 		item.warn(WarnUnknownTimezone, field, zone,
-			"time zone \""+zone+"\" is not one Tasks knows; "+when.Time+" is kept as a floating time")
+			"time zone \""+quoted(zone)+"\" is not one Tasks knows; "+when.Time+" is kept as a floating time")
 		return
 	}
 	when.Timezone = id

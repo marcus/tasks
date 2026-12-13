@@ -25,6 +25,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -53,16 +54,30 @@ const (
 	MaxSourceBytes = 8 << 20
 	// MaxItems is the largest number of tasks and projects in one file.
 	MaxItems = 10000
+	// MaxReports is the largest number of losses and warnings one proposal
+	// carries. A real export stays far below it; a file that passes it is
+	// not a task list, and reading on would cost memory without limit.
+	MaxReports = 100000
+	// MaxColumns is the widest row a delimited file may have.
+	MaxColumns = 1000
+	// MaxRowBytes is the longest row a delimited file may have.
+	MaxRowBytes = 1 << 20
+	// MaxQuotedBytes is the most of an original value a loss or a warning
+	// quotes. A longer one is cut there and its full length stated.
+	MaxQuotedBytes = 240
+	// MaxTags is the most tags one imported task keeps. More are reported.
+	MaxTags = 50
 	// tokenVersion changes whenever a mapping rule changes, so a proposal
 	// made by one build is never applied by another that reads the file
 	// differently.
-	tokenVersion = "i1"
+	tokenVersion = "i2"
 )
 
 // Refusal codes. Adapters map them onto exit codes and HTTP statuses.
 const (
 	RefusalTooLarge           = "too_large"
 	RefusalTooManyItems       = "too_many_items"
+	RefusalTooManyReports     = "too_many_losses"
 	RefusalTooDeep            = "too_deep"
 	RefusalMalformed          = "malformed_source"
 	RefusalUnsupportedFormat  = "unsupported_format"
@@ -87,6 +102,17 @@ func refuse(code, format string, args ...any) *Refusal {
 func tooManyItems() *Refusal {
 	return refuse(RefusalTooManyItems,
 		"the file has more than %d tasks and projects, the largest import. Split it and import the parts.", MaxItems)
+}
+
+func tooManyReports() *Refusal {
+	return refuse(RefusalTooManyReports,
+		"the file has more than %d values Tasks cannot keep or had to assume, so it does not look like a task list. Check the format, or split the file and import the parts.", MaxReports)
+}
+
+func tooDeep(item *node, depth, limit int) *Refusal {
+	return refuseAt(item.line, RefusalTooDeep,
+		"\"%s\" is nested %d tasks deep and this library allows %d (max_depth). Raise the limit or flatten the file; nothing was imported.",
+		quoted(item.title), depth, limit)
 }
 
 func refuseAt(line int, code, format string, args ...any) *Refusal {
@@ -132,6 +158,8 @@ type Loss struct {
 	Value  string `json:"value"`
 	Kind   string `json:"kind"`
 	Reason string `json:"reason"`
+	// Line is the 1-based source line of a loss that belongs to no item.
+	Line int `json:"line,omitempty"`
 }
 
 // The two loss kinds.
@@ -155,7 +183,7 @@ const (
 	WarnRelativeDate      = "relative_date"
 	WarnUnknownColumn     = "unknown_column"
 	WarnRecurrenceStart   = "recurrence_start_assumed"
-	WarnRecurrenceClamp   = "recurrence_month_end"
+	WarnTimezoneAssumed   = "timezone_assumed"
 	WarnUnknownTimezone   = "unknown_timezone"
 	WarnCompletionDate    = "completion_date_unknown"
 	WarnUntitled          = "untitled"
@@ -186,6 +214,9 @@ type recurrence struct {
 	cookie string
 	// next is the dates the engine rolls the stored date to, worked out once.
 	next []string
+	// fromCompletion marks a repeat counted from the day the task is done,
+	// whose next dates are therefore only a projection.
+	fromCompletion bool
 }
 
 // node is one task or project in the neutral tree every format parses into.
@@ -202,19 +233,82 @@ type node struct {
 	start     *When
 	due       *When
 	recur     *recurrence
-	links     []links.FormalLink
-	children  []*node
-	losses    []Loss
-	warnings  []Warning
-	line      int
+	// repeatsFrom is the source's name for its start date when the source
+	// counts a repeat from that date rather than from the deadline.
+	repeatsFrom string
+	links       []links.FormalLink
+	children    []*node
+	losses      []Loss
+	warnings    []Warning
+	line        int
+	// depth is how many tasks deep the item sits, itself included; a project
+	// does not count. It is set as the item is placed under its parent.
+	depth int
+	// counts is the parse this node belongs to; nil for a scratch node.
+	counts *budget
 }
 
 func (n *node) lose(field, value, kind, reason string) {
-	n.losses = append(n.losses, Loss{Field: field, Value: value, Kind: kind, Reason: reason})
+	if n.counts.report() {
+		n.losses = append(n.losses, Loss{Field: quoted(field), Value: quoted(value), Kind: kind, Reason: reason})
+	}
 }
 
 func (n *node) warn(code, field, value, message string) {
-	n.warnings = append(n.warnings, Warning{Code: code, Field: field, Value: value, Message: message, Line: n.line})
+	if n.counts.report() {
+		n.warnings = append(n.warnings, Warning{Code: code, Field: quoted(field), Value: quoted(value), Message: message, Line: n.line})
+	}
+}
+
+// quoted is an original value as a report carries it. A report exists to be
+// read, and a value may be as long as the file (an attachment written into
+// an iCalendar property, a document pasted into a cell). Past MaxQuotedBytes
+// the value is cut at a character boundary and its full length is stated, so
+// what is shown is never mistaken for all of it.
+func quoted(value string) string {
+	if len(value) <= MaxQuotedBytes {
+		return value
+	}
+	cut := MaxQuotedBytes
+	for cut > 0 && !utf8.RuneStart(value[cut]) {
+		cut--
+	}
+	return value[:cut] + "… (" + strconv.Itoa(len(value)) + " bytes in all)"
+}
+
+// budget counts what one parse has produced so far. Every adapter makes its
+// items and its reports through it, so a limit is refused the moment it is
+// passed, while the file is still being read, and never after the whole of an
+// oversized file has been turned into nodes. Once a limit is passed nothing
+// more is kept: the adapter's loop sees the refusal and stops.
+type budget struct {
+	items   int
+	reports int
+	refusal *Refusal
+}
+
+// item counts one task or project and reports whether it is within the limit.
+func (b *budget) item() bool {
+	if b == nil {
+		return true
+	}
+	b.items++
+	if b.items > MaxItems && b.refusal == nil {
+		b.refusal = tooManyItems()
+	}
+	return b.refusal == nil
+}
+
+// report counts one loss or warning and reports whether it may be kept.
+func (b *budget) report() bool {
+	if b == nil {
+		return true
+	}
+	b.reports++
+	if b.reports > MaxReports && b.refusal == nil {
+		b.refusal = tooManyReports()
+	}
+	return b.refusal == nil
 }
 
 // document is one parsed file.
@@ -225,10 +319,20 @@ type document struct {
 	losses   []Loss
 	mapping  []MappingNote
 	columns  []ColumnMapping
+	counts   *budget
 }
 
 func (d *document) warn(code, field, value, message string, line int) {
-	d.warnings = append(d.warnings, Warning{Code: code, Field: field, Value: value, Message: message, Line: line})
+	if d.counts.report() {
+		d.warnings = append(d.warnings, Warning{Code: code, Field: quoted(field), Value: quoted(value), Message: message, Line: line})
+	}
+}
+
+// lose records something in the file that belongs to no item.
+func (d *document) lose(field, value, kind, reason string, line int) {
+	if d.counts.report() {
+		d.losses = append(d.losses, Loss{Field: quoted(field), Value: quoted(value), Kind: kind, Reason: reason, Line: line})
+	}
 }
 
 // parser is the context one format adapter reads in.
@@ -236,40 +340,103 @@ type parser struct {
 	options Options
 	env     Environment
 	order   temporal.Order
+	counts  *budget
+	// assumedZones is every zone a time was pinned to on an assumption, in
+	// the order first seen.
+	assumedZones []string
 }
 
-// parse reads the source in its declared or detected format. Detection is by
+// document starts the parsed file an adapter fills in.
+func (p *parser) document(mapping ...MappingNote) *document {
+	return &document{mapping: mapping, counts: p.counts}
+}
+
+// node makes one task or project and counts it against the item limit.
+func (p *parser) node(line int) *node {
+	p.counts.item()
+	return &node{line: line, counts: p.counts}
+}
+
+// over is the limit this parse has passed, if any. Every adapter checks it
+// once per row, line or item it reads.
+func (p *parser) over() *Refusal { return p.counts.refusal }
+
+// place files a child under its parent, or at the top level when parent is
+// nil, and refuses nesting deeper than the library allows as soon as it is
+// seen. The parent must already be placed.
+func (p *parser) place(doc *document, parent, child *node) {
+	depth := 0
+	if parent != nil {
+		depth = parent.depth
+		parent.children = append(parent.children, child)
+	} else {
+		doc.roots = append(doc.roots, child)
+	}
+	p.deepen(child, depth)
+}
+
+// deepen sets the depth of an item and of everything already under it.
+func (p *parser) deepen(item *node, parentDepth int) {
+	item.depth = parentDepth
+	if !item.project {
+		item.depth++
+		if item.depth > 1 && item.depth > p.env.MaxDepth && p.counts.refusal == nil {
+			p.counts.refusal = tooDeep(item, item.depth, p.env.MaxDepth)
+		}
+	}
+	for _, child := range item.children {
+		p.deepen(child, item.depth)
+	}
+}
+
+// Source is one file read and understood, before it is placed against a
+// library. Reading needs no library and no lock, so a caller reads first and
+// holds the library only for the planning and the write.
+type Source struct {
+	doc      *document
+	detected bool
+	options  Options
+	env      Environment
+	digest   [sha256.Size]byte
+}
+
+// Read parses the source in its declared or detected format. Detection is by
 // structure only and never falls back to "plain text": a file that matches
 // nothing is refused so a spreadsheet is not imported as one task per row of
 // commas.
-func parse(source []byte, options Options, env Environment) (*document, bool, *Refusal) {
+//
+// The limits are applied as the file is read. The size is checked before
+// anything else; items, losses, warnings and nesting are counted by the
+// adapter as it goes, and the first one passed ends the read.
+func Read(source []byte, options Options, env Environment) (*Source, *Refusal) {
 	if len(source) > MaxSourceBytes {
-		return nil, false, refuse(RefusalTooLarge,
+		return nil, refuse(RefusalTooLarge,
 			"the file is %d bytes; the largest import is %d bytes (8 MiB). Split it and import the parts.",
 			len(source), MaxSourceBytes)
 	}
+	read := &Source{options: options, env: env, digest: sha256.Sum256(source)}
 	if !utf8.Valid(source) {
-		return nil, false, refuse(RefusalMalformed, "the file is not valid UTF-8. Export or save it as UTF-8 and try again.")
+		return nil, refuse(RefusalMalformed, "the file is not valid UTF-8. Export or save it as UTF-8 and try again.")
 	}
 	source = bytes.TrimPrefix(source, []byte("\xef\xbb\xbf"))
 	switch options.DateOrder {
 	case "", "mdy", "dmy":
 	default:
-		return nil, false, refuse(RefusalInvalidOptions, "date_order must be mdy or dmy")
+		return nil, refuse(RefusalInvalidOptions, "date_order must be mdy or dmy")
 	}
-	format, detected := options.Format, false
+	format := options.Format
 	if format == "" {
 		format = detect(source)
-		detected = true
+		read.detected = true
 		if format == "" {
-			return nil, false, refuse(RefusalUnsupportedFormat,
+			return nil, refuse(RefusalUnsupportedFormat,
 				"could not tell which format this file is in. Declare one of: %s.", strings.Join(Formats, ", "))
 		}
 	}
 	if len(options.Columns) > 0 && format != FormatCSV {
-		return nil, false, refuse(RefusalInvalidOptions, "a column mapping applies only to the csv format")
+		return nil, refuse(RefusalInvalidOptions, "a column mapping applies only to the csv format")
 	}
-	p := &parser{options: options, env: env, order: temporal.OrderNamed(options.DateOrder)}
+	p := &parser{options: options, env: env, order: temporal.OrderNamed(options.DateOrder), counts: &budget{}}
 	var doc *document
 	var refusal *Refusal
 	switch format {
@@ -278,40 +445,36 @@ func parse(source []byte, options Options, env Environment) (*document, bool, *R
 	case FormatJSON:
 		doc, refusal = p.parseInterchange(source)
 	case FormatICS:
-		doc, refusal = p.parseICS(source)
+		doc, refusal = p.parseICS(string(source))
 	case FormatCSV:
 		doc, refusal = p.parseCSV(source)
 	case FormatText:
-		doc, refusal = p.parseText(source)
+		doc, refusal = p.parseText(string(source))
 	default:
-		return nil, false, refuse(RefusalUnsupportedFormat,
+		return nil, refuse(RefusalUnsupportedFormat,
 			"unknown format %q. Supported formats: %s.", format, strings.Join(Formats, ", "))
 	}
+	if refusal == nil {
+		refusal = p.over()
+	}
 	if refusal != nil {
-		return nil, false, refusal
+		return nil, refusal
+	}
+	if p.counts.items == 0 {
+		return nil, refuse(RefusalMalformed, "the file contains no tasks")
 	}
 	doc.format = format
-	count := 0
-	var walk func(nodes []*node) *Refusal
-	walk = func(nodes []*node) *Refusal {
-		for _, item := range nodes {
-			count++
-			if count > MaxItems {
-				return tooManyItems()
-			}
-			if refusal := walk(item.children); refusal != nil {
-				return refusal
-			}
-		}
-		return nil
-	}
-	if refusal := walk(doc.roots); refusal != nil {
-		return nil, false, refusal
-	}
-	if count == 0 {
-		return nil, false, refuse(RefusalMalformed, "the file contains no tasks")
-	}
-	return doc, detected, nil
+	read.doc = doc
+	return read, nil
+}
+
+// Format is the format the source was read as.
+func (s *Source) Format() string { return s.doc.format }
+
+// Token is the token of the proposal this source makes against a library at
+// the given revision.
+func (s *Source) Token(revision string) string {
+	return tokenFor(s.digest, s.options, s.env, revision)
 }
 
 // detect names a format from the file's structure, or "" when none fits.
@@ -323,7 +486,13 @@ func detect(source []byte) string {
 	if trimmed[0] == '{' {
 		return FormatJSON
 	}
-	upper := bytes.ToUpper(trimmed)
+	// Only the opening is compared: folding the case of a whole file to read
+	// its first word would copy all of it.
+	opening := trimmed
+	if len(opening) > len("BEGIN:VCALENDAR") {
+		opening = opening[:len("BEGIN:VCALENDAR")]
+	}
+	upper := bytes.ToUpper(opening)
 	if bytes.HasPrefix(upper, []byte("BEGIN:VCALENDAR")) || bytes.HasPrefix(upper, []byte("BEGIN:VTODO")) {
 		return FormatICS
 	}
@@ -349,36 +518,34 @@ func detect(source []byte) string {
 			return FormatCSV
 		}
 	}
-	if textStructured(trimmed) {
+	if textStructured(string(trimmed)) {
 		return FormatText
 	}
 	return ""
 }
 
 // Token binds a proposal to the exact source bytes, the options, the reader's
-// day and zone, the nesting limit and the library revision. Every part is
-// length-prefixed so no two inputs can be re-split into the same digest.
+// day and zone, the nesting limit and the library revision. The bytes enter
+// as their digest, so a caller that has read a source can name its token for
+// any revision without hashing the file again.
 func Token(source []byte, options Options, env Environment, revision string) string {
+	return tokenFor(sha256.Sum256(source), options, env, revision)
+}
+
+func tokenFor(digest [sha256.Size]byte, options Options, env Environment, revision string) string {
 	columns := make([]string, 0, len(options.Columns))
 	for field, column := range options.Columns {
 		columns = append(columns, field+"="+column)
 	}
 	sort.Strings(columns)
+	// One JSON array: every part is delimited, so no two inputs can be
+	// re-split into the same text.
 	settings, _ := json.Marshal([]any{
 		tokenVersion, options.Format, options.Into, columns, options.DateOrder,
-		env.Today.ISO(), env.Timezone, env.MaxDepth, revision,
+		env.Today.ISO(), env.Timezone, env.MaxDepth, revision, hex.EncodeToString(digest[:]),
 	})
-	digest := sha256.New()
-	for _, part := range [][]byte{settings, source} {
-		var header [8]byte
-		size := uint64(len(part))
-		for index := 0; index < 8; index++ {
-			header[index] = byte(size >> (8 * (7 - index)))
-		}
-		digest.Write(header[:])
-		digest.Write(part)
-	}
-	return tokenVersion + "." + hex.EncodeToString(digest.Sum(nil))
+	sum := sha256.Sum256(settings)
+	return tokenVersion + "." + hex.EncodeToString(sum[:])
 }
 
 // FormatLabel is the name a person reads for a format.

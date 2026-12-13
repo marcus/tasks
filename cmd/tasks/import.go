@@ -9,14 +9,23 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/marcus/tasks/internal/application"
 	"github.com/marcus/tasks/internal/importer"
 	"github.com/marcus/tasks/internal/store"
 )
 
 const importUsage = "usage: tasks import preview <file|-> [--format " + importFormatList + "] [--into <section>]\n" +
-	"                            [--column field=Header]... [--date-order mdy|dmy] [--json]\n" +
-	"       tasks import apply <file|-> --token TOKEN [the same options as the preview]\n" +
-	"                            [--select REF,REF,...] [--duplicates skip|keep] [--completed include|exclude] [--json]"
+	"                            [--column field=Header]... [--date-order mdy|dmy]\n" +
+	"                            [--select REF,REF,...] [--duplicates skip|keep] [--completed include|exclude]\n" +
+	"                            [--ancestors carry|flat] [--json]\n" +
+	"       tasks import apply <file|-> --token TOKEN [the same options as the preview] [--json]\n" +
+	"\n" +
+	"A preview with --select says what applying that choice does with every item and where\n" +
+	"each lands. A chosen item whose parent is not chosen brings the parent along as an open\n" +
+	"container (--ancestors carry, the default); --ancestors flat leaves the parents out.\n" +
+	"The token is the same for any choice. It stops matching when the library, the file, the\n" +
+	"options or the day change. Undo puts the library back as it was, so after `tasks undo`\n" +
+	"the same token applies again: undoing an import does not use the proposal up."
 
 const importFormatList = "todoist|json|ics|csv|text"
 
@@ -39,7 +48,7 @@ func (s *surfaceContext) importTasks(args []string) int {
 	apply := args[0] == "apply"
 	rest := args[1:]
 	values := map[string]string{}
-	for _, flag := range []string{"--format", "--into", "--date-order", "--token", "--select", "--duplicates", "--completed"} {
+	for _, flag := range []string{"--format", "--into", "--date-order", "--token", "--select", "--duplicates", "--completed", "--ancestors"} {
 		value, remaining, present, status := takeFlagValue(rest, flag)
 		if status != 0 {
 			return status
@@ -61,10 +70,8 @@ func (s *surfaceContext) importTasks(args []string) int {
 		return abort(importUsage)
 	}
 	if !apply {
-		for _, flag := range []string{"--token", "--select", "--duplicates", "--completed"} {
-			if _, given := values[flag]; given {
-				return abort(flag + " belongs to `tasks import apply`\n" + importUsage)
-			}
+		if _, given := values["--token"]; given {
+			return abort("--token belongs to `tasks import apply`\n" + importUsage)
 		}
 	} else if values["--token"] == "" {
 		return abort("tasks import apply needs the --token a preview printed\n" + importUsage)
@@ -84,6 +91,12 @@ func (s *surfaceContext) importTasks(args []string) int {
 	}
 	for _, pair := range columns {
 		given = append(given, "--column", pair)
+	}
+	// The choice is part of what was previewed, so the command carries it.
+	for _, flag := range []string{"--select", "--duplicates", "--completed", "--ancestors"} {
+		if value, present := values[flag]; present {
+			given = append(given, flag, value)
+		}
 	}
 	for _, pair := range columns {
 		field, header, found := strings.Cut(pair, "=")
@@ -112,18 +125,17 @@ func (s *surfaceContext) importTasks(args []string) int {
 		return status
 	}
 	request := store.ImportRequest{Source: source, Options: options, Apply: apply, Token: values["--token"]}
-	if apply {
-		if selected, given := values["--select"]; given {
-			request.Selection.Refs = []string{}
-			for _, ref := range strings.Split(selected, ",") {
-				if ref = strings.TrimSpace(ref); ref != "" {
-					request.Selection.Refs = append(request.Selection.Refs, ref)
-				}
+	if selected, given := values["--select"]; given {
+		request.Selection.Refs = []string{}
+		for _, ref := range strings.Split(selected, ",") {
+			if ref = strings.TrimSpace(ref); ref != "" {
+				request.Selection.Refs = append(request.Selection.Refs, ref)
 			}
 		}
-		request.Selection.Duplicates = values["--duplicates"]
-		request.Selection.Completed = values["--completed"]
 	}
+	request.Selection.Duplicates = values["--duplicates"]
+	request.Selection.Completed = values["--completed"]
+	request.Selection.Ancestors = values["--ancestors"]
 	result := app.Import(request)
 	if !result.OK() {
 		message := defaultText(result.FirstError(), "could not import the file")
@@ -195,28 +207,8 @@ func readImportSource(path string) ([]byte, error) {
 }
 
 func importAppliedJSON(result store.ImportResult) int {
-	ids := []string{}
-	tasks, projects := 0, 0
-	for _, created := range result.Created {
-		ids = append(ids, created.ID)
-		if created.Kind == "project" {
-			projects++
-		} else {
-			tasks++
-		}
-	}
 	raw, err := json.Marshal(map[string]any{
-		"data": map[string]any{
-			"format":           result.Proposal.Format,
-			"created":          result.Created,
-			"created_ids":      ids,
-			"created_headings": result.Headings,
-			"skipped":          result.Skipped,
-			"counts": map[string]int{
-				"created": len(result.Created), "created_tasks": tasks, "created_projects": projects,
-				"skipped": len(result.Skipped),
-			},
-		},
+		"data": application.ImportApplied(result),
 		"meta": map[string]any{"store_revision": result.StoreRevision, "changed": result.Changed()},
 	})
 	if err != nil {
@@ -281,8 +273,14 @@ func printImportPreview(proposal importer.Proposal, applyArgs []string) {
 			}
 			line += importWhen("start", item.Scheduled) + importWhen("due", item.Deadline)
 			if item.Recurrence != nil {
+				// A repeat counted from completion has no dates of its own;
+				// the three shown are what on-time completion would give.
+				assumed := ""
+				if item.Recurrence.FromCompletion {
+					assumed = " if each is completed on the day it is due"
+				}
 				line += "  repeats " + item.Recurrence.Rule + " (" + item.Recurrence.Description +
-					"; next " + strings.Join(item.Recurrence.Next, ", ") + ")"
+					"; next " + strings.Join(item.Recurrence.Next, ", ") + assumed + ")"
 			}
 			for _, tag := range item.Tags {
 				line += " +" + importVisible(strings.TrimPrefix(tag, "+"))
@@ -297,6 +295,17 @@ func printImportPreview(proposal importer.Proposal, applyArgs []string) {
 			default:
 				line += "  — duplicate of item " + *item.Duplicate.MatchedRef + " in this file"
 			}
+		}
+		// What applying the previewed choice does with the item, where that
+		// is not simply "created where the outline shows it".
+		switch outcome := item.Outcome; {
+		case outcome.Action == importer.ActionCarry:
+			line += "  — brought along to hold what is under it: created open, with its title only (" +
+				strings.ReplaceAll(*outcome.Reason, "_", " ") + ")"
+		case outcome.Action == importer.ActionSkip && item.Duplicate == nil:
+			line += "  — not imported (" + strings.ReplaceAll(*outcome.Reason, "_", " ") + ")"
+		case outcome.Detached && outcome.Under != nil:
+			line += "  — lands under " + importQuoted(outcome.Under.Title) + ", away from its parent in the file"
 		}
 		out(line)
 		for _, loss := range item.Losses {
@@ -322,8 +331,17 @@ func printImportPreview(proposal importer.Proposal, applyArgs []string) {
 			if loss.Kind == importer.LossChanged {
 				verb = "changed"
 			}
-			out(fmt.Sprintf("  %-14s %4d× %s — %s (for example %s)", importVisible(loss.Field), loss.Count, verb,
-				importVisible(loss.Reason), importQuoted(loss.Example)))
+			// One reason is said on the field's own line. Several are listed
+			// beneath it, each with how often and an example of its own.
+			if len(loss.Reasons) == 1 {
+				out(fmt.Sprintf("  %-14s %4d× %s — %s (for example %s)", importVisible(loss.Field), loss.Count, verb,
+					importVisible(loss.Reasons[0].Reason), importQuoted(loss.Reasons[0].Example)))
+				continue
+			}
+			out(fmt.Sprintf("  %-14s %4d× %s, for %d reasons:", importVisible(loss.Field), loss.Count, verb, len(loss.Reasons)))
+			for _, reason := range loss.Reasons {
+				out(fmt.Sprintf("  %-14s %4d× %s (for example %s)", "", reason.Count, importVisible(reason.Reason), importQuoted(reason.Example)))
+			}
 		}
 	}
 	if len(proposal.Warnings) > 0 {
@@ -339,6 +357,16 @@ func printImportPreview(proposal importer.Proposal, applyArgs []string) {
 			counts.Duplicates, counts.DuplicatesInLibrary, counts.DuplicatesInFile))
 	}
 	out(fmt.Sprintf("Applying creates %d of %s. Nothing has been written.", counts.WillCreate, pluralize(counts.Items, "item")))
+	if counts.WillCarry > 0 {
+		out(fmt.Sprintf("%d of those %s not chosen and %s, so what was chosen keeps its place. Pass --ancestors flat to leave %s out.",
+			counts.WillCarry, pluralWord(counts.WillCarry, "is a parent that was", "are parents that were"),
+			pluralWord(counts.WillCarry, "is brought along as an open container", "are brought along as open containers"),
+			pluralWord(counts.WillCarry, "it", "them")))
+	}
+	if counts.WillDetach > 0 {
+		out(fmt.Sprintf("%s away from %s parent in the file, because the parent is not imported (--ancestors flat).",
+			pluralWord(counts.WillDetach, "1 item lands", fmt.Sprintf("%d items land", counts.WillDetach)), pluralWord(counts.WillDetach, "its", "their")))
+	}
 	out("")
 	words := []string{"tasks", "import", "apply"}
 	for _, word := range applyArgs {
@@ -348,15 +376,16 @@ func printImportPreview(proposal importer.Proposal, applyArgs []string) {
 	out("  " + strings.Join(append(words, "--token", proposal.Token), " "))
 }
 
-func printImportApplied(result store.ImportResult) {
-	tasks, projects := 0, 0
-	for _, created := range result.Created {
-		if created.Kind == "project" {
-			projects++
-		} else {
-			tasks++
-		}
+func pluralWord(count int, one, many string) string {
+	if count == 1 {
+		return one
 	}
+	return many
+}
+
+func printImportApplied(result store.ImportResult) {
+	counts := application.ImportApplied(result)["counts"].(map[string]int)
+	tasks, projects := counts["created_tasks"], counts["created_projects"]
 	reasons := map[string]int{}
 	order := []string{}
 	for _, skipped := range result.Skipped {
@@ -383,6 +412,38 @@ func printImportApplied(result store.ImportResult) {
 	}
 	out(fmt.Sprintf("imported %s from %s%s. `tasks undo` reverts all of it.",
 		created, importer.FormatLabel(result.Proposal.Format), skipped))
+	// Where the result is not what the outline alone would suggest, say so:
+	// parents that came along unasked, and items that lost their parent.
+	titles := map[string]string{}
+	for _, item := range result.Proposal.Items {
+		titles[item.Ref] = item.Title
+	}
+	carried, detached := []string{}, []string{}
+	for _, entry := range result.Created {
+		if entry.Carried {
+			carried = append(carried, importQuoted(titles[entry.Ref]))
+		}
+		if entry.Detached {
+			detached = append(detached, importQuoted(titles[entry.Ref]))
+		}
+	}
+	if len(carried) > 0 {
+		out(fmt.Sprintf("%d of those %s not chosen and came along as %s, with the title only, to hold what was: %s.",
+			len(carried), pluralWord(len(carried), "is a parent that was", "are parents that were"),
+			pluralWord(len(carried), "an open container", "open containers"), importSome(carried)))
+	}
+	if len(detached) > 0 {
+		out(fmt.Sprintf("%d landed away from %s parent in the file, because the parent was not imported: %s.",
+			len(detached), pluralWord(len(detached), "its", "their"), importSome(detached)))
+	}
+}
+
+// importSome lists the first few of a set of titles and counts the rest.
+func importSome(titles []string) string {
+	if len(titles) <= 5 {
+		return strings.Join(titles, ", ")
+	}
+	return strings.Join(titles[:5], ", ") + fmt.Sprintf(" and %d more", len(titles)-5)
 }
 
 // importVisible makes text from someone else's file safe to print on a
@@ -424,24 +485,11 @@ func importEscape(out *strings.Builder, char rune) {
 		out.WriteString(`\n`)
 	case char == '\t':
 		out.WriteString(`\t`)
-	case unicode.IsControl(char), importHidden(char):
+	case unicode.IsControl(char), importer.Hidden(char), char == 0x2028, char == 0x2029:
 		fmt.Fprintf(out, "\\u{%x}", char)
 	default:
 		out.WriteRune(char)
 	}
-}
-
-// importHidden is a character that changes how the text around it is shown
-// without being visible itself: the bidirectional controls, invisible
-// separators and the byte order mark.
-func importHidden(char rune) bool {
-	switch {
-	case char == 0x061c, char == 0x200b, char == 0x200e, char == 0x200f, char == 0x2060, char == 0xfeff:
-		return true
-	case char >= 0x202a && char <= 0x202e, char >= 0x2066 && char <= 0x2069:
-		return true
-	}
-	return false
 }
 
 // importShellWord quotes one word of a printed command for a POSIX shell.

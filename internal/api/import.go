@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/marcus/tasks/internal/application"
 	"github.com/marcus/tasks/internal/importer"
@@ -35,7 +36,52 @@ func ImportPath(path string) bool {
 	return path == importPreviewPath || path == importApplyPath
 }
 
-var importFields = []string{"source", "format", "into", "columns", "date_order"}
+var importFields = []string{"source", "format", "into", "columns", "date_order", "select"}
+
+// defaultImportLimit is how many import requests are read at once. Each may
+// carry a body of sixteen megabytes and is held whole while it is parsed, so
+// without a bound a handful of slow or simultaneous requests would hold
+// several times that. Two is enough for one person and one tool; a third is
+// told to come back in a moment instead of being queued behind them.
+const defaultImportLimit = 2
+
+// importSlots is the budget of import requests being read or worked on.
+type importSlots struct {
+	mu    sync.Mutex
+	limit int
+	open  int
+}
+
+func newImportSlots(limit int) *importSlots {
+	if limit <= 0 {
+		limit = defaultImportLimit
+	}
+	return &importSlots{limit: limit}
+}
+
+// acquire takes a slot before any of the body is read, or refuses.
+func (i *importSlots) acquire() (func(), error) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if i.open >= i.limit {
+		return nil, errorWith(503, "unavailable",
+			"Too many imports are being read at once; try again in a moment.").
+			withDetails(pairDetails(
+				detailPair{Key: "reason", Value: "import_limit"},
+				detailPair{Key: "limit", Value: i.limit},
+			)).
+			withHeader("retry-after", "1")
+	}
+	i.open++
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			i.mu.Lock()
+			i.open--
+			i.mu.Unlock()
+		})
+	}, nil
+}
 
 func (s *Server) importTasks(request *http.Request, apply bool) (response, error) {
 	if _, err := queryParams(request); err != nil {
@@ -44,6 +90,12 @@ func (s *Server) importTasks(request *http.Request, apply bool) (response, error
 	if mediaType(request) != "application/json" {
 		return response{}, errorOf(415, "unsupported_media_type")
 	}
+	// The slot is taken before the body is read: the body is the memory.
+	release, err := s.imports.acquire()
+	if err != nil {
+		return response{}, err
+	}
+	defer release()
 	raw, err := readBodyWithin(request, importBodyLimit)
 	if err != nil {
 		return response{}, err
@@ -57,7 +109,7 @@ func (s *Server) importTasks(request *http.Request, apply bool) (response, error
 	}
 	allowed := importFields
 	if apply {
-		allowed = append(append([]string{}, importFields...), "token", "select")
+		allowed = append(append([]string{}, importFields...), "token")
 	}
 	if err := rejectUnknownFields(body, allowed); err != nil {
 		return response{}, err
@@ -92,34 +144,36 @@ func (s *Server) importTasks(request *http.Request, apply bool) (response, error
 			return response{}, validationError(reason("token", "must be the token of the proposal being applied"))
 		}
 		command.Token = token
-		if body.has("select") && !body.isNull("select") {
-			selection, ok := body.object("select")
+	}
+	// The selection is read for a preview as well: a preview states what
+	// applying that selection would do with every item.
+	if body.has("select") && !body.isNull("select") {
+		selection, ok := body.object("select")
+		if !ok {
+			return response{}, validationError(reason("select", "must be an object"))
+		}
+		if err := rejectUnknownFields(selection, []string{"refs", "duplicates", "completed", "ancestors"}); err != nil {
+			return response{}, err
+		}
+		if selection.has("refs") && !selection.isNull("refs") {
+			refs, ok := selection.stringList("refs")
 			if !ok {
-				return response{}, validationError(reason("select", "must be an object"))
+				return response{}, validationError(reason("select.refs", "must be a list of proposal refs"))
 			}
-			if err := rejectUnknownFields(selection, []string{"refs", "duplicates", "completed"}); err != nil {
-				return response{}, err
+			command.Selection.Refs = refs
+		}
+		for _, field := range []struct {
+			name   string
+			target *string
+		}{{"duplicates", &command.Selection.Duplicates}, {"completed", &command.Selection.Completed}, {"ancestors", &command.Selection.Ancestors}} {
+			if !selection.has(field.name) || selection.isNull(field.name) {
+				continue
 			}
-			if selection.has("refs") && !selection.isNull("refs") {
-				refs, ok := selection.stringList("refs")
-				if !ok {
-					return response{}, validationError(reason("select.refs", "must be a list of proposal refs"))
-				}
-				command.Selection.Refs = refs
+			value, ok := selection.text(field.name)
+			if !ok {
+				return response{}, validationError(reason("select."+field.name, "must be a string"))
 			}
-			for _, field := range []struct {
-				name   string
-				target *string
-			}{{"duplicates", &command.Selection.Duplicates}, {"completed", &command.Selection.Completed}} {
-				if !selection.has(field.name) || selection.isNull(field.name) {
-					continue
-				}
-				value, ok := selection.text(field.name)
-				if !ok {
-					return response{}, validationError(reason("select."+field.name, "must be a string"))
-				}
-				*field.target = value
-			}
+			*field.target = value
 		}
 	}
 
@@ -137,25 +191,8 @@ func (s *Server) importTasks(request *http.Request, apply bool) (response, error
 	var data any = result.Proposal
 	changed := false
 	if apply {
-		ids := []string{}
-		tasks, projects := 0, 0
-		for _, created := range result.Created {
-			ids = append(ids, created.ID)
-			if created.Kind == "project" {
-				projects++
-			} else {
-				tasks++
-			}
-		}
 		changed = result.Changed()
-		data = map[string]any{
-			"format": result.Proposal.Format, "created": result.Created, "created_ids": ids,
-			"created_headings": result.Headings, "skipped": result.Skipped,
-			"counts": map[string]int{
-				"created": len(result.Created), "created_tasks": tasks, "created_projects": projects,
-				"skipped": len(result.Skipped),
-			},
-		}
+		data = application.ImportApplied(result)
 	}
 	encoded, err := json.Marshal(data)
 	if err != nil {

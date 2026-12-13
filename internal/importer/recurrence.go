@@ -34,6 +34,11 @@ type ruleDay struct {
 	day     string // mon..sun
 }
 
+// maxRuleBytes is the longest rule text that is read at all. A real rule is
+// a few dozen bytes; splitting an enormous one into its parts would cost
+// many times its size before any part could be judged.
+const maxRuleBytes = 1024
+
 var ruleWeekdays = map[string]string{
 	"MO": "mon", "TU": "tue", "WE": "wed", "TH": "thu", "FR": "fri", "SA": "sat", "SU": "sun",
 }
@@ -42,6 +47,9 @@ var ruleWeekdays = map[string]string{
 // "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE". A part it cannot read is kept in
 // `other`, which makes the rule unmappable rather than silently simpler.
 func parseRRule(value string) (rule, error) {
+	if len(value) > maxRuleBytes {
+		return rule{}, fmt.Errorf("the rule is %d bytes long, and a repeat rule is far shorter", len(value))
+	}
 	parsed := rule{interval: 1}
 	for _, part := range strings.Split(strings.TrimSpace(value), ";") {
 		if part == "" {
@@ -307,7 +315,11 @@ func (r rule) describe() string {
 
 // applyRules attaches the item's repeat, or records why it could not.
 // `field` is the source's own name for the repeat, quoted in every loss.
-func (p *parser) applyRules(item *node, field string, rules []rule) {
+//
+// `rules` holds at most the first two rules of the item and `more` counts
+// the rest: a task takes one repeat, so two are enough to say there are
+// several, and a file may give one item any number.
+func (p *parser) applyRules(item *node, field string, rules []rule, more int) {
 	if len(rules) == 0 {
 		return
 	}
@@ -316,8 +328,11 @@ func (p *parser) applyRules(item *node, field string, rules []rule) {
 		described = append(described, entry.describe())
 	}
 	source := strings.Join(described, " + ")
+	if more > 0 {
+		source += " + " + strconv.Itoa(more) + " more"
+	}
 	if len(rules) > 1 {
-		item.lose(field, source, LossDropped, "Tasks holds one repeat per task; this one has "+strconv.Itoa(len(rules)))
+		item.lose(field, source, LossDropped, "Tasks holds one repeat per task; this one has several")
 		return
 	}
 	only := rules[0]
@@ -374,18 +389,97 @@ func (p *parser) setRecurrence(item *node, field, source, cookie string) bool {
 		return false
 	}
 	date, _ := temporal.ParseDate(anchor.Date)
-	if steady, day := steadyCookie(cookie, date); steady != cookie {
-		cookie = steady
-		item.warn(WarnRecurrenceClamp, field, source,
-			"in a year or month without day "+day+" Tasks uses the last day of that month")
-	}
+	base := cookie
+	cookie, _ = steadyCookie(cookie, date)
 	next, err := nextDates(cookie, date, p.env.Today, 3)
 	if err != nil {
 		item.lose(field, source, LossDropped, "Tasks cannot reach a next date for it: "+err.Error())
 		return false
 	}
-	item.recur = &recurrence{source: source, cookie: cookie, next: next}
+	item.recur = &recurrence{source: source, cookie: cookie, next: next, fromCompletion: strings.HasPrefix(cookie, ".+")}
+	p.reportShortMonths(item, field, source, cookie)
+	p.reportAnchor(item, field, base, next)
 	return true
+}
+
+var (
+	monthlyCookie = regexp.MustCompile(`\A\d*m:(.+)\z`)
+	leapDayCookie = regexp.MustCompile(`\A\d*y:02-29\z`)
+)
+
+// rfcFields are the repeat fields whose source is an iCalendar rule, so what
+// the source does in a month without the day is known: it skips it.
+var rfcFields = map[string]bool{"RRULE": true, "@repeat-rule": true}
+
+// reportShortMonths says what a repeat on day 29, 30 or 31, or on 29
+// February, does where the day does not exist. Tasks moves it to the last
+// day of that month. iCalendar skips the month, so for a rule read from one
+// the task comes up more often here than it did there. That is a different
+// series of dates, so it is a changed value on the item and not only a
+// remark. For a format that does not say what it does, the report says what
+// Tasks does and that the file leaves the rest open.
+func (p *parser) reportShortMonths(item *node, field, source, cookie string) {
+	missing, lands := "", "the last day of that month"
+	if match := monthlyCookie.FindStringSubmatch(cookie); match != nil {
+		day := ""
+		for _, spec := range strings.Split(match[1], ",") {
+			if number, err := strconv.Atoi(spec); err == nil && number > 28 && spec > day {
+				day = spec
+			}
+		}
+		if day != "" {
+			missing = "a month that has no day " + day
+		}
+	} else if leapDayCookie.MatchString(cookie) {
+		missing, lands = "a year that has no 29 February", "28 February"
+	}
+	if missing == "" {
+		return
+	}
+	reason := "in " + missing + " Tasks uses " + lands + "; the file does not say whether the source skips it instead"
+	if rfcFields[field] {
+		reason = "iCalendar skips " + missing + "; Tasks uses " + lands + " instead, so the task comes up there too"
+	}
+	item.lose(field, source, LossChanged, reason)
+}
+
+// reportAnchor says when Tasks will repeat a task from a different date than
+// the source does. Tasks rolls the deadline and moves the start date with
+// it; iCalendar, and the formats modelled on it, roll the start date and move
+// the deadline with it. For a plain interval of days or weeks the two give
+// the same dates and nothing is reported. Where they differ, both dates and
+// both series are stated.
+//
+// `base` is the repeat before it was pinned to the deadline's day of the
+// month, and `tasks` is the deadlines Tasks will produce.
+func (p *parser) reportAnchor(item *node, field, base string, tasks []string) {
+	if item.repeatsFrom == "" || item.start == nil || item.due == nil || strings.HasPrefix(base, ".+") {
+		return
+	}
+	start, startOK := temporal.ParseDate(item.start.Date)
+	due, dueOK := temporal.ParseDate(item.due.Date)
+	if !startOK || !dueOK || start == due {
+		return
+	}
+	offset := due.Sub(start)
+	cookie, _ := steadyCookie(base, start)
+	starts, err := nextDates(cookie, start, p.env.Today.AddDays(-offset), len(tasks))
+	if err != nil {
+		return
+	}
+	source := make([]string, 0, len(starts))
+	for _, text := range starts {
+		date, _ := temporal.ParseDate(text)
+		source = append(source, date.AddDays(offset).ISO())
+	}
+	if strings.Join(source, ",") == strings.Join(tasks, ",") {
+		return
+	}
+	item.lose(field+" anchor",
+		item.repeatsFrom+" "+item.start.Date+" and deadline "+item.due.Date+": deadlines "+strings.Join(source, ", ")+
+			" counted from "+item.repeatsFrom+", "+strings.Join(tasks, ", ")+" in Tasks",
+		LossChanged,
+		"the source repeats from the start date and Tasks repeats from the deadline, which gives different dates for this rule")
 }
 
 var catchUpCookie = regexp.MustCompile(`\A\+\+(\d{1,6})([dwmy])\z`)

@@ -16,14 +16,44 @@ type Selection struct {
 	Duplicates string
 	// Completed is "include" (the default) or "exclude".
 	Completed string
+	// Ancestors is what happens to the parents of an imported item that are
+	// not imported themselves. "carry" (the default) creates each one as an
+	// open container, with its title only, so the item keeps its place.
+	// "flat" files the item under the nearest parent that is imported or
+	// already exists, and failing that at the destination.
+	Ancestors string
 }
 
-// Created is one record an import wrote.
+// view is the selection with its defaults spelled out.
+func (s Selection) view() SelectionView {
+	view := SelectionView{Refs: s.Refs, Duplicates: "skip", Completed: "include", Ancestors: "carry"}
+	if s.Duplicates != "" {
+		view.Duplicates = s.Duplicates
+	}
+	if s.Completed != "" {
+		view.Completed = s.Completed
+	}
+	if s.Ancestors != "" {
+		view.Ancestors = s.Ancestors
+	}
+	return view
+}
+
+// Created is one record an import wrote. ParentID is the record it is filed
+// under and ParentRef the proposal item that record came from, when it is
+// one of this import's. Carried marks a parent that was not imported as
+// itself and was created, open and with its title only, to hold an imported
+// item; CarriedFor is why it was not imported as itself. Detached marks an
+// item filed away from its parent in the source.
 type Created struct {
-	Ref      string `json:"ref"`
-	ID       string `json:"id"`
-	Kind     string `json:"kind"`
-	ParentID string `json:"parent_id"`
+	Ref        string  `json:"ref"`
+	ID         string  `json:"id"`
+	Kind       string  `json:"kind"`
+	ParentID   string  `json:"parent_id"`
+	ParentRef  *string `json:"parent_ref"`
+	Carried    bool    `json:"carried"`
+	CarriedFor string  `json:"carried_for,omitempty"`
+	Detached   bool    `json:"detached"`
 }
 
 // Skipped is one proposal item an import did not write, and why.
@@ -60,10 +90,13 @@ type Build struct {
 // `live` must be the records the plan was made against; `mint` returns an id
 // not used anywhere in the library or earlier in this build.
 //
-// A skipped item never drops its descendants. A new task whose parent is not
-// imported is filed under what that parent stands for — the existing task or
-// project it duplicates — or, failing that, under the nearest imported
-// ancestor, and finally under the destination.
+// A skipped item never drops its descendants, and an imported item keeps its
+// place. A new task whose parent is not imported is filed under what that
+// parent stands for (the existing task or project it duplicates). A parent
+// that stands for nothing is carried: created as an open container with its
+// title only, and reported as carried. Only a selection that asks for "flat"
+// files the task under the nearest ancestor that is imported or exists, and
+// finally under the destination; those items are reported as detached.
 func (p *Plan) Build(selection Selection, live []record.Record, mint func() string) (*Build, *Refusal) {
 	switch selection.Duplicates {
 	case "", "skip", "keep":
@@ -74,6 +107,11 @@ func (p *Plan) Build(selection Selection, live []record.Record, mint func() stri
 	case "", "include", "exclude":
 	default:
 		return nil, refuse(RefusalInvalidOptions, "completed must be include or exclude")
+	}
+	switch selection.Ancestors {
+	case "", "carry", "flat":
+	default:
+		return nil, refuse(RefusalInvalidOptions, "ancestors must be carry or flat")
 	}
 	var chosen map[string]bool
 	if selection.Refs != nil {
@@ -124,6 +162,29 @@ func (p *Plan) Build(selection Selection, live []record.Record, mint func() stri
 		}
 	}
 
+	// An item that is being created needs its parent. A parent that is not
+	// created itself either stands for something (an existing record, or an
+	// earlier item of the file it repeats) or is carried. Walking backwards
+	// settles a child before its parent, so a chain of parents is carried
+	// from the item up.
+	carried := make([]string, len(p.entries)) // why a carried entry was not imported as itself
+	needed := make([]bool, len(p.entries))
+	for index := len(p.entries) - 1; index >= 0; index-- {
+		current := p.entries[index]
+		if needed[index] && reasons[index] != "" {
+			switch {
+			case current.host != "":
+			case current.twin != nil:
+				needed[current.twin.index] = true
+			case selection.Ancestors != "flat":
+				carried[index], reasons[index] = reasons[index], ""
+			}
+		}
+		if reasons[index] == "" && current.parent != nil {
+			needed[current.parent.index] = true
+		}
+	}
+
 	index := indexLibrary(Library{Live: live})
 	build := &Build{Created: []Created{}, Skipped: []Skipped{}, Headings: []CreatedHeading{}}
 	ids := make([]string, len(p.entries)) // new id of a created entry
@@ -141,19 +202,23 @@ func (p *Plan) Build(selection Selection, live []record.Record, mint func() stri
 		return id
 	}
 
-	// target resolves what a skipped or created ancestor stands for.
+	// stands resolves what an ancestor stands for: the record created for
+	// it, the earlier item of the file it repeats, or the existing record it
+	// duplicates. That holds whether or not the ancestor was chosen: an item
+	// under a task that already exists belongs under that task.
 	var stands func(current *entry) (string, bool)
 	stands = func(current *entry) (string, bool) {
 		switch {
 		case ids[current.index] != "":
 			return ids[current.index], true
-		case current.twin != nil && (reasons[current.index] == SkipDuplicate || reasons[current.index] == SkipMerged):
+		case current.twin != nil:
 			return stands(current.twin)
-		case current.host != "" && (reasons[current.index] == SkipDuplicate || reasons[current.index] == SkipMerged):
+		case current.host != "":
 			return current.host, true
 		}
 		return "", false
 	}
+	detached := make([]bool, len(p.entries))
 
 	for position, current := range p.entries {
 		if reasons[position] != "" {
@@ -181,7 +246,11 @@ func (p *Plan) Build(selection Selection, live []record.Record, mint func() stri
 			} else {
 				parentDepth = newDepth[id]
 			}
+			detached[position] = ancestor != current.parent
 			break
+		}
+		if parentID == "" && current.parent != nil {
+			detached[position] = true
 		}
 		if parentID == "" {
 			switch {
@@ -201,13 +270,17 @@ func (p *Plan) Build(selection Selection, live []record.Record, mint func() stri
 			if depth > 1 && depth > p.env.MaxDepth {
 				return nil, refuseAt(item.line, RefusalTooDeep,
 					"\"%s\" would be nested %d tasks deep and this library allows %d (max_depth). Raise the limit or choose a different selection; nothing was imported.",
-					item.title, depth, p.env.MaxDepth)
+					quoted(item.title), depth, p.env.MaxDepth)
 			}
 		}
 		id := mint()
 		ids[position], parents[position] = id, parentID
 		newDepth[id] = depth
-		rows[position] = p.record(current, id, parentID)
+		if carried[position] != "" {
+			rows[position] = p.container(current, id, parentID)
+		} else {
+			rows[position] = p.record(current, id, parentID)
+		}
 	}
 
 	// A project whose new tasks were all filed elsewhere — under the existing
@@ -226,6 +299,16 @@ func (p *Plan) Build(selection Selection, live []record.Record, mint func() stri
 		}
 		filed[parents[position]]--
 		ids[position], reasons[position] = "", SkipEmpty
+		if carried[position] != "" {
+			// A container made for nothing goes back to why it was skipped.
+			reasons[position] = carried[position]
+		}
+	}
+	owners := map[string]int{} // new id → the entry it was created for
+	for position := range p.entries {
+		if ids[position] != "" {
+			owners[ids[position]] = position
+		}
 	}
 	kept := build.Headings[:0]
 	for _, made := range build.Headings {
@@ -243,7 +326,12 @@ func (p *Plan) Build(selection Selection, live []record.Record, mint func() stri
 		if current.node.project {
 			kind = "project"
 		}
-		build.Created = append(build.Created, Created{Ref: current.ref, ID: ids[position], Kind: kind, ParentID: parents[position]})
+		created := Created{Ref: current.ref, ID: ids[position], Kind: kind, ParentID: parents[position],
+			Carried: carried[position] != "", CarriedFor: carried[position], Detached: detached[position]}
+		if owner, isNew := owners[parents[position]]; isNew {
+			created.ParentRef = &p.entries[owner].ref
+		}
+		build.Created = append(build.Created, created)
 	}
 
 	// Group the new records by the id they are filed under, in proposal
@@ -340,6 +428,32 @@ func (p *Plan) record(current *entry, id, parentID string) record.Record {
 	}
 	body := []string{SourceLine(p.env.Today.ISO(), p.format, current.sourceKey)}
 	row.SetString("body", strings.Join(append(body, item.notes...), "\n"))
+	return row
+}
+
+// container is the stored form of a carried parent: an open item with the
+// source's title and nothing else of its own. It keeps the source line, so a
+// later import of the whole file finds it and files the rest under it.
+func (p *Plan) container(current *entry, id, parentID string) record.Record {
+	item := current.node
+	row := record.Record{}
+	if item.project {
+		row.SetString("type", "section")
+		row.SetString("id", id)
+		row.SetString("parent", parentID)
+		row.SetString("title", item.title)
+		return row
+	}
+	state := "TODO"
+	if p.inbox && current.parent == nil {
+		state = "INBOX"
+	}
+	row.SetString("type", "task")
+	row.SetString("id", id)
+	row.SetString("parent", parentID)
+	row.SetString("state", state)
+	row.SetString("title", item.title)
+	row.SetString("body", SourceLine(p.env.Today.ISO(), p.format, current.sourceKey))
 	return row
 }
 

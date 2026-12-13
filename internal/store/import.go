@@ -20,7 +20,9 @@ type ImportRequest struct {
 	// Apply writes the import. Without it the request is a preview.
 	Apply bool
 	// Token is the proposal's token, required to apply.
-	Token     string
+	Token string
+	// Selection is what to import. A preview states what applying it would
+	// do with every item; the token is the same for any selection.
 	Selection importer.Selection
 }
 
@@ -36,18 +38,29 @@ type ImportResult struct {
 	Headings []importer.CreatedHeading
 }
 
+// readImport reads a source file. It is a variable so a test can hold a read
+// open and show that nothing waits on it.
+var readImport = importer.Read
+
 // Import previews or applies a bulk import against one checked,
 // revision-pinned read of both files.
 //
+// The file is read before any lock is taken. Reading is the slow part and
+// needs nothing from the library, so a large or hostile file never keeps
+// another reader or a writer waiting; only placing it against the library,
+// and the write, are done under the lock.
+//
 // A preview takes the shared lock and writes nothing: no id is minted and no
-// destination heading is created. An apply takes the exclusive lock, makes
-// the same plan again from the same bytes, and refuses as stale unless the
-// plan's token matches — which fails if the source, the options, the reader's
-// day or either library file changed since the preview. Everything it creates
-// lands in one write and one journal step, so one Undo restores both files
-// byte for byte.
+// destination heading is created. An apply takes the exclusive lock, places
+// the same source against the library as it is now, and refuses as stale
+// unless the token matches, which fails if the source, the options, the
+// reader's day or either library file changed since the preview. Everything
+// it creates lands in one write and one journal step, so one Undo restores
+// both files byte for byte.
 func (s *Store) Import(request ImportRequest) ImportResult {
 	var result ImportResult
+	environment := importer.Environment{Today: request.Today, Timezone: request.Timezone, MaxDepth: s.options.MaxDepth}
+	read, unreadable := readImport(request.Source, request.Options, environment)
 	lock := s.withSharedLock
 	if request.Apply {
 		lock = s.withLock
@@ -75,13 +88,25 @@ func (s *Store) Import(request ImportRequest) ImportResult {
 		}
 		revision := StoreRevisionForContents(live.raw, archive.raw)
 		result.StoreRevision = revision
-		environment := importer.Environment{Today: request.Today, Timezone: request.Timezone, MaxDepth: s.options.MaxDepth}
-		if request.Apply && request.Token != importer.Token(request.Source, request.Options, environment, revision) {
-			result.Status = MutationStale
+		// Staleness is judged first, as it always was: an apply whose token
+		// no longer matches says so whatever else is wrong with the file.
+		if request.Apply {
+			token := ""
+			if read != nil {
+				token = read.Token(revision)
+			} else {
+				token = importer.Token(request.Source, request.Options, environment, revision)
+			}
+			if request.Token != token {
+				result.Status = MutationStale
+				return nil
+			}
+		}
+		if unreadable != nil {
+			result.refuse(unreadable)
 			return nil
 		}
-		plan, refusal := importer.Preview(request.Source, request.Options, environment,
-			importer.Library{Live: live.records, Archive: archive.records, Revision: revision})
+		plan, refusal := read.Plan(importer.Library{Live: live.records, Archive: archive.records, Revision: revision}, request.Selection)
 		if refusal != nil {
 			result.refuse(refusal)
 			return nil

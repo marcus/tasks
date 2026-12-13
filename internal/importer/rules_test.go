@@ -91,7 +91,7 @@ func TestTodoistDates(t *testing.T) {
 		losses, warnings           string
 	}{
 		{"2027-03-14", "en", "Europe/London", "", ` |  | 2027-03-14 |  | `, "", ""},
-		{"14 Mar 2027 09:30", "en", "Europe/London", "", ` |  | 2027-03-14 09:30 Europe/London |  | `, "", ""},
+		{"14 Mar 2027 09:30", "en", "Europe/London", "", ` |  | 2027-03-14 09:30 Europe/London |  | `, "", WarnTimezoneAssumed},
 		{"14 Mar 2027 09:30", "en", "", "", ` |  | 2027-03-14 09:30 |  | `, "", ""},
 		{"14 Mar 2027 9:30am", "en", "Nowhere/Land", "", ` |  | 2027-03-14 09:30 |  | `, "", WarnUnknownTimezone},
 		{"2027-03-14", "en", "", "2027-03-20", ` | 2027-03-14 | 2027-03-20 |  | `, "", ""},
@@ -103,7 +103,7 @@ func TestTodoistDates(t *testing.T) {
 		{"2027-03-14", "de", "", "", ` |  | 2027-03-14 |  | `, "", ""},
 		{"every day", "en", "", "", ` |  | 2026-12-12 | ++1d 2026-12-13,2026-12-14,2026-12-15 | `, "", WarnRecurrenceStart},
 		{"ev other day", "en", "", "", ` |  | 2026-12-12 | ++2d 2026-12-14,2026-12-16,2026-12-18 | `, "", WarnRecurrenceStart},
-		{"every weekday at 9am", "en", "Europe/Paris", "", ` |  | 2026-12-14 09:00 Europe/Paris | w:mon,tue,wed,thu,fri 2026-12-15,2026-12-16,2026-12-17 | `, "", WarnRecurrenceStart},
+		{"every weekday at 9am", "en", "Europe/Paris", "", ` |  | 2026-12-14 09:00 Europe/Paris | w:mon,tue,wed,thu,fri 2026-12-15,2026-12-16,2026-12-17 | `, "", WarnRecurrenceStart + "," + WarnTimezoneAssumed},
 		{"after 10 days", "en", "", "", ` |  | 2026-12-12 | .+10d 2026-12-22,2027-01-01,2027-01-11 | `, "", WarnRecurrenceStart},
 		{"every 15th", "en", "", "", ` |  | 2026-12-15 | m:15 2027-01-15,2027-02-15,2027-03-15 | `, "", WarnRecurrenceStart},
 		{"every jan 27", "en", "", "", ` |  | 2027-01-27 | y:01-27 2028-01-27,2029-01-27,2030-01-27 | `, "", WarnRecurrenceStart},
@@ -207,7 +207,15 @@ func TestInterchangeIsValidatedStrictly(t *testing.T) {
 		{"unknown top-level member", `{"format":"tasks-import/1","items":[{"title":"A"}],"extra":1}`, `unknown field "extra"`},
 		{"missing title", item(`{"notes":"x"}`), "items[0]: title is required"},
 		{"blank title", item(`{"title":"  "}`), "items[0]: title is required"},
-		{"wrong type", item(`{"title":"A","tags":"home"}`), "cannot unmarshal"},
+		{"wrong type", item(`{"title":"A","tags":"home"}`), "items[0].tags must be an array"},
+		{"wrong scalar type", item(`{"title":7}`), "items[0].title has the wrong type"},
+		{"member named twice", item(`{"title":"A","title":"B"}`), `items[0]: names "title" twice`},
+		{"top-level member named twice", `{"format":"tasks-import/1","format":"tasks-import/1","items":[{"title":"A"}]}`, `names "format" twice`},
+		{"member in the wrong case", item(`{"Title":"A"}`), `unknown field "Title"`},
+		{"too many tags", item(`{"title":"A","tags":[` + strings.Repeat(`"t",`, 1000) + `"t"]}`), "items[0].tags holds more than 1000 entries"},
+		{"oversized rule", item(`{"title":"A","recurrence":[{"frequency":"daily","days_of_month":[` + strings.Repeat("1,", 3000) + `1]}]}`), "a repeat rule is far smaller"},
+		{"item that is not an object", item(`"A"`), "items[0] must be an object"},
+		{"items that is not an array", `{"format":"tasks-import/1","items":{}}`, "items must be an array"},
 		{"bad kind", item(`{"title":"A","kind":"folder"}`), `kind must be`},
 		{"bad date", item(`{"title":"A","due":{"date":"2027-02-30"}}`), "due.date must be a real"},
 		{"bad time", item(`{"title":"A","due":{"date":"2027-02-03","time":"9am"}}`), "due.time must be HH:MM"},
@@ -281,9 +289,13 @@ func TestMonthEndRepeatsStayOnTheirDay(t *testing.T) {
 			t.Errorf("%s %s: %+v", test.due, test.rule, item.Recurrence)
 			continue
 		}
-		warned := len(item.Warnings) == 1 && item.Warnings[0].Code == WarnRecurrenceClamp
-		if steady := !strings.HasPrefix(test.cookie, "++"); warned != steady {
-			t.Errorf("%s %s: warnings %+v", test.due, test.rule, item.Warnings)
+		// Where the day does not exist in every month, iCalendar skips the
+		// month and Tasks does not. That is a changed value on the item,
+		// stated once, and not a warning beside an unchanged one.
+		changed := lossLines(item.Losses) == "@repeat-rule=FREQ="+test.rule[len("FREQ="):]+" (changed)" &&
+			strings.HasPrefix(item.Losses[0].Reason, "iCalendar skips a ")
+		if steady := !strings.HasPrefix(test.cookie, "++"); changed != steady || len(item.Warnings) != 0 {
+			t.Errorf("%s %s: losses %+v warnings %+v", test.due, test.rule, item.Losses, item.Warnings)
 		}
 	}
 }

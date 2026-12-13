@@ -65,8 +65,9 @@ try {
   assert.equal(request(edit).status, 412);
 
   // Import a file the way a browser host does: it reads the bytes and sends
-  // the text. A preview takes only the shared lock and leaves the library
-  // alone; the apply is one exclusive write that one undo takes back.
+  // the text. The file is read before any lock; a preview then takes only
+  // the shared lock and leaves the library alone, and the apply is one
+  // exclusive write that one undo takes back.
   const source = readFileSync(new URL('../testdata/fixtures/import/todoist-project.csv', import.meta.url), 'utf8');
   const library = readFileSync(file('tasks.jsonl'));
   const preview = request({method:'POST', path:'/api/v1/imports/preview', body:{source}});
@@ -80,6 +81,16 @@ try {
   assert.deepEqual(seeds.scheduled, {date:'2027-03-15', time:'09:30', timezone:'Europe/London'});
   assert.ok(preview.body.data.items.every(item => item.warnings.every(warning => warning.code !== 'unknown_timezone')));
   assert.deepEqual(readFileSync(file('tasks.jsonl')), library);
+  // A preview with a selection says where a chosen subtask lands before
+  // anything is written: its parent comes along as an open container. The
+  // token is the same for any selection.
+  const chosen = request({method:'POST', path:'/api/v1/imports/preview', body:{source, select:{refs:['2']}}});
+  assert.equal(chosen.status, 200);
+  assert.equal(chosen.body.data.token, preview.body.data.token);
+  assert.deepEqual(chosen.body.data.items[0].outcome.action, 'carry');
+  assert.equal(chosen.body.data.items[1].outcome.under.ref, '1');
+  assert.equal(chosen.body.data.counts.will_carry, 1);
+  assert.deepEqual(readFileSync(file('tasks.jsonl')), library);
   const apply = {method:'POST', path:'/api/v1/imports', body:{source, token:preview.body.data.token}};
   assert.equal(request(apply, false).status, 503);
   assert.deepEqual(readFileSync(file('tasks.jsonl')), library);
@@ -92,6 +103,13 @@ try {
   assert.equal(again.body.data.counts.will_create, 0);
   const undone = request({method:'POST', path:'/api/v1/history/undo', body:{store_revision:imported.body.meta.store_revision}});
   assert.equal(undone.status, 200);
+  assert.deepEqual(readFileSync(file('tasks.jsonl')), library);
+  // Undo put the library back at the revision the token was made for, so
+  // the same token applies again, and one more undo takes it back again.
+  const reapplied = request(apply);
+  assert.equal(reapplied.status, 200);
+  assert.equal(reapplied.body.data.counts.created, imported.body.data.counts.created);
+  assert.equal(request({method:'POST', path:'/api/v1/history/undo', body:{store_revision:reapplied.body.meta.store_revision}}).status, 200);
   assert.deepEqual(readFileSync(file('tasks.jsonl')), library);
 
   console.log(JSON.stringify({ok:true, target:'wasip1', refusedLock:denied.status, stale:412, imported:imported.body.data.counts.created}));

@@ -247,7 +247,7 @@ func TestImportRefusesAStaleToken(t *testing.T) {
 		{"the file changed", func(_ *Store, request *ImportRequest) { request.Source = []byte("- [ ] Alpha\n- [ ] Beta\n") }},
 		{"the options changed", func(_ *Store, request *ImportRequest) { request.Options.Into = "1a2b3c01" }},
 		{"the day changed", func(_ *Store, request *ImportRequest) { request.Today = importDay.AddDays(1) }},
-		{"the token is not this proposal's", func(_ *Store, request *ImportRequest) { request.Token = "i1." + strings.Repeat("0", 64) }},
+		{"the token is not this proposal's", func(_ *Store, request *ImportRequest) { request.Token = "i2." + strings.Repeat("0", 64) }},
 		{"no token", func(_ *Store, request *ImportRequest) { request.Token = "" }},
 	}
 	for _, test := range cases {
@@ -427,5 +427,102 @@ func TestImportFiveThousandTasks(t *testing.T) {
 		if took > 20*time.Second {
 			t.Errorf("%s took %s", name, took)
 		}
+	}
+}
+
+// The file is read before any lock is taken. Reading is the slow part of an
+// import, and for a large or hostile file it can be very slow; it needs
+// nothing from the library. So while a read is in progress a writer must go
+// straight through, for a preview (which would otherwise hold the shared
+// lock) and for an apply (which would hold the exclusive one). The import
+// then meets the library as the writer left it: a preview describes the new
+// revision, and an apply made for the old one is stale.
+func TestAWriterIsNotBlockedWhileAnImportReadsItsFile(t *testing.T) {
+	for _, apply := range []bool{false, true} {
+		name := "preview"
+		if apply {
+			name = "apply"
+		}
+		t.Run(name, func(t *testing.T) {
+			s, _ := writerFixture(t, fixtureStore)
+			request := importRequest([]byte("- [ ] Alpha\n"), importer.Options{})
+			token := importPreview(t, s, request).Proposal.Token
+
+			reading, release := make(chan struct{}), make(chan struct{})
+			original := readImport
+			readImport = func(source []byte, options importer.Options, environment importer.Environment) (*importer.Source, *importer.Refusal) {
+				close(reading)
+				<-release
+				return original(source, options, environment)
+			}
+			defer func() { readImport = original }()
+
+			if apply {
+				request.Apply, request.Token = true, token
+			}
+			imported := make(chan ImportResult, 1)
+			go func() { imported <- s.Import(request) }()
+			<-reading
+
+			wrote := make(chan bool, 1)
+			go func() { wrote <- s.CreateTask(CreateCommand{Title: "Written during the read"}, "2026-12-12").OK() }()
+			select {
+			case ok := <-wrote:
+				if !ok {
+					close(release)
+					t.Fatal("the write failed")
+				}
+			case <-time.After(3 * time.Second):
+				close(release)
+				t.Fatal("a writer waited on an import that was only reading its file")
+			}
+			close(release)
+			result := <-imported
+
+			readImport = original
+			fresh := importPreview(t, s, importRequest(request.Source, request.Options))
+			if fresh.Proposal.Token == token {
+				t.Fatal("the write did not change the revision")
+			}
+			if apply {
+				if result.Status != MutationStale || len(result.Created) != 0 {
+					t.Fatalf("an apply made before the write: %+v", result.MutationResult)
+				}
+				return
+			}
+			if !result.OK() || result.Proposal == nil || result.Proposal.Token != fresh.Proposal.Token || result.StoreRevision != fresh.StoreRevision {
+				t.Fatalf("the preview does not describe the library the writer left: %+v", result.MutationResult)
+			}
+		})
+	}
+}
+
+// Undo puts both files back byte for byte, which is the revision the token
+// was made for. The token therefore applies again: a person who undoes an
+// import may apply it again, and gets exactly the proposal they saw. This is
+// intended and documented; the token is not single-use.
+func TestTheSameTokenAppliesAgainAfterUndo(t *testing.T) {
+	s, _ := writerFixture(t, fixtureStore)
+	request := importRequest(importFixture(t, "checklist.md"), importer.Options{})
+	before := s.FileSnapshot()
+	first := importApply(t, s, request)
+	if first.Status != MutationOK {
+		t.Fatalf("apply: %+v", first.MutationResult)
+	}
+	imported := s.FileSnapshot()
+	request.Apply, request.Token = true, first.Proposal.Token
+	if again := s.Import(request); again.Status != MutationStale {
+		t.Fatalf("the token applied twice without an undo: %q", again.Status)
+	}
+	if status, _ := s.HistoryStep(-1); status != HistoryOK || !sameSnapshot(before, s.FileSnapshot()) {
+		t.Fatal("undo did not restore the original bytes")
+	}
+	again := s.Import(request)
+	if again.Status != MutationOK || len(again.Created) != len(first.Created) {
+		t.Fatalf("the token did not apply again after undo: %+v", again.MutationResult)
+	}
+	// The second apply writes the same tasks under new ids.
+	if len(*s.FileSnapshot().Org) != len(*imported.Org) {
+		t.Fatal("the second apply wrote something else")
 	}
 }

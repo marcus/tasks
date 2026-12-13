@@ -158,7 +158,8 @@ func TestStdio(t *testing.T) {
 
 	// An import frame carries a whole source file, so it alone may exceed the
 	// ordinary line limit. The same frames preview, apply and find the
-	// duplicates on a second look.
+	// duplicates on a second look. The file opens with the same title
+	// twice; those are two tasks, not one and its copy.
 	source := strings.Repeat("- [ ] A task with a reasonably long title to fill the line\n", 2)
 	for index := 0; len(source) < maxFrame+maxFrame/2; index++ {
 		source += fmt.Sprintf("- [ ] Imported task number %d\n    %s\n", index, strings.Repeat("A line of notes. ", 60))
@@ -186,10 +187,18 @@ func TestStdio(t *testing.T) {
 	}
 	preview := send(importFrame("/api/v1/imports/preview", map[string]any{}), 200)
 	if err := json.Unmarshal(preview.Body, &proposal); err != nil || proposal.Data.Token == "" || proposal.Data.Counts.Items < 1000 ||
-		proposal.Data.Counts.Duplicates != 1 || preview.ETag != proposal.Meta.Revision {
+		proposal.Data.Counts.Duplicates != 0 || preview.ETag != proposal.Meta.Revision {
 		t.Fatalf("import preview: %.300s (%v)", preview.Body, err)
 	}
 	wanted := proposal.Data.Counts.WillCreate
+	// A selection is previewed over the same frames, and the answer states
+	// the selection and what it does with every item.
+	chosen := send(importFrame("/api/v1/imports/preview", map[string]any{"select": map[string]any{"refs": []string{"1"}, "ancestors": "flat"}}), 200)
+	if !bytes.Contains(chosen.Body, []byte(`"selection":{"refs":["1"],"duplicates":"skip","completed":"include","ancestors":"flat"}`)) ||
+		!bytes.Contains(chosen.Body, []byte(`"outcome":{"action":"skip","reason":"not_selected","under":null,"detached":false}`)) ||
+		!bytes.Contains(chosen.Body, []byte(`"token":"`+proposal.Data.Token+`"`)) {
+		t.Fatalf("import preview of a selection: %.600s", chosen.Body)
+	}
 	if unchanged := send(`{"method":"GET","path":"/api/v1/meta"}`, 200); !bytes.Contains(unchanged.Body, []byte(proposal.Meta.Revision)) {
 		t.Fatal("an import preview changed the library")
 	}

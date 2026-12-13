@@ -19,6 +19,8 @@ var todoistColumns = []string{
 	"DEADLINE_LANG", "META", "IS_COLLAPSED",
 }
 
+var todoistWords = strings.NewReplacer("every other ", "every 2 ", "every workday", "every weekday")
+
 var (
 	todoistLabel     = regexp.MustCompile(`(^|\s)@([^\s@]+)`)
 	todoistRecurring = regexp.MustCompile(`\A(?:every!?|ev!?|after|daily|weekly|monthly|yearly|annually|quarterly|biweekly|fortnightly|everyday)(?:\s|\z)`)
@@ -26,25 +28,29 @@ var (
 )
 
 func (p *parser) parseTodoist(source []byte) (*document, *Refusal) {
-	rows, lines, refusal := readRows(source, ',')
+	rows, refusal := newRows(source, ',')
 	if refusal != nil {
 		return nil, refusal
 	}
-	if len(rows) == 0 {
+	header, headerLine, found, refusal := rows.next()
+	if refusal != nil {
+		return nil, refusal
+	}
+	if !found {
 		return nil, refuse(RefusalMalformed, "the file is empty")
 	}
 	column := map[string]int{}
-	doc := &document{mapping: []MappingNote{
-		{Source: "section rows", Target: "projects", Rule: "each section becomes a project; tasks before the first section are filed directly"},
-		{Source: "INDENT", Target: "subtasks", Rule: "an indented task becomes a subtask of the task above it"},
-		{Source: "PRIORITY", Target: "priority", Rule: "1 → A, 2 → B, 3 → C, 4 or empty → no priority"},
-		{Source: "DATE", Target: "deadline", Rule: "the date becomes the deadline; when the row also has a DEADLINE, DATE becomes the start date"},
-		{Source: "DEADLINE", Target: "deadline", Rule: "kept as the deadline"},
-		{Source: "recurring DATE", Target: "repeat", Rule: "\"every …\" keeps its schedule and lands on the next date still ahead; \"every! …\" and \"after …\" count from completion"},
-		{Source: "@label in CONTENT", Target: "tags", Rule: "each label becomes a tag and is removed from the title"},
-		{Source: "note rows and DESCRIPTION", Target: "notes", Rule: "kept as text in the task notes"},
-	}}
-	for index, name := range rows[0] {
+	doc := p.document(
+		MappingNote{Source: "section rows", Target: "projects", Rule: "each section becomes a project; tasks before the first section are filed directly"},
+		MappingNote{Source: "INDENT", Target: "subtasks", Rule: "an indented task becomes a subtask of the task above it"},
+		MappingNote{Source: "PRIORITY", Target: "priority", Rule: "1 → A, 2 → B, 3 → C, 4 or empty → no priority"},
+		MappingNote{Source: "DATE", Target: "deadline", Rule: "the date becomes the deadline; when the row also has a DEADLINE, DATE becomes the start date"},
+		MappingNote{Source: "DEADLINE", Target: "deadline", Rule: "kept as the deadline"},
+		MappingNote{Source: "recurring DATE", Target: "repeat", Rule: "\"every …\" keeps its schedule and lands on the next date still ahead; \"every! …\" and \"after …\" count from completion"},
+		MappingNote{Source: "@label in CONTENT", Target: "tags", Rule: "each label becomes a tag and is removed from the title"},
+		MappingNote{Source: "note rows and DESCRIPTION", Target: "notes", Rule: "kept as text in the task notes"},
+	)
+	for index, name := range header {
 		key := strings.ToUpper(strings.TrimSpace(name))
 		if key == "" {
 			continue
@@ -57,7 +63,7 @@ func (p *parser) parseTodoist(source []byte) (*document, *Refusal) {
 			}
 		}
 		if !known {
-			doc.warn(WarnUnknownColumn, name, "", "column \""+strings.TrimSpace(name)+"\" is not part of the Todoist export and is not imported", lines[0])
+			doc.warn(WarnUnknownColumn, name, "", "column \""+quoted(strings.TrimSpace(name))+"\" is not part of the Todoist export and is not imported", headerLine)
 			continue
 		}
 		if _, seen := column[key]; !seen {
@@ -66,7 +72,7 @@ func (p *parser) parseTodoist(source []byte) (*document, *Refusal) {
 	}
 	for _, required := range []string{"TYPE", "CONTENT"} {
 		if _, present := column[required]; !present {
-			return nil, refuseAt(lines[0], RefusalMalformed, "the header row has no %s column, so this is not a Todoist CSV export", required)
+			return nil, refuseAt(headerLine, RefusalMalformed, "the header row has no %s column, so this is not a Todoist CSV export", required)
 		}
 	}
 	get := func(row []string, name string) string {
@@ -89,18 +95,26 @@ func (p *parser) parseTodoist(source []byte) (*document, *Refusal) {
 		levels = levels[:indent-1]
 		switch {
 		case indent > 1:
-			parent := levels[indent-2]
-			parent.children = append(parent.children, item)
+			p.place(doc, levels[indent-2], item)
 		case section != nil:
-			section.children = append(section.children, item)
+			p.place(doc, section, item)
 		default:
-			doc.roots = append(doc.roots, item)
+			p.place(doc, nil, item)
 		}
 		levels = append(levels, item)
 	}
 
-	for index := 1; index < len(rows); index++ {
-		row, line := rows[index], lines[index]
+	for {
+		row, line, more, refusal := rows.next()
+		if refusal == nil {
+			refusal = p.over()
+		}
+		if refusal != nil {
+			return nil, refusal
+		}
+		if !more {
+			break
+		}
 		if blankRow(row) {
 			continue
 		}
@@ -108,19 +122,20 @@ func (p *parser) parseTodoist(source []byte) (*document, *Refusal) {
 		content := get(row, "CONTENT")
 		switch kind {
 		case "section":
-			section = &node{project: true, line: line}
+			section = p.node(line)
+			section.project = true
 			section.setTitle(content)
 			section.addNotes(get(row, "DESCRIPTION"))
 			if strings.EqualFold(get(row, "IS_COLLAPSED"), "true") {
 				section.lose("IS_COLLAPSED", "TRUE", LossDropped, "Tasks does not remember whether a project is collapsed")
 			}
-			doc.roots = append(doc.roots, section)
+			p.place(doc, nil, section)
 			levels = levels[:0]
 			last = section
 		case "task":
-			item := &node{line: line}
+			item := p.node(line)
 			title := todoistLabel.ReplaceAllStringFunc(content, func(match string) string {
-				item.addTags("@label", strings.TrimSpace(match)[1:])
+				item.addTag("@label", strings.TrimSpace(match)[1:])
 				return " "
 			})
 			item.setTitle(title)
@@ -140,7 +155,7 @@ func (p *parser) parseTodoist(source []byte) (*document, *Refusal) {
 			if text := get(row, "INDENT"); text != "" {
 				parsed, err := strconv.Atoi(text)
 				if err != nil || parsed < 1 {
-					return nil, refuseAt(line, RefusalMalformed, "row %d has INDENT %q; expected a level from 1 up", line, text)
+					return nil, refuseAt(line, RefusalMalformed, "row %d has INDENT %q; expected a level from 1 up", line, quoted(text))
 				}
 				indent = parsed
 			}
@@ -162,27 +177,33 @@ func (p *parser) parseTodoist(source []byte) (*document, *Refusal) {
 				continue
 			}
 			if last == nil {
-				doc.losses = append(doc.losses, Loss{Field: "note", Value: content, Kind: LossDropped,
-					Reason: "a comment on the project itself has no task to attach to"})
+				doc.lose("note", content, LossDropped, "a comment on the project itself has no task to attach to", line)
 				continue
 			}
 			last.addNotes(content)
 			last.lose("note", content, LossChanged, "a Todoist comment is kept as text in the notes")
 		case "meta":
-			doc.losses = append(doc.losses, Loss{Field: "meta", Value: content, Kind: LossDropped,
-				Reason: "project view settings are not imported"})
+			doc.lose("meta", content, LossDropped, "project view settings are not imported", line)
 		default:
 			doc.warn(WarnStructure, "TYPE", get(row, "TYPE"),
-				"row "+strconv.Itoa(line)+" has TYPE \""+get(row, "TYPE")+"\", which is not task, section or note; the row is not imported", line)
-			doc.losses = append(doc.losses, Loss{Field: "TYPE " + get(row, "TYPE"), Value: content, Kind: LossDropped,
-				Reason: "only task, section and note rows are imported"})
+				"row "+strconv.Itoa(line)+" has TYPE \""+quoted(get(row, "TYPE"))+"\", which is not task, section or note; the row is not imported", line)
+			doc.lose("TYPE", get(row, "TYPE")+": "+content, LossDropped, "only task, section and note rows are imported", line)
 		}
 		if meta := get(row, "META"); meta != "" && kind != "meta" {
-			doc.losses = append(doc.losses, Loss{Field: "meta", Value: meta, Kind: LossDropped,
-				Reason: "project view settings are not imported"})
+			doc.lose("meta", meta, LossDropped, "project view settings are not imported", line)
 		}
 	}
-	return doc, nil
+	if len(p.assumedZones) > 0 {
+		zones := p.assumedZones
+		named := strings.Join(zones, ", ")
+		if len(zones) > 5 {
+			named = strings.Join(zones[:5], ", ") + " and " + strconv.Itoa(len(zones)-5) + " more"
+		}
+		doc.mapping = append(doc.mapping, MappingNote{Source: "TIMEZONE", Target: "time zone",
+			Rule: "assumed, not stated by the file: TIMEZONE is the zone of the Todoist account (" + named +
+				"), and every timed date is read as a time in it; a task meant for another zone, or for no zone, will be off"})
+	}
+	return doc, p.over()
 }
 
 // todoistDates reads DATE and DEADLINE. DATE is free text in the language
@@ -221,14 +242,47 @@ func (p *parser) todoistDates(item *node, row []string, get func([]string, strin
 	if !ok {
 		reason := "Tasks could not read it as a date"
 		if !english {
-			reason = "it is written in " + get(row, "DATE_LANG") + ", and Tasks reads dates written in English or as numbers"
+			reason = "it is written in " + quoted(get(row, "DATE_LANG")) + ", and Tasks reads dates written in English or as numbers"
 		}
 		item.lose("DATE", text, LossDropped, reason)
 		item.due = deadline
 		return
 	}
-	p.zone(item, "TIMEZONE", when, get(row, "TIMEZONE"))
-	place(p.settle(item, "DATE", text, when))
+	pinned := p.accountZone(item, when, get(row, "TIMEZONE"))
+	when = p.settle(item, "DATE", text, when)
+	p.zoneAssumed(item, when, pinned)
+	place(when)
+}
+
+// accountZone pins a timed date to the export's TIMEZONE, and reports
+// whether it did. TIMEZONE is the zone of the Todoist account that made the
+// export, not of the task: Todoist exports no zone per task, so a task set to
+// a floating time or made while travelling is not told apart. The time is
+// still pinned, because that is right for most tasks, but it is an
+// assumption, and zoneAssumed says so.
+func (p *parser) accountZone(item *node, when *When, zone string) bool {
+	if when == nil || when.Timezone != "" {
+		return false
+	}
+	p.zone(item, "TIMEZONE", when, zone)
+	return when.Timezone != ""
+}
+
+// zoneAssumed states the assumption on the item whose time was pinned, once
+// the time is known to be kept, and remembers the zone for the mapping.
+func (p *parser) zoneAssumed(item *node, when *When, pinned bool) {
+	if !pinned || when == nil || when.Timezone == "" {
+		return
+	}
+	item.warn(WarnTimezoneAssumed, "TIMEZONE", when.Timezone,
+		when.Time+" is assumed to be a time in "+when.Timezone+
+			": TIMEZONE is the zone of the Todoist account, and the export gives no zone for each task")
+	for _, seen := range p.assumedZones {
+		if seen == when.Timezone {
+			return
+		}
+	}
+	p.assumedZones = append(p.assumedZones, when.Timezone)
 }
 
 // todoistRecurring reads "every …" text. The schedule itself goes through
@@ -254,7 +308,10 @@ func (p *parser) todoistRecurring(item *node, original, lower, zone string, plac
 
 	clauses := map[string]string{}
 	phrase := lower
-	if spans := todoistClause.FindAllStringSubmatchIndex(lower, -1); len(spans) > 0 {
+	// A phrase has a handful of clauses. The matches are capped so a cell of
+	// nothing but clause words is not listed whole; whatever follows the
+	// last one read stays in it and is reported with it.
+	if spans := todoistClause.FindAllStringSubmatchIndex(lower, 8); len(spans) > 0 {
 		phrase = lower[:spans[0][0]]
 		for index, span := range spans {
 			end := len(lower)
@@ -264,7 +321,7 @@ func (p *parser) todoistRecurring(item *node, original, lower, zone string, plac
 			clauses[lower[span[2]:span[3]]] = strings.TrimSpace(lower[span[1]:end])
 		}
 	}
-	phrase = strings.NewReplacer("every other ", "every 2 ", "every workday", "every weekday").Replace(phrase)
+	phrase = todoistWords.Replace(phrase)
 
 	prefix := "++"
 	if fromCompletion {
@@ -298,9 +355,10 @@ func (p *parser) todoistRecurring(item *node, original, lower, zone string, plac
 		} else if ok {
 			when = &When{Date: first.ISO()}
 			item.warn(WarnRecurrenceStart, "DATE", original,
-				"the export does not say when \""+original+"\" is next due; Tasks starts it on "+when.Date)
+				"the export does not say when \""+quoted(original)+"\" is next due; Tasks starts it on "+when.Date)
 		}
 	}
+	pinned := false
 	if when != nil {
 		if at := clauses["at"]; at != "" {
 			value, err := temporal.ParseExpression("2000-01-01 "+at, temporal.ParseOptions{Today: p.env.Today})
@@ -308,10 +366,11 @@ func (p *parser) todoistRecurring(item *node, original, lower, zone string, plac
 				item.lose("DATE time", at, LossDropped, "Tasks could not read it as one time of day")
 			} else {
 				when.Time = value.LocalTime
-				p.zone(item, "TIMEZONE", when, zone)
+				pinned = p.accountZone(item, when, zone)
 			}
 		}
 		when = p.settle(item, "DATE", original, when)
+		p.zoneAssumed(item, when, pinned)
 	}
 	if when != nil {
 		place(when)
@@ -323,6 +382,11 @@ func (p *parser) todoistRecurring(item *node, original, lower, zone string, plac
 		}
 		item.lose("DATE", original, LossDropped, reason+"; "+kept)
 		return
+	}
+	if item.start != nil && item.due != nil {
+		// With a DEADLINE as well, DATE is the start date, and it is DATE
+		// that Todoist repeats.
+		item.repeatsFrom = "DATE"
 	}
 	if !p.setRecurrence(item, "DATE", original, parsed.Canonical) {
 		return

@@ -3693,13 +3693,30 @@ paths:
         the reader's day and zone, the nesting limit and the revision of both
         library files.
 
+        With `select`, the proposal says what applying that selection does
+        with every item (`items[].outcome`): created, skipped and why, or
+        carried, and where each created item is filed. A chosen item whose
+        parent is not chosen brings the parent along as an open container
+        (`ancestors: carry`, the default) so it keeps its place;
+        `ancestors: flat` leaves the parents out, and the items that then
+        land away from their parent are marked `detached`. The token is the
+        same for every selection, so one proposal can be previewed with
+        several and applied with any.
+
+        The file is read before the store is locked, so a large file does
+        not keep a writer waiting. At most two import requests are read at
+        once; a third is answered `503 unavailable` with
+        `details.reason: import_limit` and `Retry-After: 1` before its body
+        is read.
+
         Formats, what each one keeps and loses, and the `tasks-import/1`
         interchange format are in `docs/import-format.md`. CLI equivalent:
         `tasks import preview FILE --json`, whose `data` is this document.
 
         A file that cannot be imported at all is refused, never truncated:
         `422 import_refused` with `details.reason` of `malformed_source`,
-        `unsupported_format`, `too_many_items` or `invalid_options`;
+        `unsupported_format`, `too_many_items`, `too_many_losses` or
+        `invalid_options`;
         `413 payload_too_large` (`too_large`); `409 too_deep`; and
         `404 not_found` (`unknown_destination`). Each carries the reason in
         `details.reason` and the source line in `details.line` when there
@@ -3750,6 +3767,18 @@ paths:
         selection leaves nothing to create the answer is `200` with
         `meta.changed: false` and no journal entry.
 
+        Undo puts the library back at the revision the token was made for,
+        so after an undo the same token applies again. That is intended: a
+        person who undoes an import may apply it again, and the proposal
+        they saw is still exactly what would be written. A token is not
+        single-use; it stops matching when the library, the file, the
+        options or the day change.
+
+        The answer states the placement the preview stated: each created
+        item names what it is filed under, `carried` marks a parent created
+        as an open container for a chosen item, and `detached` marks an
+        item filed away from its parent in the file.
+
         No `If-Match` is needed: the token already covers the store revision.
         CLI equivalent: `tasks import apply FILE --token T --json`. A token
         from either surface applies on the other.
@@ -3762,15 +3791,16 @@ paths:
               everything:
                 value:
                   source: "- [ ] Post the parcel\n- [x] Buy stamps\n"
-                  token: "i1.40e04c2a4583e6526eb90457ec6de24ff2a65d80ed88897780d5470aa53b5109"
+                  token: "i2.40e04c2a4583e6526eb90457ec6de24ff2a65d80ed88897780d5470aa53b5109"
               chosen:
                 value:
                   source: "- [ ] Post the parcel\n- [x] Buy stamps\n"
-                  token: "i1.40e04c2a4583e6526eb90457ec6de24ff2a65d80ed88897780d5470aa53b5109"
+                  token: "i2.40e04c2a4583e6526eb90457ec6de24ff2a65d80ed88897780d5470aa53b5109"
                   select:
                     refs: ["1"]
                     duplicates: "keep"
                     completed: "exclude"
+                    ancestors: "carry"
       responses:
         "200": { $ref: "#/components/responses/ImportApplied" }
         "400": { $ref: "#/components/responses/MalformedRequest" }
@@ -4340,13 +4370,14 @@ components:
             checklist:
               value:
                 data:
-                  token: "i1.40e04c2a4583e6526eb90457ec6de24ff2a65d80ed88897780d5470aa53b5109"
+                  token: "i2.40e04c2a4583e6526eb90457ec6de24ff2a65d80ed88897780d5470aa53b5109"
                   format: "text"
                   format_detected: true
                   destination:
                     default: true
                     tasks: { id: "aaaa0001", title: "Inbox", exists: true }
                     projects: { id: null, title: "Projects", exists: false }
+                  selection: { refs: null, duplicates: "skip", completed: "include", ancestors: "carry" }
                   counts:
                     items: 2
                     tasks: 2
@@ -4359,6 +4390,8 @@ components:
                     losses: 0
                     warnings: 1
                     will_create: 1
+                    will_carry: 0
+                    will_detach: 0
                   limits: { max_bytes: 8388608, max_items: 10000, max_depth: 4 }
                   mapping:
                     - source: "- [ ] and - [x]"
@@ -4391,6 +4424,7 @@ components:
                         matched_id: "aaaa0002"
                         matched_in: "live"
                         matched_ref: null
+                      outcome: { action: "skip", reason: "duplicate", under: null, detached: false }
                     - ref: "2"
                       parent_ref: null
                       kind: "task"
@@ -4405,6 +4439,8 @@ components:
                         rule: "w:mon"
                         description: "every Monday"
                         next: ["2027-01-18", "2027-01-25", "2027-02-01"]
+                        from_completion: false
+                        next_assumption: null
                       notes: ""
                       links: [{ url: "https://example.com/stamps" }]
                       completed: true
@@ -4423,12 +4459,17 @@ components:
                           field: "[x]"
                           line: 2
                       duplicate: null
+                      outcome:
+                        action: "create"
+                        reason: null
+                        under: { kind: "existing", ref: null, id: "aaaa0001", title: "Inbox" }
+                        detached: false
                   losses:
                     - field: "@estimate"
                       kind: "dropped"
                       count: 1
-                      reason: "Tasks has no duration field"
-                      example: "2h"
+                      reasons:
+                        - { reason: "Tasks has no duration field", count: 1, example: "2h" }
                   file_losses: []
                   warnings: []
                 meta:
@@ -4451,13 +4492,14 @@ components:
               value:
                 data:
                   format: "text"
+                  selection: { refs: null, duplicates: "skip", completed: "include", ancestors: "carry" }
                   created:
-                    - { ref: "2", id: "eeee0001", kind: "task", parent_id: "aaaa0001" }
+                    - { ref: "2", id: "eeee0001", kind: "task", parent_id: "aaaa0001", parent_ref: null, carried: false, detached: false }
                   created_ids: ["eeee0001"]
                   created_headings: []
                   skipped:
                     - { ref: "1", reason: "duplicate" }
-                  counts: { created: 1, created_tasks: 1, created_projects: 0, skipped: 1 }
+                  counts: { created: 1, created_tasks: 1, created_projects: 0, skipped: 1, carried: 0, detached: 0 }
                 meta:
                   store_revision: "s1.9d41c7e2"
                   changed: true
@@ -4993,6 +5035,46 @@ components:
           type: string
           enum: [mdy, dmy]
           description: How an all-numeric date is read. Defaults to the configured `date_order`.
+        select: { $ref: "#/components/schemas/ImportSelection" }
+
+    ImportSelection:
+      type: object
+      additionalProperties: false
+      description: |
+        What to import. On a preview it is the selection whose outcome the
+        proposal states; on an apply it is what is written. Omit it for every
+        item, skipping likely duplicates. It is not part of the token.
+      properties:
+        refs:
+          type: array
+          description: Proposal refs to import. Omit for every item.
+          items: { type: string }
+        duplicates:
+          type: string
+          enum: [skip, keep]
+          default: skip
+          description: |
+            `keep` also creates tasks flagged as likely duplicates. A
+            project matching an existing open project is never
+            duplicated: the new tasks are filed in the existing one.
+        completed:
+          type: string
+          enum: [include, exclude]
+          default: include
+        ancestors:
+          type: string
+          enum: [carry, flat]
+          default: carry
+          description: |
+            What happens to the parents of an imported item that are not
+            imported themselves. `carry` creates each one as an open
+            container with its title only, so the item keeps its place; the
+            parent is reported with `outcome.action: carry` in a preview and
+            `carried: true` when applied. `flat` files the item under the
+            nearest parent that is imported or already exists, and failing
+            that at the destination; such an item is reported as `detached`.
+            A parent that matches a task or project already in the library
+            is never carried: the item is filed under the existing one.
 
     ImportApplyRequest:
       type: object
@@ -5009,29 +5091,7 @@ components:
         token:
           type: string
           description: The `data.token` of the proposal being applied.
-        select:
-          type: object
-          additionalProperties: false
-          description: What to write. Omit it to write every item, skipping likely duplicates.
-          properties:
-            refs:
-              type: array
-              description: |
-                Proposal refs to import. Omit for every item. A task chosen
-                without its parent is filed at the destination.
-              items: { type: string }
-            duplicates:
-              type: string
-              enum: [skip, keep]
-              default: skip
-              description: |
-                `keep` also creates tasks flagged as likely duplicates. A
-                project matching an existing open project is never
-                duplicated: the new tasks are filed in the existing one.
-            completed:
-              type: string
-              enum: [include, exclude]
-              default: include
+        select: { $ref: "#/components/schemas/ImportSelection" }
 
     ImportWhen:
       type: object
@@ -5052,12 +5112,21 @@ components:
       required: [field, value, kind, reason]
       properties:
         field: { type: string, description: The source's own name for the field. }
-        value: { type: string, description: The original value, as the source spelled it. }
+        value:
+          type: string
+          description: |
+            The original value, as the source spelled it. A value longer
+            than 240 bytes is cut there and ends with its full length, for
+            example `… (52310 bytes in all)`.
         kind:
           type: string
           enum: [dropped, changed]
           description: "`dropped` is not imported. `changed` is imported in another shape."
         reason: { type: string }
+        line:
+          type: integer
+          minimum: 1
+          description: The 1-based source line of a loss that belongs to no item.
 
     ImportWarning:
       type: object
@@ -5068,7 +5137,7 @@ components:
           type: string
           description: |
             `ambiguous_date`, `relative_date`, `unknown_column`,
-            `recurrence_start_assumed`, `recurrence_month_end`,
+            `recurrence_start_assumed`, `timezone_assumed`,
             `unknown_timezone`, `completion_date_unknown`, `untitled`,
             `structure`, `skipped_components`, `priority_scale_assumed` or
             `unreadable_value`. Unknown codes must be shown, not dropped.
@@ -5091,7 +5160,7 @@ components:
     ImportItem:
       type: object
       additionalProperties: false
-      required: [ref, parent_ref, kind, title, state, priority, tags, scheduled, deadline, recurrence, notes, links, completed, closed, source_id, line, depth, losses, warnings, duplicate]
+      required: [ref, parent_ref, kind, title, state, priority, tags, scheduled, deadline, recurrence, notes, links, completed, closed, source_id, line, depth, losses, warnings, duplicate, outcome]
       properties:
         ref:
           type: string
@@ -5115,7 +5184,7 @@ components:
         recurrence:
           type: [object, "null"]
           additionalProperties: false
-          required: [source, rule, description, next]
+          required: [source, rule, description, next, from_completion, next_assumption]
           properties:
             source: { type: string, description: The repeat as the source wrote it. }
             rule: { type: string, description: The stored recurrence value. }
@@ -5124,6 +5193,19 @@ components:
               type: array
               description: The next three dates the engine would roll the task to.
               items: { $ref: "#/components/schemas/IsoDateOnly" }
+            from_completion:
+              type: boolean
+              description: |
+                True for a repeat counted from the day the task is completed.
+                Such a repeat has no dates of its own, so `next` is a
+                projection.
+            next_assumption:
+              type: [string, "null"]
+              description: |
+                What the dates in `next` take for granted, in words: for a
+                repeat counted from completion, that the task is completed
+                on the day each date comes due. Null for a repeat on fixed
+                dates. Show it beside the dates.
         notes: { type: string }
         links:
           type: array
@@ -5167,11 +5249,54 @@ components:
             matched_ref:
               type: [string, "null"]
               description: The earlier item in the same file this repeats.
+        outcome: { $ref: "#/components/schemas/ImportOutcome" }
+
+    ImportOutcome:
+      type: object
+      additionalProperties: false
+      required: [action, reason, under, detached]
+      description: |
+        What applying the previewed selection does with the item, worked out
+        by the code that applies it.
+      properties:
+        action:
+          type: string
+          enum: [create, carry, skip]
+          description: |
+            `create` writes the item. `skip` does not. `carry` writes it as
+            an open container, with its title only, because it was not
+            imported as itself and holds an item that is.
+        reason:
+          type: [string, "null"]
+          enum: [duplicate, completed, not_selected, merged_into_existing_project, empty_project, null]
+          description: Why a skipped or carried item is not imported as itself.
+        under:
+          type: [object, "null"]
+          additionalProperties: false
+          required: [kind, ref, id, title]
+          description: Where a created or carried item is filed. Null for a skipped one.
+          properties:
+            kind:
+              type: string
+              enum: [item, existing, heading]
+              description: |
+                `item` is another item of this proposal (`ref`), `existing`
+                a record already in the library (`id`), `heading` a
+                destination heading the import creates.
+            ref: { type: [string, "null"] }
+            id: { type: [string, "null"] }
+            title: { type: string }
+        detached:
+          type: boolean
+          description: |
+            True when the item is filed away from its parent in the file,
+            and not under what that parent stands for in the library. Only
+            `ancestors: flat` produces it.
 
     ImportProposal:
       type: object
       additionalProperties: false
-      required: [token, format, format_detected, destination, counts, limits, mapping, columns, items, losses, file_losses, warnings]
+      required: [token, format, format_detected, destination, selection, counts, limits, mapping, columns, items, losses, file_losses, warnings]
       properties:
         token: { type: string }
         format: { type: string, enum: [todoist, json, ics, csv, text] }
@@ -5184,10 +5309,23 @@ components:
             default: { type: boolean }
             tasks: { $ref: "#/components/schemas/ImportPlace" }
             projects: { $ref: "#/components/schemas/ImportPlace" }
+        selection:
+          type: object
+          additionalProperties: false
+          required: [refs, duplicates, completed, ancestors]
+          description: The selection the outcomes describe, with its defaults spelled out.
+          properties:
+            refs:
+              type: [array, "null"]
+              description: Null when every item is chosen.
+              items: { type: string }
+            duplicates: { type: string, enum: [skip, keep] }
+            completed: { type: string, enum: [include, exclude] }
+            ancestors: { type: string, enum: [carry, flat] }
         counts:
           type: object
           additionalProperties: false
-          required: [items, tasks, projects, completed, duplicates, duplicates_in_library, duplicates_in_file, items_with_losses, losses, warnings, will_create]
+          required: [items, tasks, projects, completed, duplicates, duplicates_in_library, duplicates_in_file, items_with_losses, losses, warnings, will_create, will_carry, will_detach]
           properties:
             items: { type: integer, minimum: 0 }
             tasks: { type: integer, minimum: 0 }
@@ -5202,7 +5340,15 @@ components:
             will_create:
               type: integer
               minimum: 0
-              description: What applying with no `select` creates.
+              description: How many records applying the previewed selection creates, carried parents included.
+            will_carry:
+              type: integer
+              minimum: 0
+              description: How many of those are parents created as open containers.
+            will_detach:
+              type: integer
+              minimum: 0
+              description: How many items would be filed away from their parent in the file.
         limits:
           type: object
           additionalProperties: false
@@ -5235,17 +5381,29 @@ components:
         items: { type: array, items: { $ref: "#/components/schemas/ImportItem" } }
         losses:
           type: array
-          description: Every loss counted by field, with one example.
+          description: |
+            Every loss counted by field. `reasons` lists each distinct reason
+            the field was lost for, with its own count and example, in the
+            order the file gave them; the counts add up to `count`.
           items:
             type: object
             additionalProperties: false
-            required: [field, kind, count, reason, example]
+            required: [field, kind, count, reasons]
             properties:
               field: { type: string }
               kind: { type: string, enum: [dropped, changed] }
               count: { type: integer, minimum: 1 }
-              reason: { type: string }
-              example: { type: string }
+              reasons:
+                type: array
+                minItems: 1
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [reason, count, example]
+                  properties:
+                    reason: { type: string }
+                    count: { type: integer, minimum: 1 }
+                    example: { type: string }
         file_losses:
           type: array
           description: Losses that belong to no single item.
@@ -5258,20 +5416,47 @@ components:
     ImportResult:
       type: object
       additionalProperties: false
-      required: [format, created, created_ids, created_headings, skipped, counts]
+      required: [format, selection, created, created_ids, created_headings, skipped, counts]
       properties:
         format: { type: string }
+        selection:
+          type: object
+          additionalProperties: false
+          required: [refs, duplicates, completed, ancestors]
+          description: The selection that was applied, with its defaults spelled out.
+          properties:
+            refs: { type: [array, "null"], items: { type: string } }
+            duplicates: { type: string, enum: [skip, keep] }
+            completed: { type: string, enum: [include, exclude] }
+            ancestors: { type: string, enum: [carry, flat] }
         created:
           type: array
           items:
             type: object
             additionalProperties: false
-            required: [ref, id, kind, parent_id]
+            required: [ref, id, kind, parent_id, parent_ref, carried, detached]
             properties:
               ref: { type: string }
               id: { $ref: "#/components/schemas/TaskId" }
               kind: { type: string, enum: [task, project] }
-              parent_id: { $ref: "#/components/schemas/TaskId" }
+              parent_id:
+                $ref: "#/components/schemas/TaskId"
+                description: The record the item is filed under.
+              parent_ref:
+                type: [string, "null"]
+                description: The proposal item that record was created for, when it is one of this import's.
+              carried:
+                type: boolean
+                description: |
+                  True for a parent that was not imported as itself and was
+                  created open, with its title only, to hold an imported item.
+              carried_for:
+                type: string
+                enum: [duplicate, completed, not_selected, merged_into_existing_project, empty_project]
+                description: Present on a carried item; why it was not imported as itself.
+              detached:
+                type: boolean
+                description: True for an item filed away from its parent in the file.
         created_ids:
           type: array
           items: { $ref: "#/components/schemas/TaskId" }
@@ -5299,12 +5484,14 @@ components:
         counts:
           type: object
           additionalProperties: false
-          required: [created, created_tasks, created_projects, skipped]
+          required: [created, created_tasks, created_projects, skipped, carried, detached]
           properties:
             created: { type: integer, minimum: 0 }
             created_tasks: { type: integer, minimum: 0 }
             created_projects: { type: integer, minimum: 0 }
             skipped: { type: integer, minimum: 0 }
+            carried: { type: integer, minimum: 0 }
+            detached: { type: integer, minimum: 0 }
 
     LibrarySnapshot:
       type: object

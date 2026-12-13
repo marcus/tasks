@@ -17,39 +17,35 @@ import (
 // type or a missing title refuses the whole document, because an app that
 // produces it can be fixed and a half-read file cannot be trusted.
 
-type xDocument struct {
-	Format string          `json:"format"`
-	Source json.RawMessage `json:"source"`
-	Items  []xItem         `json:"items"`
-}
-
 type xSource struct {
 	App        string `json:"app"`
 	ExportedAt string `json:"exported_at"`
 }
 
+// xItem is one item as the document spells it. The children are not here:
+// they are read as items of their own, one at a time, as the document is
+// walked.
 type xItem struct {
-	ID          string   `json:"id"`
-	Kind        string   `json:"kind"`
-	Title       string   `json:"title"`
-	Notes       string   `json:"notes"`
-	URL         string   `json:"url"`
-	Links       []xLink  `json:"links"`
-	List        string   `json:"list"`
-	Priority    *int     `json:"priority"`
-	Flagged     bool     `json:"flagged"`
-	Tags        []string `json:"tags"`
-	Start       *xWhen   `json:"start"`
-	Due         *xWhen   `json:"due"`
-	Completed   bool     `json:"completed"`
-	CompletedAt string   `json:"completed_at"`
-	CreatedAt   string   `json:"created_at"`
-	ModifiedAt  string   `json:"modified_at"`
-	Location    string   `json:"location"`
-	Recurrence  []xRule  `json:"recurrence"`
-	Alarms      []xAlarm `json:"alarms"`
-	Checklist   []xCheck `json:"checklist"`
-	Children    []xItem  `json:"children"`
+	ID          string
+	Kind        string
+	Title       string
+	Notes       string
+	URL         string
+	Links       []xLink
+	List        string
+	Priority    *int
+	Flagged     bool
+	Tags        []string
+	Start       *xWhen
+	Due         *xWhen
+	Completed   bool
+	CompletedAt string
+	CreatedAt   string
+	ModifiedAt  string
+	Location    string
+	Recurrence  []xRule
+	Alarms      []xAlarm
+	Checklist   []xCheck
 }
 
 type xLink struct {
@@ -111,98 +107,363 @@ var xWeekdays = map[string]string{
 	"friday": "fri", "saturday": "sat", "sunday": "sun",
 }
 
-// strictDecode reads one JSON value, refusing unknown members and anything
-// after the value.
-func strictDecode(raw []byte, out any) error {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(out); err != nil {
-		return err
+// The most entries one item's list may hold. An app that exports more than
+// this in one task is exporting something else; reading it anyway would cost
+// memory in proportion to the list before any of it could be judged.
+const (
+	xMaxList      = 1000
+	xMaxRuleBytes = 4096
+)
+
+// xReader walks the document one token at a time. An item's own fields are
+// read into a small struct and checked when the item ends; its children are
+// read as items of their own and counted as they are made. The document is
+// therefore never decoded whole: a file with more items than an import
+// allows is refused at the item that passes the limit.
+type xReader struct {
+	decoder *json.Decoder
+	p       *parser
+}
+
+func invalidJSON(err error) *Refusal {
+	return refuse(RefusalMalformed, "the document is not valid %s JSON: %s", InterchangeVersion,
+		strings.TrimPrefix(err.Error(), "json: "))
+}
+
+// open reads the start of an object or an array. It reports false, with no
+// refusal, for a null.
+func (x *xReader) open(delimiter json.Delim, what string) (bool, *Refusal) {
+	token, err := x.decoder.Token()
+	if err != nil {
+		return false, invalidJSON(err)
 	}
-	if decoder.Decode(new(any)) != io.EOF {
-		return fmt.Errorf("unexpected content after the document")
+	if token == nil {
+		return false, nil
+	}
+	if found, isDelimiter := token.(json.Delim); !isDelimiter || found != delimiter {
+		kind := "an object"
+		if delimiter == '[' {
+			kind = "an array"
+		}
+		return false, refuse(RefusalMalformed, "%s must be %s", what, kind)
+	}
+	return true, nil
+}
+
+// close reads the end of an object or an array.
+func (x *xReader) close() *Refusal {
+	if _, err := x.decoder.Token(); err != nil {
+		return invalidJSON(err)
 	}
 	return nil
 }
 
+// key reads the next member name of an object.
+func (x *xReader) key() (string, *Refusal) {
+	token, err := x.decoder.Token()
+	if err != nil {
+		return "", invalidJSON(err)
+	}
+	name, _ := token.(string)
+	return name, nil
+}
+
+// value reads one whole value into a typed target. Members the target does
+// not have are refused, as everywhere in this document.
+func (x *xReader) value(what string, target any) *Refusal {
+	if err := x.decoder.Decode(target); err != nil {
+		text := strings.TrimPrefix(err.Error(), "json: ")
+		if _, wrongType := err.(*json.UnmarshalTypeError); wrongType {
+			return refuse(RefusalMalformed, "%s has the wrong type: %s", what, text)
+		}
+		return invalidJSON(err)
+	}
+	return nil
+}
+
+// list reads an array one entry at a time, up to the most a list may hold.
+func (x *xReader) list(what string, each func(index int) *Refusal) *Refusal {
+	found, refusal := x.open('[', what)
+	if refusal != nil || !found {
+		return refusal
+	}
+	for index := 0; x.decoder.More(); index++ {
+		if index >= xMaxList {
+			return refuse(RefusalMalformed, "%s holds more than %d entries", what, xMaxList)
+		}
+		if refusal := each(index); refusal != nil {
+			return refusal
+		}
+	}
+	return x.close()
+}
+
 func (p *parser) parseInterchange(source []byte) (*document, *Refusal) {
-	var input xDocument
-	if err := strictDecode(source, &input); err != nil {
-		return nil, refuse(RefusalMalformed, "the document is not valid %s JSON: %s", InterchangeVersion,
-			strings.TrimPrefix(err.Error(), "json: "))
+	decoder := json.NewDecoder(bytes.NewReader(source))
+	decoder.DisallowUnknownFields()
+	x := &xReader{decoder: decoder, p: p}
+	doc := p.document(
+		MappingNote{Source: "list", Target: "projects", Rule: "top-level tasks naming the same list are filed under one project with that name"},
+		MappingNote{Source: "kind project", Target: "projects", Rule: "a project item becomes a project; its children are filed in it"},
+		MappingNote{Source: "children and checklist", Target: "subtasks", Rule: "children become subtasks; checklist entries become subtasks as well"},
+		MappingNote{Source: "priority", Target: "priority", Rule: "the iCalendar scale: 1–4 → A, 5 → B, 6–9 → C, 0 or absent → no priority"},
+		MappingNote{Source: "due", Target: "deadline", Rule: "kept as the deadline, with its time and zone when it has them"},
+		MappingNote{Source: "start", Target: "start date", Rule: "kept as the date the task becomes available"},
+		MappingNote{Source: "recurrence", Target: "repeat", Rule: "a fixed schedule keeps its dates and lands on the next one still ahead; from_completion counts from completion"},
+		MappingNote{Source: "url and links", Target: "links", Rule: "http and https addresses become links; any other address is kept in the notes"},
+	)
+	if found, refusal := x.open('{', "the document"); refusal != nil {
+		return nil, refusal
+	} else if !found {
+		return nil, refuse(RefusalMalformed, "the document must be an object")
 	}
-	if input.Format != InterchangeVersion {
-		return nil, refuse(RefusalUnsupportedFormat,
-			"the document declares format %q; this build reads %q", input.Format, InterchangeVersion)
-	}
-	app := ""
-	if input.Source != nil {
-		var declared xSource
-		if err := strictDecode(input.Source, &declared); err != nil {
-			return nil, refuse(RefusalMalformed, "source: %s", strings.TrimPrefix(err.Error(), "json: "))
-		}
-		app = strings.TrimSpace(declared.App)
-		if declared.ExportedAt != "" {
-			if _, err := time.Parse(time.RFC3339, declared.ExportedAt); err != nil {
-				return nil, refuse(RefusalMalformed, "source.exported_at must be an RFC 3339 timestamp")
-			}
-		}
-	}
-	if input.Items == nil {
-		return nil, refuse(RefusalMalformed, "the document has no items array")
-	}
-	doc := &document{mapping: []MappingNote{
-		{Source: "list", Target: "projects", Rule: "top-level tasks naming the same list are filed under one project with that name"},
-		{Source: "kind project", Target: "projects", Rule: "a project item becomes a project; its children are filed in it"},
-		{Source: "children and checklist", Target: "subtasks", Rule: "children become subtasks; checklist entries become subtasks as well"},
-		{Source: "priority", Target: "priority", Rule: "the iCalendar scale: 1–4 → A, 5 → B, 6–9 → C, 0 or absent → no priority"},
-		{Source: "due", Target: "deadline", Rule: "kept as the deadline, with its time and zone when it has them"},
-		{Source: "start", Target: "start date", Rule: "kept as the date the task becomes available"},
-		{Source: "recurrence", Target: "repeat", Rule: "a fixed schedule keeps its dates and lands on the next one still ahead; from_completion counts from completion"},
-		{Source: "url and links", Target: "links", Rule: "http and https addresses become links; any other address is kept in the notes"},
-	}}
-	if app != "" {
-		doc.mapping = append([]MappingNote{{Source: "source.app", Target: "none", Rule: "exported by " + app}}, doc.mapping...)
-	}
+	format, app := "", ""
+	seen := map[string]bool{}
 	lists := map[string]*node{}
-	for index, raw := range input.Items {
-		path := "items[" + strconv.Itoa(index) + "]"
-		item, refusal := p.interchangeItem(raw, path, true, 0)
+	for decoder.More() {
+		name, refusal := x.key()
 		if refusal != nil {
 			return nil, refusal
 		}
-		name := cleanTitle(raw.List)
-		if name == "" {
-			doc.roots = append(doc.roots, item)
-			continue
+		if seen[name] {
+			return nil, refuse(RefusalMalformed, "the document names %q twice", quoted(name))
 		}
-		key := normalTitle(name)
-		project, exists := lists[key]
-		if !exists {
-			project = &node{project: true, title: name, line: index + 1}
-			lists[key] = project
-			doc.roots = append(doc.roots, project)
+		seen[name] = true
+		switch name {
+		case "format":
+			refusal = x.value("format", &format)
+		case "source":
+			var declared *xSource
+			if refusal = x.value("source", &declared); refusal == nil && declared != nil {
+				app = strings.TrimSpace(declared.App)
+				if declared.ExportedAt != "" {
+					if _, err := time.Parse(time.RFC3339, declared.ExportedAt); err != nil {
+						refusal = refuse(RefusalMalformed, "source.exported_at must be an RFC 3339 timestamp")
+					}
+				}
+			}
+		case "items":
+			var found bool
+			if found, refusal = x.open('[', "items"); refusal != nil || !found {
+				seen[name] = found
+				break
+			}
+			for index := 0; decoder.More(); index++ {
+				item, list, refusal := x.item("items["+strconv.Itoa(index)+"]", true, 0)
+				if refusal == nil {
+					refusal = p.over()
+				}
+				if refusal != nil {
+					return nil, refusal
+				}
+				name := cleanTitle(list)
+				if name == "" {
+					p.place(doc, nil, item)
+					continue
+				}
+				key := normalTitle(name)
+				project, exists := lists[key]
+				if !exists {
+					project = p.node(index + 1)
+					project.project, project.title = true, name
+					lists[key] = project
+					p.place(doc, nil, project)
+				}
+				p.place(doc, project, item)
+			}
+			refusal = x.close()
+		default:
+			refusal = refuse(RefusalMalformed, "the document is not valid %s JSON: unknown field %q", InterchangeVersion, quoted(name))
 		}
-		project.children = append(project.children, item)
+		if refusal != nil {
+			return nil, refusal
+		}
 	}
-	return doc, nil
+	if refusal := x.close(); refusal != nil {
+		return nil, refusal
+	}
+	// One token past the end, not one value: a value would be decoded whole.
+	if _, err := decoder.Token(); err != io.EOF {
+		return nil, refuse(RefusalMalformed, "the document is not valid %s JSON: unexpected content after the document", InterchangeVersion)
+	}
+	if format != InterchangeVersion {
+		return nil, refuse(RefusalUnsupportedFormat,
+			"the document declares format %q; this build reads %q", format, InterchangeVersion)
+	}
+	if !seen["items"] {
+		return nil, refuse(RefusalMalformed, "the document has no items array")
+	}
+	if app != "" {
+		doc.mapping = append([]MappingNote{{Source: "source.app", Target: "none", Rule: "exported by " + app}}, doc.mapping...)
+	}
+	return doc, p.over()
 }
 
 // interchangeNesting bounds recursion on a hostile document. The library's
-// own nesting limit is applied afterwards and is far smaller.
+// own nesting limit is applied as each top-level item is placed and is far
+// smaller.
 const interchangeNesting = 64
 
-func (p *parser) interchangeItem(raw xItem, path string, top bool, depth int) (*node, *Refusal) {
+// item reads one item and everything under it, and returns it with the list
+// it names. Its members may come in any order, so the item is judged when
+// its object ends.
+func (x *xReader) item(path string, top bool, depth int) (*node, string, *Refusal) {
+	fail := func(format string, args ...any) (*node, string, *Refusal) {
+		return nil, "", refuse(RefusalMalformed, path+": "+format, args...)
+	}
+	if found, refusal := x.open('{', path); refusal != nil {
+		return nil, "", refusal
+	} else if !found {
+		return fail("must be an object")
+	}
+	var raw xItem
+	children := []*node{}
+	projectChild := -1
+	seen := map[string]bool{}
+	for x.decoder.More() {
+		name, refusal := x.key()
+		if refusal != nil {
+			return nil, "", refusal
+		}
+		if seen[name] {
+			return fail("names %q twice", quoted(name))
+		}
+		seen[name] = true
+		what := path + "." + name
+		switch name {
+		case "id":
+			refusal = x.value(what, &raw.ID)
+		case "kind":
+			refusal = x.value(what, &raw.Kind)
+		case "title":
+			refusal = x.value(what, &raw.Title)
+		case "notes":
+			refusal = x.value(what, &raw.Notes)
+		case "url":
+			refusal = x.value(what, &raw.URL)
+		case "list":
+			refusal = x.value(what, &raw.List)
+		case "priority":
+			refusal = x.value(what, &raw.Priority)
+		case "flagged":
+			refusal = x.value(what, &raw.Flagged)
+		case "start":
+			refusal = x.value(what, &raw.Start)
+		case "due":
+			refusal = x.value(what, &raw.Due)
+		case "completed":
+			refusal = x.value(what, &raw.Completed)
+		case "completed_at":
+			refusal = x.value(what, &raw.CompletedAt)
+		case "created_at":
+			refusal = x.value(what, &raw.CreatedAt)
+		case "modified_at":
+			refusal = x.value(what, &raw.ModifiedAt)
+		case "location":
+			refusal = x.value(what, &raw.Location)
+		case "tags":
+			refusal = x.list(what, func(int) *Refusal {
+				var tag string
+				raw.Tags = append(raw.Tags, "")
+				if refusal := x.value(what, &tag); refusal != nil {
+					return refusal
+				}
+				raw.Tags[len(raw.Tags)-1] = tag
+				return nil
+			})
+		case "links":
+			refusal = x.list(what, func(int) *Refusal {
+				raw.Links = append(raw.Links, xLink{})
+				return x.value(what, &raw.Links[len(raw.Links)-1])
+			})
+		case "alarms":
+			refusal = x.list(what, func(int) *Refusal {
+				raw.Alarms = append(raw.Alarms, xAlarm{})
+				return x.value(what, &raw.Alarms[len(raw.Alarms)-1])
+			})
+		case "recurrence":
+			refusal = x.list(what, func(index int) *Refusal {
+				// A rule holds lists of its own, so its size is checked
+				// before it is decoded.
+				var text json.RawMessage
+				if refusal := x.value(what, &text); refusal != nil {
+					return refusal
+				}
+				if len(text) > xMaxRuleBytes {
+					return refuse(RefusalMalformed, "%s[%d] is %d bytes; a repeat rule is far smaller", what, index, len(text))
+				}
+				var rule xRule
+				rules := json.NewDecoder(bytes.NewReader(text))
+				rules.DisallowUnknownFields()
+				if err := rules.Decode(&rule); err != nil {
+					return invalidJSON(err)
+				}
+				raw.Recurrence = append(raw.Recurrence, rule)
+				return nil
+			})
+		case "checklist":
+			found, opened := x.open('[', what)
+			if refusal = opened; refusal != nil || !found {
+				break
+			}
+			// Checklist entries become items, so they are counted as items
+			// and may be as many as an import allows.
+			for x.decoder.More() && refusal == nil {
+				raw.Checklist = append(raw.Checklist, xCheck{})
+				if refusal = x.value(what, &raw.Checklist[len(raw.Checklist)-1]); refusal == nil && len(raw.Checklist)+x.p.counts.items > MaxItems {
+					refusal = tooManyItems()
+				}
+			}
+			if refusal == nil {
+				refusal = x.close()
+			}
+		case "children":
+			found, opened := x.open('[', what)
+			if refusal = opened; refusal != nil || !found {
+				break
+			}
+			if depth+1 > interchangeNesting {
+				return fail("items are nested more than %d levels deep", interchangeNesting)
+			}
+			for index := 0; x.decoder.More(); index++ {
+				child, _, refusal := x.item(path+".children["+strconv.Itoa(index)+"]", false, depth+1)
+				if refusal == nil {
+					refusal = x.p.over()
+				}
+				if refusal != nil {
+					return nil, "", refusal
+				}
+				if child.project && projectChild < 0 {
+					projectChild = index
+				}
+				children = append(children, child)
+			}
+			refusal = x.close()
+		default:
+			return nil, "", refuse(RefusalMalformed, "the document is not valid %s JSON: %s: unknown field %q", InterchangeVersion, path, quoted(name))
+		}
+		if refusal != nil {
+			return nil, "", refusal
+		}
+	}
+	if refusal := x.close(); refusal != nil {
+		return nil, "", refusal
+	}
+	item, refusal := x.p.interchangeItem(raw, path, top, children, projectChild)
+	return item, raw.List, refusal
+}
+
+// interchangeItem judges one item whose members have all been read, and
+// turns it into a node with its checklist entries and its children under it.
+func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*node, projectChild int) (*node, *Refusal) {
 	fail := func(format string, args ...any) (*node, *Refusal) {
 		return nil, refuse(RefusalMalformed, path+": "+format, args...)
-	}
-	if depth > interchangeNesting {
-		return fail("items are nested more than %d levels deep", interchangeNesting)
 	}
 	if strings.TrimSpace(raw.Title) == "" {
 		return fail("title is required")
 	}
-	item := &node{nativeID: strings.TrimSpace(raw.ID), line: 0}
+	item := p.node(0)
+	item.nativeID = strings.TrimSpace(raw.ID)
 	item.setTitle(raw.Title)
 	item.addNotes(raw.Notes)
 	switch raw.Kind {
@@ -244,7 +505,8 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, depth int) (*
 		if strings.TrimSpace(entry.Title) == "" {
 			return fail("checklist[%d].title is required", index)
 		}
-		child := &node{completed: entry.Completed}
+		child := p.node(0)
+		child.completed = entry.Completed
 		child.setTitle(entry.Title)
 		if entry.Completed {
 			child.warn(WarnCompletionDate, "checklist", entry.Title,
@@ -256,16 +518,10 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, depth int) (*
 		item.lose("checklist", strconv.Itoa(len(raw.Checklist))+" entries", LossChanged,
 			"Tasks has no checklists; each entry becomes a subtask")
 	}
-	for index, entry := range raw.Children {
-		if entry.Kind == "project" && !item.project {
-			return fail("children[%d]: a project cannot be nested under a task", index)
-		}
-		child, refusal := p.interchangeItem(entry, path+".children["+strconv.Itoa(index)+"]", false, depth+1)
-		if refusal != nil {
-			return nil, refusal
-		}
-		item.children = append(item.children, child)
+	if projectChild >= 0 && !item.project {
+		return fail("children[%d]: a project cannot be nested under a task", projectChild)
 	}
+	item.children = append(item.children, children...)
 	return item, nil
 }
 
@@ -360,7 +616,11 @@ func (p *parser) interchangeFields(item *node, raw xItem, path string) *Refusal 
 		}
 		rules = append(rules, converted)
 	}
-	p.applyRules(item, "recurrence", rules)
+	kept := rules
+	if len(kept) > 2 {
+		kept = kept[:2]
+	}
+	p.applyRules(item, "recurrence", kept, len(rules)-len(kept))
 	return nil
 }
 

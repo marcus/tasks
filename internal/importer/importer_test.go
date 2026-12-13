@@ -212,7 +212,8 @@ func TestLossesNameTheFieldAndKeepTheOriginalValue(t *testing.T) {
 		{"reminders.json", "", "Book the dentist", "flagged=true (dropped)"},
 		{"reminders.json", "", "Pack for the trip", "url=x-sample-app://item/42 (changed); location=Hall cupboard (changed); checklist=2 entries (changed)"},
 		{"reminders.json", "", "Buy travel adapters", "recurrence=FREQ=YEARLY;weeks_of_year=5 (dropped)"},
-		{"todos.ics", "", "Prepare the quarterly report", "CREATED=20261120T081500Z (dropped); STATUS=IN-PROCESS (changed); VALARM=1 alarm(s) (dropped)"},
+		{"todos.ics", "", "Prepare the quarterly report", "CREATED=20261120T081500Z (dropped); STATUS=IN-PROCESS (changed); VALARM=1 alarm(s) (dropped); " +
+			"RRULE anchor=DTSTART 2027-01-04 and deadline 2027-01-15: deadlines 2027-01-26, 2027-04-26, 2027-07-26 counted from DTSTART, 2027-04-15, 2027-07-15, 2027-10-15 in Tasks (changed)"},
 		{"todos.ics", "", "Collect the figures", "LOCATION=Finance office (changed)"},
 		{"generic.csv", "", "Book flights", "Effort=2h (dropped)"},
 		{"generic.csv", "", "Water the plants", "Due Date=every week (dropped)"},
@@ -261,7 +262,7 @@ func TestAggregateLossesAndWarnings(t *testing.T) {
 			codes[warning.Code]++
 		}
 	}
-	if codes[WarnRecurrenceStart] != 3 || proposal.Counts.Warnings != 3 {
+	if codes[WarnRecurrenceStart] != 3 || codes[WarnTimezoneAssumed] != 2 || proposal.Counts.Warnings != 5 {
 		t.Fatalf("warnings %v", codes)
 	}
 

@@ -18,3 +18,37 @@ func (a *Application) Import(request store.ImportRequest) store.ImportResult {
 	request.Timezone = context.TimezoneID
 	return importer.Import(request)
 }
+
+// ImportApplied is the document every surface returns for an applied import:
+// what was created and where, what was skipped and why, and the selection it
+// was applied with. Carried counts the parents created as open containers
+// for the items under them, and detached the items filed away from their
+// parent in the file.
+func ImportApplied(result store.ImportResult) map[string]any {
+	ids := []string{}
+	counts := map[string]int{"created": len(result.Created), "skipped": len(result.Skipped),
+		"created_tasks": 0, "created_projects": 0, "carried": 0, "detached": 0}
+	for _, created := range result.Created {
+		ids = append(ids, created.ID)
+		if created.Kind == "project" {
+			counts["created_projects"]++
+		} else {
+			counts["created_tasks"]++
+		}
+		if created.Carried {
+			counts["carried"]++
+		}
+		if created.Detached {
+			counts["detached"]++
+		}
+	}
+	return map[string]any{
+		"format":           result.Proposal.Format,
+		"selection":        result.Proposal.Selection,
+		"created":          result.Created,
+		"created_ids":      ids,
+		"created_headings": result.Headings,
+		"skipped":          result.Skipped,
+		"counts":           counts,
+	}
+}

@@ -98,6 +98,11 @@ type Options struct {
 	EventStreamLimit  int
 	EventPollInterval time.Duration
 	EventHeartbeat    time.Duration
+
+	// ImportLimit caps the import requests read at once; zero means the
+	// default of two. A request past it is answered 503 before its body is
+	// read.
+	ImportLimit int
 }
 
 // Server is the http.Handler. Everything it holds is immutable after
@@ -120,6 +125,9 @@ type Server struct {
 
 	// streams is the /events budget and shutdown signal; see events.go.
 	streams *eventStreams
+
+	// imports is the budget of import requests being read; see import.go.
+	imports *importSlots
 
 	// urgentDays is the window QueryOptions resolve to, for /meta.
 	urgentDays int
@@ -169,6 +177,7 @@ func New(options Options) (*Server, error) {
 	return &Server{
 		options: options, allowedHosts: hosts, allowedOrigins: origins,
 		streams:    newEventStreams(options.EventStreamLimit),
+		imports:    newImportSlots(options.ImportLimit),
 		urgentDays: taskquery.ResolveUrgentDays(options.QueryOptions...),
 	}, nil
 }

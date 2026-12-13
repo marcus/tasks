@@ -37,23 +37,20 @@ var icsBookkeeping = map[string]bool{
 	"DTSTAMP": true, "SEQUENCE": true, "PRODID": true, "VERSION": true, "CALSCALE": true, "METHOD": true,
 }
 
-func (p *parser) parseICS(source []byte) (*document, *Refusal) {
-	properties, refusal := icsLines(source)
-	if refusal != nil {
-		return nil, refusal
-	}
-	doc := &document{mapping: []MappingNote{
-		{Source: "SUMMARY", Target: "title", Rule: "kept as the title"},
-		{Source: "DESCRIPTION", Target: "notes", Rule: "kept as the notes"},
-		{Source: "DUE", Target: "deadline", Rule: "a date stays a date; a time keeps its TZID zone, UTC stays UTC, and a time with neither stays floating"},
-		{Source: "DTSTART", Target: "start date", Rule: "kept as the date the task becomes available, with the same zone rules"},
-		{Source: "RRULE", Target: "repeat", Rule: "a rule with an exact Tasks equivalent keeps its schedule and lands on the next date still ahead"},
-		{Source: "PRIORITY", Target: "priority", Rule: "1–4 → A, 5 → B, 6–9 → C, 0 or absent → no priority"},
-		{Source: "STATUS and COMPLETED", Target: "state", Rule: "COMPLETED → DONE, CANCELLED → CANCELLED, anything else → open"},
-		{Source: "RELATED-TO", Target: "subtasks", Rule: "a to-do naming a parent becomes its subtask"},
-		{Source: "CATEGORIES", Target: "tags", Rule: "each category becomes a tag"},
-		{Source: "URL", Target: "links", Rule: "an http or https address becomes a link"},
-	}}
+func (p *parser) parseICS(text string) (*document, *Refusal) {
+	doc := p.document(
+		MappingNote{Source: "SUMMARY", Target: "title", Rule: "kept as the title"},
+		MappingNote{Source: "DESCRIPTION", Target: "notes", Rule: "kept as the notes"},
+		MappingNote{Source: "DUE", Target: "deadline", Rule: "a date stays a date; a time keeps its TZID zone, UTC stays UTC, and a time with neither stays floating"},
+		MappingNote{Source: "DTSTART", Target: "start date", Rule: "kept as the date the task becomes available, with the same zone rules"},
+		MappingNote{Source: "RRULE", Target: "repeat", Rule: "a rule with an exact Tasks equivalent keeps its schedule and lands on the next date still ahead"},
+		MappingNote{Source: "PRIORITY", Target: "priority", Rule: "1–4 → A, 5 → B, 6–9 → C, 0 or absent → no priority"},
+		MappingNote{Source: "STATUS and COMPLETED", Target: "state", Rule: "COMPLETED → DONE, CANCELLED → CANCELLED, anything else → open"},
+		MappingNote{Source: "RELATED-TO", Target: "subtasks", Rule: "a to-do naming a parent becomes its subtask"},
+		MappingNote{Source: "CATEGORIES", Target: "tags", Rule: "each category becomes a tag"},
+		MappingNote{Source: "URL", Target: "links", Rule: "an http or https address becomes a link"},
+	)
+	reader := icsReader{lines: lineScanner{text: text}}
 
 	todos := []*icsTodo{}
 	skipped := map[string]int{}
@@ -62,9 +59,22 @@ func (p *parser) parseICS(source []byte) (*document, *Refusal) {
 	// The properties a to-do holds once, and which of them it already has.
 	var held map[string]bool
 	var rules []rule
+	moreRules := 0
 	depth := []string{}
 	alarms := 0
-	for _, property := range properties {
+	read := 0
+	for {
+		property, more, refusal := reader.next()
+		if refusal == nil {
+			refusal = p.over()
+		}
+		if refusal != nil {
+			return nil, refusal
+		}
+		if !more {
+			break
+		}
+		read++
 		switch property.name {
 		case "BEGIN":
 			component := strings.ToUpper(property.value)
@@ -77,11 +87,8 @@ func (p *parser) parseICS(source []byte) (*document, *Refusal) {
 				return nil, refuseAt(property.line, RefusalMalformed,
 					"line %d opens a VTODO inside another VTODO; iCalendar does not nest to-dos", property.line)
 			case component == "VTODO":
-				if len(todos) >= MaxItems {
-					return nil, tooManyItems()
-				}
-				current = &icsTodo{item: &node{line: property.line}}
-				rules, alarms, held = nil, 0, map[string]bool{}
+				current = &icsTodo{item: p.node(property.line)}
+				rules, moreRules, alarms, held = nil, 0, 0, map[string]bool{}
 			case component == "VALARM" && current != nil:
 				alarms++
 			case current == nil && component != "VCALENDAR" && component != "VTIMEZONE" &&
@@ -98,7 +105,7 @@ func (p *parser) parseICS(source []byte) (*document, *Refusal) {
 		case "END":
 			component := strings.ToUpper(property.value)
 			if len(depth) == 0 || depth[len(depth)-1] != component {
-				return nil, refuseAt(property.line, RefusalMalformed, "END:%s on line %d closes nothing that is open", component, property.line)
+				return nil, refuseAt(property.line, RefusalMalformed, "END:%s on line %d closes nothing that is open", quoted(component), property.line)
 			}
 			depth = depth[:len(depth)-1]
 			if component == "VTODO" && current != nil {
@@ -112,9 +119,13 @@ func (p *parser) parseICS(source []byte) (*document, *Refusal) {
 				if (item.completed || item.cancelled) && item.closedOn == "" {
 					item.warn(WarnCompletionDate, "COMPLETED", "", "the file does not say when this was finished; it is closed as of today")
 				}
+				if item.start != nil && item.due != nil {
+					// iCalendar counts a repeat from DTSTART.
+					item.repeatsFrom = "DTSTART"
+				}
 				// A rule that could not be read was reported where it was
 				// read; only the readable ones are left to map.
-				p.applyRules(item, "RRULE", rules)
+				p.applyRules(item, "RRULE", rules, moreRules)
 				todos = append(todos, current)
 				current = nil
 			}
@@ -158,7 +169,13 @@ func (p *parser) parseICS(source []byte) (*document, *Refusal) {
 				item.lose("RRULE", property.value, LossDropped, "Tasks could not read the rule: "+err.Error())
 				continue
 			}
-			rules = append(rules, parsed)
+			// A task takes one repeat. Two are enough to say there are
+			// several; the rest are only counted.
+			if len(rules) < 2 {
+				rules = append(rules, parsed)
+			} else {
+				moreRules++
+			}
 		case "PRIORITY":
 			number, err := strconv.Atoi(strings.TrimSpace(property.value))
 			switch {
@@ -201,7 +218,7 @@ func (p *parser) parseICS(source []byte) (*document, *Refusal) {
 				item.lose("RELATED-TO", relation+" "+property.value, LossDropped, "Tasks nests a task under one parent and keeps no other relation")
 			}
 		case "CATEGORIES":
-			item.addTags("CATEGORIES", icsList(property.value)...)
+			icsList(property.value, func(category string) { item.addTag("CATEGORIES", category) })
 		case "URL":
 			item.addLink("URL", strings.TrimSpace(property.value), "")
 		case "LOCATION":
@@ -220,8 +237,11 @@ func (p *parser) parseICS(source []byte) (*document, *Refusal) {
 			item.lose(property.name, property.value, LossDropped, "Tasks has no field for this iCalendar property")
 		}
 	}
+	if read == 0 {
+		return nil, refuse(RefusalMalformed, "the file is empty")
+	}
 	if len(depth) > 0 {
-		return nil, refuse(RefusalMalformed, "the file ends inside %s; it looks cut off", depth[len(depth)-1])
+		return nil, refuse(RefusalMalformed, "the file ends inside %s; it looks cut off", quoted(depth[len(depth)-1]))
 	}
 	kinds := make([]string, 0, len(skipped))
 	for component := range skipped {
@@ -231,7 +251,7 @@ func (p *parser) parseICS(source []byte) (*document, *Refusal) {
 	for _, component := range kinds {
 		count := strconv.Itoa(skipped[component])
 		doc.warn(WarnSkippedComponents, component, count,
-			count+" "+component+" component(s) are not to-dos and are not imported", 0)
+			count+" "+quoted(component)+" component(s) are not to-dos and are not imported", 0)
 	}
 	if skippedOthers > 0 {
 		count := strconv.Itoa(skippedOthers)
@@ -269,7 +289,12 @@ func (p *parser) parseICS(source []byte) (*document, *Refusal) {
 			parent.item.children = append(parent.item.children, entry.item)
 		}
 	}
-	return doc, nil
+	// A parent may come after its children in the file, so nesting is only
+	// known now that every to-do is linked.
+	for _, root := range doc.roots {
+		p.deepen(root, 0)
+	}
+	return doc, p.over()
 }
 
 // icsTodo is one VTODO and the UID of the parent it names.
@@ -327,54 +352,76 @@ func icsLoopBreaks(todos []*icsTodo, byID map[string]*icsTodo) map[*icsTodo]bool
 	return breaks
 }
 
-// icsLines unfolds the file and splits each content line into its name,
-// parameters and value.
-func icsLines(source []byte) ([]icsProperty, *Refusal) {
-	text := strings.ReplaceAll(strings.ReplaceAll(string(source), "\r\n", "\n"), "\r", "\n")
-	properties := []icsProperty{}
-	unfolded := []string{}
-	lines := []int{}
-	// A content line may be folded over any number of physical lines. The
-	// pieces are gathered and joined once: appending to a string per
-	// continuation copies the whole value each time, which is quadratic in
-	// the length of one folded property.
-	var pieces []string
-	flush := func() {
-		if len(pieces) > 0 {
-			unfolded = append(unfolded, strings.Join(pieces, ""))
-			pieces = pieces[:0]
-		}
+// icsReader unfolds the file and hands over one property at a time: its
+// name, parameters and value. Nothing is kept between properties, so a file
+// is never held as a list of lines and again as a list of properties.
+type icsReader struct {
+	lines lineScanner
+	// held is a physical line read while looking for the end of the property
+	// before it.
+	held     string
+	heldLine int
+	holding  bool
+}
+
+func (r *icsReader) line() (string, int, bool) {
+	if r.holding {
+		r.holding = false
+		return r.held, r.heldLine, true
 	}
-	for index, line := range strings.Split(text, "\n") {
-		if (strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t")) && len(pieces) > 0 {
-			pieces = append(pieces, line[1:])
-			continue
+	return r.lines.next()
+}
+
+// next returns the next property, and false at the end of the file.
+func (r *icsReader) next() (icsProperty, bool, *Refusal) {
+	for {
+		line, number, more := r.line()
+		if !more {
+			return icsProperty{}, false, nil
 		}
-		flush()
-		pieces = append(pieces, line)
-		lines = append(lines, index+1)
-	}
-	flush()
-	for index, line := range unfolded {
+		// A content line may be folded over any number of physical lines.
+		// The common case has none and is used as it stands; a folded one is
+		// gathered in a builder, which grows by doubling. Appending to a
+		// string per continuation would copy the whole value each time.
+		var folded *strings.Builder
+		for {
+			next, nextNumber, found := r.lines.next()
+			if !found {
+				break
+			}
+			if !strings.HasPrefix(next, " ") && !strings.HasPrefix(next, "\t") {
+				r.held, r.heldLine, r.holding = next, nextNumber, true
+				break
+			}
+			if folded == nil {
+				folded = &strings.Builder{}
+				folded.WriteString(line)
+			}
+			folded.WriteString(next[1:])
+		}
+		if folded != nil {
+			line = folded.String()
+		}
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
 		head, value, found := icsSplit(line)
 		if !found {
-			return nil, refuseAt(lines[index], RefusalMalformed, "line %d is not an iCalendar property (it has no colon)", lines[index])
+			return icsProperty{}, false, refuseAt(number, RefusalMalformed, "line %d is not an iCalendar property (it has no colon)", number)
 		}
-		parts := strings.Split(head, ";")
-		property := icsProperty{name: strings.ToUpper(strings.TrimSpace(parts[0])), params: map[string]string{}, value: value, line: lines[index]}
-		for _, parameter := range parts[1:] {
-			name, text, _ := strings.Cut(parameter, "=")
-			property.params[strings.ToUpper(strings.TrimSpace(name))] = strings.Trim(text, `"`)
+		name, parameters, _ := strings.Cut(head, ";")
+		property := icsProperty{name: strings.ToUpper(strings.TrimSpace(name)), value: value, line: number}
+		for parameters != "" {
+			var parameter string
+			parameter, parameters, _ = strings.Cut(parameters, ";")
+			key, text, _ := strings.Cut(parameter, "=")
+			if property.params == nil {
+				property.params = map[string]string{}
+			}
+			property.params[strings.ToUpper(strings.TrimSpace(key))] = strings.Trim(text, `"`)
 		}
-		properties = append(properties, property)
+		return property, true, nil
 	}
-	if len(properties) == 0 {
-		return nil, refuse(RefusalMalformed, "the file is empty")
-	}
-	return properties, nil
 }
 
 // icsSplit finds the colon that ends the name and parameters. A colon inside
@@ -394,6 +441,9 @@ func icsSplit(line string) (string, string, bool) {
 
 // icsText undoes TEXT escaping.
 func icsText(value string) string {
+	if !strings.Contains(value, `\`) {
+		return value
+	}
 	var out strings.Builder
 	for index := 0; index < len(value); index++ {
 		if value[index] == '\\' && index+1 < len(value) {
@@ -411,9 +461,13 @@ func icsText(value string) string {
 	return out.String()
 }
 
-// icsList splits a comma-separated TEXT list, honouring escaped commas.
-func icsList(value string) []string {
-	items := []string{}
+// icsList calls each for every entry of a comma-separated TEXT list,
+// honouring escaped commas, without first building the list.
+func icsList(value string, each func(string)) {
+	if !strings.Contains(value, `\`) {
+		eachPart(value, ",", each)
+		return
+	}
 	var current strings.Builder
 	for index := 0; index < len(value); index++ {
 		switch {
@@ -422,13 +476,13 @@ func icsList(value string) []string {
 			index++
 			current.WriteByte(value[index])
 		case value[index] == ',':
-			items = append(items, icsText(current.String()))
+			each(icsText(current.String()))
 			current.Reset()
 		default:
 			current.WriteByte(value[index])
 		}
 	}
-	return append(items, icsText(current.String()))
+	each(icsText(current.String()))
 }
 
 // icsInstant reads a UTC date-time ("20261201T172205Z").

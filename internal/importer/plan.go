@@ -3,6 +3,7 @@ package importer
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"io"
 	"regexp"
 	"strconv"
 	"strings"
@@ -49,9 +50,16 @@ type Counts struct {
 	ItemsWithLosses     int `json:"items_with_losses"`
 	Losses              int `json:"losses"`
 	Warnings            int `json:"warnings"`
-	// WillCreate is what applying with the default selection creates: every
+	// WillCreate is how many records applying the previewed selection
+	// creates, carried parents included. With no selection that is every
 	// item, completed ones included, duplicates skipped.
 	WillCreate int `json:"will_create"`
+	// WillCarry is how many of those are parents that were not chosen
+	// themselves and are created only to hold a chosen item.
+	WillCarry int `json:"will_carry"`
+	// WillDetach is how many items would be filed away from their parent
+	// in the source, which only happens when the selection asks for it.
+	WillDetach int `json:"will_detach"`
 }
 
 // Duplicate says what an item is a likely copy of: a task already in the
@@ -66,12 +74,21 @@ type Duplicate struct {
 
 // RecurrenceView is a repeat as the source wrote it, as Tasks stores it, and
 // the next dates the engine itself rolls it to.
+//
+// A repeat counted from completion has no dates of its own: FromCompletion
+// is true and NextAssumption says what the dates in Next take for granted.
 type RecurrenceView struct {
-	Source      string   `json:"source"`
-	Rule        string   `json:"rule"`
-	Description string   `json:"description"`
-	Next        []string `json:"next"`
+	Source         string   `json:"source"`
+	Rule           string   `json:"rule"`
+	Description    string   `json:"description"`
+	Next           []string `json:"next"`
+	FromCompletion bool     `json:"from_completion"`
+	NextAssumption *string  `json:"next_assumption"`
 }
+
+// NextAssumesOnTime is what the next dates of a repeat counted from
+// completion take for granted.
+const NextAssumesOnTime = "these dates assume the task is completed on the day each one comes due, the first of them today; completing it earlier or later moves every date after it"
 
 // Item is one task or project the import would create.
 type Item struct {
@@ -95,15 +112,69 @@ type Item struct {
 	Losses     []Loss             `json:"losses"`
 	Warnings   []Warning          `json:"warnings"`
 	Duplicate  *Duplicate         `json:"duplicate"`
+	// Outcome is what applying the previewed selection does with the item.
+	Outcome Outcome `json:"outcome"`
 }
 
-// LossSummary is every loss of one field counted together, with one example.
+// The three things an apply does with a proposal item.
+const (
+	ActionCreate = "create"
+	ActionCarry  = "carry"
+	ActionSkip   = "skip"
+)
+
+// Outcome is what applying a selection does with one item, and where the
+// item lands. It is worked out by the same code that applies the import, so
+// a preview states the placement a person would otherwise only find after.
+//
+// Action is "create", "skip", or "carry": the item was not chosen itself (or
+// is finished and finished items are excluded, or is a duplicate) but holds
+// an item that is being imported, so it is created as an open container with
+// its title only. Reason says why a skipped or carried item is not imported
+// as itself. Under is where a created or carried item is filed. Detached is
+// true when that is not under its parent in the source, nor under what that
+// parent stands for in the library.
+type Outcome struct {
+	Action   string  `json:"action"`
+	Reason   *string `json:"reason"`
+	Under    *Under  `json:"under"`
+	Detached bool    `json:"detached"`
+}
+
+// Under is what a created item is filed under: another item of the proposal
+// ("item", with its ref), a record already in the library ("existing", with
+// its id) or a destination heading the import creates ("heading").
+type Under struct {
+	Kind  string  `json:"kind"`
+	Ref   *string `json:"ref"`
+	ID    *string `json:"id"`
+	Title string  `json:"title"`
+}
+
+// LossSummary is every loss of one field counted together. Reasons lists
+// each distinct reason the field was lost for, with its own count and an
+// example, in the order the file gave them.
 type LossSummary struct {
-	Field   string `json:"field"`
-	Kind    string `json:"kind"`
-	Count   int    `json:"count"`
+	Field   string       `json:"field"`
+	Kind    string       `json:"kind"`
+	Count   int          `json:"count"`
+	Reasons []LossReason `json:"reasons"`
+}
+
+// LossReason is one reason a field was lost and how often.
+type LossReason struct {
 	Reason  string `json:"reason"`
+	Count   int    `json:"count"`
 	Example string `json:"example"`
+}
+
+// SelectionView is the selection a proposal's outcomes describe, with its
+// defaults spelled out. Refs is nil when every item is chosen.
+type SelectionView struct {
+	Refs       []string `json:"refs"`
+	Duplicates string   `json:"duplicates"`
+	Completed  string   `json:"completed"`
+	Ancestors  string   `json:"ancestors"`
 }
 
 // Limits are the refusals a caller can state before choosing a file.
@@ -120,6 +191,7 @@ type Proposal struct {
 	Format         string          `json:"format"`
 	FormatDetected bool            `json:"format_detected"`
 	Destination    Destination     `json:"destination"`
+	Selection      SelectionView   `json:"selection"`
 	Counts         Counts          `json:"counts"`
 	Limits         Limits          `json:"limits"`
 	Mapping        []MappingNote   `json:"mapping"`
@@ -163,14 +235,21 @@ var (
 )
 
 // normalTitle is the form two titles are compared in: case-folded, trimmed,
-// with runs of whitespace as one space.
+// with runs of whitespace as one space and without the characters that
+// cannot be seen.
 func normalTitle(title string) string {
-	return strings.ToLower(strings.TrimSpace(collapseSpaces.ReplaceAllString(title, " ")))
+	return strings.ToLower(oneLine(matchable(title)))
 }
 
 func hashKey(parts ...string) string {
-	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
-	return hex.EncodeToString(sum[:8])
+	digest := sha256.New()
+	for index, part := range parts {
+		if index > 0 {
+			digest.Write([]byte{0})
+		}
+		io.WriteString(digest, part)
+	}
+	return hex.EncodeToString(digest.Sum(nil)[:8])
 }
 
 func closedRecord(row record.Record) bool {
@@ -264,14 +343,23 @@ func (l *library) topSection(title string) string {
 	return l.children[""]["section\x00"+normalTitle(title)]
 }
 
-// Preview parses the source and places it against the library. It writes
-// nothing and mints nothing; the token it returns is what Apply is checked
-// against.
+// Preview reads the source and places it against the library with every item
+// chosen. It writes nothing and mints nothing; the token it returns is what
+// an apply is checked against.
 func Preview(source []byte, options Options, env Environment, lib Library) (*Plan, *Refusal) {
-	doc, detected, refusal := parse(source, options, env)
+	read, refusal := Read(source, options, env)
 	if refusal != nil {
 		return nil, refusal
 	}
+	return read.Plan(lib, Selection{})
+}
+
+// Plan places a source that has been read against the library, and says what
+// applying the given selection would do with every item. The token does not
+// depend on the selection: one proposal may be applied with any choice of
+// its items.
+func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
+	doc, detected, options, env := s.doc, s.detected, s.options, s.env
 	index := indexLibrary(lib)
 	plan := &Plan{env: env, format: doc.format}
 	destination := Destination{Default: options.Into == ""}
@@ -338,9 +426,7 @@ func Preview(source []byte, options Options, env Environment, lib Library) (*Pla
 			} else {
 				taskDepth = depth + 1
 				if taskDepth > 1 && taskDepth > env.MaxDepth {
-					refusalFound = refuseAt(item.line, RefusalTooDeep,
-						"\"%s\" is nested %d tasks deep and this library allows %d (max_depth). Raise the limit or flatten the file; nothing was imported.",
-						item.title, taskDepth, env.MaxDepth)
+					refusalFound = tooDeep(item, taskDepth, env.MaxDepth)
 					return
 				}
 			}
@@ -370,9 +456,11 @@ func Preview(source []byte, options Options, env Environment, lib Library) (*Pla
 				if item.nativeID != "" {
 					current.sourceKey = hashKey(doc.format, "id", item.nativeID)
 				} else {
-					trail := strings.Join(here, "\x00")
+					// The trail is kept as its digest: a title may be as long
+					// as the file, and the trail repeats every title above it.
+					trail := hashKey(here...)
 					occurrences[trail]++
-					current.sourceKey = hashKey(doc.format, "path", destinationKey, trail, strconv.Itoa(occurrences[trail]))
+					current.sourceKey = hashKey(append([]string{doc.format, "path", destinationKey}, append(here, strconv.Itoa(occurrences[trail]))...)...)
 				}
 				sourceID := doc.format + ":" + current.sourceKey
 				view.SourceID = &sourceID
@@ -400,7 +488,10 @@ func Preview(source []byte, options Options, env Environment, lib Library) (*Pla
 				current.twin = nativeSeen[item.nativeID]
 				current.host = current.twin.host
 				view.Duplicate = &Duplicate{Of: "file", Reason: "source_id", MatchedRef: &current.twin.ref}
-			case siblings[parent][key] != nil:
+			case item.project && siblings[parent][key] != nil:
+				// Two projects of one name under one parent are one project.
+				// Two tasks of one title are usually two tasks, so a task
+				// is a copy only of a library task or of its own source id.
 				current.twin = siblings[parent][key]
 				current.host = current.twin.host
 				view.Duplicate = &Duplicate{Of: "file", Reason: "title", MatchedRef: &current.twin.ref}
@@ -425,15 +516,24 @@ func Preview(source []byte, options Options, env Environment, lib Library) (*Pla
 	}
 
 	summaries := map[string]int{}
+	reasons := map[string]int{}
 	count := func(loss Loss) {
 		key := loss.Field + "\x00" + loss.Kind
 		position, seen := summaries[key]
 		if !seen {
 			position = len(proposal.Losses)
 			summaries[key] = position
-			proposal.Losses = append(proposal.Losses, LossSummary{Field: loss.Field, Kind: loss.Kind, Reason: loss.Reason, Example: loss.Value})
+			proposal.Losses = append(proposal.Losses, LossSummary{Field: loss.Field, Kind: loss.Kind, Reasons: []LossReason{}})
 		}
-		proposal.Losses[position].Count++
+		summary := &proposal.Losses[position]
+		summary.Count++
+		slot, seen := reasons[key+"\x00"+loss.Reason]
+		if !seen {
+			slot = len(summary.Reasons)
+			reasons[key+"\x00"+loss.Reason] = slot
+			summary.Reasons = append(summary.Reasons, LossReason{Reason: loss.Reason, Example: loss.Value})
+		}
+		summary.Reasons[slot].Count++
 		proposal.Counts.Losses++
 	}
 	for _, loss := range proposal.FileLosses {
@@ -466,21 +566,60 @@ func Preview(source []byte, options Options, env Environment, lib Library) (*Pla
 		}
 		proposal.Counts.Warnings += len(item.Warnings)
 	}
-	proposal.Token = Token(source, options, env, lib.Revision)
+	proposal.Token = s.Token(lib.Revision)
 	plan.Proposal = proposal
 
-	// The default selection is built once, dry, so a nesting problem that only
-	// appears after merging into existing tasks refuses the preview too, and
-	// the proposal can say how many records applying it creates.
+	// The selection is built once, dry, by the code that applies it. A
+	// nesting problem that only appears after merging into existing tasks
+	// therefore refuses the preview too, and the proposal states for every
+	// item what an apply does with it and where it lands.
 	counter := 0
-	dry, refusal := plan.Build(Selection{}, lib.Live, func() string {
+	dry, refusal := plan.Build(selection, lib.Live, func() string {
 		counter++
 		return "new" + strconv.Itoa(counter)
 	})
 	if refusal != nil {
 		return nil, refusal
 	}
+	plan.Proposal.Selection = selection.view()
 	plan.Proposal.Counts.WillCreate = len(dry.Created)
+	position := map[string]int{}
+	for index, current := range plan.entries {
+		position[current.ref] = index
+	}
+	headings := map[string]string{}
+	for _, made := range dry.Headings {
+		headings[made.ID] = made.Title
+	}
+	for _, skipped := range dry.Skipped {
+		reason := skipped.Reason
+		plan.Proposal.Items[position[skipped.Ref]].Outcome = Outcome{Action: ActionSkip, Reason: &reason}
+	}
+	for _, created := range dry.Created {
+		outcome := Outcome{Action: ActionCreate, Detached: created.Detached}
+		if created.Carried {
+			outcome.Action = ActionCarry
+			reason := created.CarriedFor
+			outcome.Reason = &reason
+			plan.Proposal.Counts.WillCarry++
+		}
+		if created.Detached {
+			plan.Proposal.Counts.WillDetach++
+		}
+		under := &Under{}
+		switch {
+		case created.ParentRef != nil:
+			under.Kind, under.Ref = "item", created.ParentRef
+			under.Title = plan.Proposal.Items[position[*created.ParentRef]].Title
+		case headings[created.ParentID] != "":
+			under.Kind, under.Title = "heading", headings[created.ParentID]
+		default:
+			id := created.ParentID
+			under.Kind, under.ID, under.Title = "existing", &id, index.byID[id].String("title")
+		}
+		outcome.Under = under
+		plan.Proposal.Items[position[created.Ref]].Outcome = outcome
+	}
 	return plan, nil
 }
 
@@ -522,6 +661,10 @@ func (p *Plan) view(current *entry, kind string) Item {
 	}
 	if item.recur != nil {
 		recurrence := &RecurrenceView{Source: item.recur.source, Rule: item.recur.cookie, Next: item.recur.next}
+		if item.recur.fromCompletion {
+			assumption := NextAssumesOnTime
+			recurrence.FromCompletion, recurrence.NextAssumption = true, &assumption
+		}
 		if human := recur.Humanize(item.recur.cookie); human != nil {
 			recurrence.Description = *human
 		}

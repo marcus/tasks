@@ -132,22 +132,55 @@ aaaa0007<aaaa0004 Old`
 	}
 }
 
-func TestDuplicatesInsideTheFile(t *testing.T) {
+// Two tasks with the same title in one file are usually two tasks: "Call
+// Sam" on Monday's list and again on Friday's. They are not copies of each
+// other. A copy is a task the library already has, or the same source id
+// seen twice.
+func TestSameTitledTasksInOneFileAreDistinct(t *testing.T) {
 	todoist := mustPreview(t, fixture(t, "todoist-project.csv"), Options{}, Library{})
-	if got := duplicates(todoist.Proposal); got != "11:file/title=6" {
-		t.Fatalf("duplicates %q", got)
+	if todoist.Proposal.Items[5].Title != todoist.Proposal.Items[10].Title {
+		t.Fatal("the fixture no longer has two rows with one title")
 	}
-	// The two rows still get different source identifiers.
+	if got := duplicates(todoist.Proposal); got != "" || todoist.Proposal.Counts.DuplicatesInFile != 0 || todoist.Proposal.Counts.WillCreate != 11 {
+		t.Fatalf("duplicates %q counts %+v", got, todoist.Proposal.Counts)
+	}
+	// Each still has its own source identifier, so a second import finds
+	// each one again and neither is taken for the other.
 	if *todoist.Proposal.Items[5].SourceID == *todoist.Proposal.Items[10].SourceID {
 		t.Fatal("two rows share a source identifier")
 	}
+	twice := []byte("- Call Sam\n- Call Sam\n")
+	plan := mustPreview(t, twice, Options{}, Library{})
+	build, text := built(t, plan, Library{}, Selection{})
+	if len(build.Created) != 2 || len(build.Skipped) != 0 {
+		t.Fatalf("build %+v", build)
+	}
+	if got := duplicates(mustPreview(t, twice, Options{}, libraryOf(t, text)).Proposal); got != "1:library/source_id=bbbb0002 2:library/source_id=bbbb0003" {
+		t.Fatalf("a second import: %q\n%s", got, text)
+	}
+
+	// The same source id twice is the same item twice.
 	ids := mustPreview(t, []byte(`{"format":"tasks-import/1","items":[{"id":"x","title":"One"},{"id":"x","title":"Renamed"},{"title":"One"}]}`), Options{}, Library{})
-	if got := duplicates(ids.Proposal); got != "2:file/source_id=1 3:file/title=1" {
+	if got := duplicates(ids.Proposal); got != "2:file/source_id=1" {
 		t.Fatalf("duplicates %q", got)
 	}
-	build, _ := built(t, ids, Library{}, Selection{})
-	if len(build.Created) != 1 || len(build.Skipped) != 2 {
+	if build, _ := built(t, ids, Library{}, Selection{}); len(build.Created) != 2 || len(build.Skipped) != 1 {
 		t.Fatalf("build %+v", build)
+	}
+
+	// A task the library already has is a copy however often the file has it.
+	lib := libraryOf(t, libraryFixture)
+	if got := duplicates(mustPreview(t, []byte("- buy stamps\n- Buy stamps\n"), Options{}, lib).Proposal); got != "1:library/title=aaaa0002 2:library/title=aaaa0002" {
+		t.Fatalf("against the library: %q", got)
+	}
+
+	// Two projects of one name are one project: the second joins the first.
+	projects := mustPreview(t, []byte("# Chores\n- [ ] sweep\n# Chores\n- [ ] sweep\n"), Options{}, Library{})
+	if got := duplicates(projects.Proposal); got != "3:file/title=1" {
+		t.Fatalf("projects: %q", got)
+	}
+	if _, text := built(t, projects, Library{}, Selection{}); !strings.HasSuffix(outline(text), "bbbb0002<bbbb0001 Chores\nbbbb0003<bbbb0002 sweep\nbbbb0004<bbbb0002 sweep") {
+		t.Fatalf("projects:\n%s", outline(text))
 	}
 }
 
@@ -162,7 +195,9 @@ func TestSelection(t *testing.T) {
 	}{
 		{"everything", Selection{}, "1 2 3 4 5 6 7 8 9 10 11 12 13", ""},
 		{"without completed", Selection{Completed: "exclude"}, "1 2 3 4 5 7 9 10 11 12 13", "6:completed 8:completed"},
-		{"chosen items keep their place", Selection{Refs: []string{"1", "3", "9"}}, "1 3 9",
+		{"chosen items keep their place and bring their parents", Selection{Refs: []string{"1", "3", "9"}}, "1 3 7+ 9",
+			"2:not_selected 4:not_selected 5:not_selected 6:not_selected 8:not_selected 10:not_selected 11:not_selected 12:not_selected 13:not_selected"},
+		{"flat leaves the parents behind", Selection{Refs: []string{"1", "3", "9"}, Ancestors: "flat"}, "1 3 9!",
 			"2:not_selected 4:not_selected 5:not_selected 6:not_selected 7:not_selected 8:not_selected 10:not_selected 11:not_selected 12:not_selected 13:not_selected"},
 		{"a project with nothing left in it is not created", Selection{Refs: []string{"4", "6"}, Completed: "exclude"}, "",
 			"1:not_selected 2:not_selected 3:not_selected 4:empty_project 5:not_selected 6:completed 7:not_selected 8:not_selected 9:not_selected 10:not_selected 11:not_selected 12:not_selected 13:not_selected"},
@@ -172,7 +207,14 @@ func TestSelection(t *testing.T) {
 			build, _ := built(t, plan, lib, test.selection)
 			created, skipped := []string{}, []string{}
 			for _, entry := range build.Created {
-				created = append(created, entry.Ref)
+				mark := ""
+				if entry.Carried {
+					mark += "+"
+				}
+				if entry.Detached {
+					mark += "!"
+				}
+				created = append(created, entry.Ref+mark)
 			}
 			for _, entry := range build.Skipped {
 				skipped = append(skipped, entry.Ref+":"+entry.Reason)
@@ -182,12 +224,7 @@ func TestSelection(t *testing.T) {
 			}
 		})
 	}
-	// A task chosen without its parent is filed at the destination, not lost.
-	build, text := built(t, plan, lib, Selection{Refs: []string{"9", "12"}})
-	if build.Created[0].ParentID != "aaaa0001" || build.Created[1].ParentID != "aaaa0001" || !strings.Contains(outline(text), "bbbb0001<aaaa0001 Chargers") {
-		t.Fatalf("orphans: %+v\n%s", build.Created, outline(text))
-	}
-	for _, selection := range []Selection{{Refs: []string{"99"}}, {Duplicates: "merge"}, {Completed: "maybe"}} {
+	for _, selection := range []Selection{{Refs: []string{"99"}}, {Duplicates: "merge"}, {Completed: "maybe"}, {Ancestors: "some"}} {
 		if _, refusal := plan.Build(selection, lib.Live, minter()); refusal == nil || refusal.Code != RefusalInvalidOptions {
 			t.Errorf("%+v: refusal %+v", selection, refusal)
 		}
@@ -298,7 +335,7 @@ func TestLimitsRefuseRatherThanTruncate(t *testing.T) {
 func TestTokenBindsEveryInput(t *testing.T) {
 	source := []byte("- [ ] a\n")
 	base := Token(source, Options{}, testEnv, "s1.a")
-	if !strings.HasPrefix(base, "i1.") || len(base) != 67 || base != Token(source, Options{}, testEnv, "s1.a") {
+	if !strings.HasPrefix(base, "i2.") || len(base) != 67 || base != Token(source, Options{}, testEnv, "s1.a") {
 		t.Fatalf("token %q", base)
 	}
 	tomorrow, shallow, elsewhere := testEnv, testEnv, testEnv

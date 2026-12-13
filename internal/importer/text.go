@@ -27,10 +27,24 @@ var textParams = map[string]bool{
 
 // textStructured reports whether any line is a checkbox or a bullet, which is
 // what lets the format be detected rather than declared.
-func textStructured(source []byte) bool {
-	for _, line := range strings.Split(string(source), "\n") {
+func textStructured(text string) bool {
+	lines := lineScanner{text: text}
+	for line, _, more := lines.next(); more; line, _, more = lines.next() {
 		content := strings.TrimSpace(line)
 		if textCheckbox.MatchString(content) || textBullet.MatchString(content) {
+			return true
+		}
+	}
+	return false
+}
+
+// textOutlined reports whether any line is a heading or a TaskPaper project,
+// which also makes the unmarked lines around it notes rather than tasks.
+func textOutlined(text string) bool {
+	lines := lineScanner{text: text}
+	for line, _, more := lines.next(); more; line, _, more = lines.next() {
+		content := strings.TrimSpace(line)
+		if textHeading.MatchString(content) || textProjectLine(content) {
 			return true
 		}
 	}
@@ -58,23 +72,19 @@ type textOpen struct {
 	item   *node
 }
 
-func (p *parser) parseText(source []byte) (*document, *Refusal) {
-	doc := &document{mapping: []MappingNote{
-		{Source: "- [ ] and - [x]", Target: "tasks", Rule: "a checkbox line is a task; [x] is DONE"},
-		{Source: "indentation", Target: "subtasks", Rule: "a line indented under a task becomes its subtask"},
-		{Source: "# headings and lines ending with a colon", Target: "projects", Rule: "each becomes a project; the tasks beneath are filed in it"},
-		{Source: "other indented lines", Target: "notes", Rule: "text indented under a task that is not itself a task is kept as its notes"},
-		{Source: "@due, @defer, @done, @tags", Target: "deadline, start date, state, tags", Rule: "the TaskPaper parameters OmniFocus exports are read; any other @word stays in the title"},
-		{Source: "@repeat-rule", Target: "repeat", Rule: "an iCalendar rule with an exact Tasks equivalent is kept"},
-	}}
-	lines := strings.Split(strings.ReplaceAll(strings.ReplaceAll(string(source), "\r\n", "\n"), "\r", "\n"), "\n")
-	structured := textStructured(source)
-	for _, line := range lines {
-		content := strings.TrimSpace(line)
-		if textHeading.MatchString(content) || textProjectLine(content) {
-			structured = true
-		}
-	}
+func (p *parser) parseText(text string) (*document, *Refusal) {
+	doc := p.document(
+		MappingNote{Source: "- [ ] and - [x]", Target: "tasks", Rule: "a checkbox line is a task; [x] is DONE"},
+		MappingNote{Source: "indentation", Target: "subtasks", Rule: "a line indented under a task becomes its subtask"},
+		MappingNote{Source: "# headings and lines ending with a colon", Target: "projects", Rule: "each becomes a project; the tasks beneath are filed in it"},
+		MappingNote{Source: "other indented lines", Target: "notes", Rule: "text indented under a task that is not itself a task is kept as its notes"},
+		MappingNote{Source: "@due, @defer, @done, @tags", Target: "deadline, start date, state, tags", Rule: "the TaskPaper parameters OmniFocus exports are read; any other @word stays in the title"},
+		MappingNote{Source: "@repeat-rule", Target: "repeat", Rule: "an iCalendar rule with an exact Tasks equivalent is kept"},
+	)
+	// Whether the file is an outline decides what an unmarked line is, so it
+	// is settled before the first line is read. Both passes walk the text in
+	// place; neither keeps anything.
+	structured := textStructured(text) || textOutlined(text)
 
 	headings := []*node{} // open Markdown headings, by level
 	levels := []int{}
@@ -91,18 +101,20 @@ func (p *parser) parseText(source []byte) (*document, *Refusal) {
 				item.warn(WarnStructure, "project", item.title,
 					"a project cannot sit under a task in Tasks; it is imported as a task with subtasks")
 			}
-			parent.children = append(parent.children, item)
+			p.place(doc, parent, item)
 		case len(headings) > 0:
-			parent := headings[len(headings)-1]
-			parent.children = append(parent.children, item)
+			p.place(doc, headings[len(headings)-1], item)
 		default:
-			doc.roots = append(doc.roots, item)
+			p.place(doc, nil, item)
 		}
 		open = append(open, textOpen{indent: indent, item: item})
 	}
 
-	for index, line := range lines {
-		number := index + 1
+	lines := lineScanner{text: text}
+	for line, number, more := lines.next(); more; line, number, more = lines.next() {
+		if refusal := p.over(); refusal != nil {
+			return nil, refusal
+		}
 		content := strings.TrimSpace(line)
 		if content == "" {
 			continue
@@ -113,38 +125,40 @@ func (p *parser) parseText(source []byte) (*document, *Refusal) {
 			for len(levels) > 0 && levels[len(levels)-1] >= level {
 				levels, headings = levels[:len(levels)-1], headings[:len(headings)-1]
 			}
-			heading := &node{project: true, line: number}
+			heading := p.node(number)
+			heading.project = true
 			heading.setTitle(match[2])
 			if len(headings) > 0 {
-				parent := headings[len(headings)-1]
-				parent.children = append(parent.children, heading)
+				p.place(doc, headings[len(headings)-1], heading)
 			} else {
-				doc.roots = append(doc.roots, heading)
+				p.place(doc, nil, heading)
 			}
 			headings, levels = append(headings, heading), append(levels, level)
 			open = open[:0]
 			continue
 		}
 		if match := textCheckbox.FindStringSubmatch(content); match != nil {
-			item := &node{line: number, completed: match[1] != " "}
+			item := p.node(number)
+			item.completed = match[1] != " "
 			p.textItem(item, match[2])
 			attach(item, indent)
 			continue
 		}
 		if match := textBullet.FindStringSubmatch(content); match != nil {
-			item := &node{line: number}
+			item := p.node(number)
 			p.textItem(item, match[1])
 			attach(item, indent)
 			continue
 		}
 		if textProjectLine(content) {
-			item := &node{project: true, line: number}
+			item := p.node(number)
+			item.project = true
 			p.textItem(item, strings.TrimSuffix(textStripParams(content), ":")+" "+textOnlyParams(content))
 			attach(item, indent)
 			continue
 		}
 		if !structured {
-			item := &node{line: number}
+			item := p.node(number)
 			p.textItem(item, content)
 			attach(item, indent)
 			continue
@@ -157,10 +171,10 @@ func (p *parser) parseText(source []byte) (*document, *Refusal) {
 		}
 		doc.warn(WarnStructure, "line", content,
 			"line "+strconv.Itoa(number)+" is neither a task nor a note under one; it is not imported", number)
-		doc.losses = append(doc.losses, Loss{Field: "line " + strconv.Itoa(number), Value: content, Kind: LossDropped,
-			Reason: "text that is not a task, a heading or a note under a task is not imported"})
+		doc.lose("line", content, LossDropped,
+			"text that is not a task, a heading or a note under a task is not imported", number)
 	}
-	return doc, nil
+	return doc, p.over()
 }
 
 // textProjectLine reports a TaskPaper project: a line that ends with a colon
@@ -169,12 +183,25 @@ func textProjectLine(content string) bool {
 	if textBullet.MatchString(content) || textCheckbox.MatchString(content) {
 		return false
 	}
+	if !strings.Contains(content, ":") {
+		return false
+	}
 	bare := textStripParams(content)
 	return strings.HasSuffix(bare, ":") && len(bare) > 1 && !strings.Contains(bare, "://")
 }
 
+// textMaxParams is the most "@" signs a line may hold and still be read for
+// parameters. Listing the matches of a line of a million of them would cost
+// many times the line; such a line is kept whole as its title.
+const textMaxParams = 200
+
+func textCrowded(content string) bool { return strings.Count(content, "@") > textMaxParams }
+
 // textStripParams removes the recognised parameters from a line.
 func textStripParams(content string) string {
+	if textCrowded(content) {
+		return strings.TrimSpace(content)
+	}
 	return strings.TrimSpace(textParam.ReplaceAllStringFunc(content, func(match string) string {
 		parts := textParam.FindStringSubmatch(match)
 		if textParams[strings.ToLower(parts[2])] {
@@ -187,6 +214,9 @@ func textStripParams(content string) string {
 // textOnlyParams keeps just the recognised parameters of a line.
 func textOnlyParams(content string) string {
 	kept := []string{}
+	if textCrowded(content) {
+		return ""
+	}
 	for _, parts := range textParam.FindAllStringSubmatch(content, -1) {
 		if textParams[strings.ToLower(parts[2])] {
 			kept = append(kept, strings.TrimSpace(parts[0]))
@@ -199,10 +229,15 @@ func textOnlyParams(content string) string {
 func (p *parser) textItem(item *node, content string) {
 	type param struct{ name, value string }
 	params := []param{}
-	for _, parts := range textParam.FindAllStringSubmatch(content, -1) {
-		name := strings.ToLower(parts[2])
-		if textParams[name] {
-			params = append(params, param{name: name, value: strings.TrimSpace(parts[3])})
+	if textCrowded(content) {
+		item.warn(WarnUnreadableValue, "@", "",
+			"the line holds more than "+strconv.Itoa(textMaxParams)+" @ signs; none was read as a parameter and the whole line is the title")
+	} else {
+		for _, parts := range textParam.FindAllStringSubmatch(content, -1) {
+			name := strings.ToLower(parts[2])
+			if textParams[name] {
+				params = append(params, param{name: name, value: strings.TrimSpace(parts[3])})
+			}
 		}
 	}
 	item.setTitle(textStripParams(content))
@@ -210,6 +245,7 @@ func (p *parser) textItem(item *node, content string) {
 		item.closedOn = ""
 	}
 	var rules []rule
+	moreRules := 0
 	ruleText := ""
 	fromCompletion := false
 	done := false
@@ -253,7 +289,7 @@ func (p *parser) textItem(item *node, content string) {
 		case "estimate":
 			item.lose(field, value, LossDropped, "Tasks has no duration field")
 		case "tags":
-			item.addTags(field, strings.Split(value, ",")...)
+			eachPart(value, ",", func(tag string) { item.addTag(field, tag) })
 		case "parallel":
 			if value == "false" {
 				item.lose(field, value, LossDropped, "Tasks does not order subtasks one after another")
@@ -269,14 +305,23 @@ func (p *parser) textItem(item *node, content string) {
 				item.lose(field, value, LossDropped, "Tasks could not read the rule: "+err.Error())
 				continue
 			}
-			rules = append(rules, parsed)
+			if len(rules) < 2 {
+				rules = append(rules, parsed)
+			} else {
+				moreRules++
+			}
 		case "repeat-method":
 			fromCompletion = fromCompletion || value == "start-after-completion" || value == "due-after-completion"
 		case "repeat-schedule-type":
 			fromCompletion = fromCompletion || value == "from-completion"
 		case "repeat-anchor-date":
-			if value == "datePlanned" {
+			switch value {
+			case "datePlanned":
 				item.lose(field, value, LossDropped, "Tasks repeats from the deadline or the start date, not a planned date")
+			case "dateToStart":
+				// Tasks repeats from the deadline when there is one. Where
+				// that gives other dates, the repeat itself reports it.
+				item.repeatsFrom = "@defer"
 			}
 		}
 	}
@@ -294,7 +339,7 @@ func (p *parser) textItem(item *node, content string) {
 		for index := range rules {
 			rules[index].fromCompletion = fromCompletion
 		}
-		p.applyRules(item, "@repeat-rule", rules)
+		p.applyRules(item, "@repeat-rule", rules, moreRules)
 	} else if ruleText == "" && fromCompletion {
 		item.lose("@repeat-method", "from completion", LossDropped, "there is no repeat rule for it to apply to")
 	}

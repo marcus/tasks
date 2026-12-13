@@ -2,10 +2,13 @@ package api
 
 import (
 	"encoding/json"
+	"io"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/marcus/tasks/internal/importer"
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -48,7 +51,7 @@ func TestImportAPIPreviewApplyStaleAndUndo(t *testing.T) {
 	preview := h.importPreview(source, nil)
 	assertStatus(t, preview, 200)
 	token, _ := preview.dig("data", "token").(string)
-	if !strings.HasPrefix(token, "i1.") || preview.dig("data", "format") != "json" || preview.dig("data", "format_detected") != true ||
+	if !strings.HasPrefix(token, "i2.") || preview.dig("data", "format") != "json" || preview.dig("data", "format_detected") != true ||
 		preview.dig("data", "counts", "items") != float64(13) || preview.dig("data", "counts", "will_create") != float64(13) ||
 		preview.dig("data", "destination", "tasks", "id") != fixInbox || preview.dig("data", "destination", "projects", "exists") != false ||
 		preview.dig("meta", "store_revision") != h.storeRevision() || preview.etag() != `"`+h.storeRevision()+`"` {
@@ -283,5 +286,147 @@ func TestImportResponsesMatchTheOpenAPISchemas(t *testing.T) {
 		if err := envelope.Validate(h.importPreview(source, nil).Decoded); err != nil {
 			t.Errorf("refusal does not match the error envelope:\n%v", err)
 		}
+	}
+}
+
+// An import request may carry sixteen megabytes and is held whole while it is
+// read and parsed. Only two are read at once. A third is refused before any
+// of its body is read, with the API's retryable 503 and a reason a client
+// can branch on, and a slot frees as soon as a request finishes. Every other
+// route is untouched while the slots are full.
+func TestImportAPIReadsAtMostTwoBodiesAtOnce(t *testing.T) {
+	h := newHarness(t)
+	source := "- [ ] Post the parcel\n"
+	body := importBody(source, nil)
+
+	// Two requests whose bodies have started and not finished hold a slot each.
+	type held struct {
+		body     *io.PipeWriter
+		answered chan *httptest.ResponseRecorder
+	}
+	hold := func(path string) held {
+		reader, writer := io.Pipe()
+		request := httptest.NewRequest("POST", path, reader)
+		request.Host = "127.0.0.1:4747"
+		request.Header.Set("Content-Type", "application/json")
+		recorder := httptest.NewRecorder()
+		answered := make(chan *httptest.ResponseRecorder, 1)
+		go func() {
+			h.server.ServeHTTP(recorder, request)
+			answered <- recorder
+		}()
+		// The first bytes arriving means the handler is past the slot and
+		// reading the body.
+		if _, err := writer.Write([]byte(body[:8])); err != nil {
+			t.Fatal(err)
+		}
+		return held{body: writer, answered: answered}
+	}
+	finish := func(request held) *httptest.ResponseRecorder {
+		if _, err := request.body.Write([]byte(body[8:])); err != nil {
+			t.Fatal(err)
+		}
+		request.body.Close()
+		select {
+		case recorder := <-request.answered:
+			return recorder
+		case <-time.After(10 * time.Second):
+			t.Fatal("a held import never answered")
+			return nil
+		}
+	}
+	first, second := hold(importPreviewPath), hold(importApplyPath)
+
+	for _, path := range []string{importPreviewPath, importApplyPath} {
+		refused := h.json("POST", path, body, nil)
+		assertError(t, refused, 503, "unavailable")
+		if refused.dig("error", "details", "reason") != "import_limit" || refused.dig("error", "details", "limit") != float64(2) ||
+			refused.Header.Get("retry-after") != "1" || !strings.Contains(refused.message(), "Too many imports") {
+			t.Fatalf("refusal: %s %v", refused.Body, refused.Header)
+		}
+	}
+	// A request that is not an import is not counted and not refused.
+	assertStatus(t, h.get("/api/v1/meta"), 200)
+	assertStatus(t, h.json("POST", "/api/v1/tasks", `{"title":"Written while imports are being read"}`, nil), 201)
+
+	// Finishing one frees its slot at once.
+	if recorder := finish(first); recorder.Code != 200 {
+		t.Fatalf("the first held preview: %d %s", recorder.Code, recorder.Body.String())
+	}
+	assertStatus(t, h.importPreview(source, nil), 200)
+	// The second was an apply with no token: it is answered for what it is,
+	// and its slot is freed the same way.
+	if recorder := finish(second); recorder.Code != 422 {
+		t.Fatalf("the held apply: %d %s", recorder.Code, recorder.Body.String())
+	}
+	assertStatus(t, h.importPreview(source, nil), 200)
+	assertStatus(t, h.importPreview(source, nil), 200)
+
+	// A request refused for its own sake gives its slot back too.
+	for round := 0; round < 5; round++ {
+		assertError(t, h.json("POST", importPreviewPath, `{"source":7}`, nil), 422, "validation_failed")
+	}
+	assertStatus(t, h.importPreview(source, nil), 200)
+}
+
+// A preview takes the selection an apply takes and says what that selection
+// would do with every item, so a subtask chosen without its parent is seen
+// to bring the parent, or to land flat, before anything is written. The
+// apply then reports the same placement. The token is the same for every
+// selection.
+func TestImportAPIStatesWhereAChosenSubtaskLands(t *testing.T) {
+	h := newHarness(t)
+	source := "- Plan the trip\n  - Pack the bags\n  - Feed the cat\n"
+	whole := h.importPreview(source, nil)
+	assertStatus(t, whole, 200)
+	outcome := func(preview answer, index int) map[string]any {
+		return preview.dig("data", "items").([]any)[index].(map[string]any)["outcome"].(map[string]any)
+	}
+
+	chosen := map[string]any{"select": map[string]any{"refs": []string{"2"}}}
+	carry := h.importPreview(source, chosen)
+	assertStatus(t, carry, 200)
+	if carry.dig("data", "token") != whole.dig("data", "token") {
+		t.Fatal("the token depends on the selection")
+	}
+	parent, child, other := outcome(carry, 0), outcome(carry, 1), outcome(carry, 2)
+	if parent["action"] != "carry" || parent["reason"] != "not_selected" || parent["under"].(map[string]any)["id"] != fixInbox ||
+		child["action"] != "create" || child["under"].(map[string]any)["ref"] != "1" || child["detached"] != false ||
+		other["action"] != "skip" || other["reason"] != "not_selected" || other["under"] != nil {
+		t.Fatalf("carry outcomes: %v %v %v", parent, child, other)
+	}
+	if carry.dig("data", "counts", "will_create") != float64(2) || carry.dig("data", "counts", "will_carry") != float64(1) ||
+		carry.dig("data", "selection", "ancestors") != "carry" || len(carry.dig("data", "selection", "refs").([]any)) != 1 {
+		t.Fatalf("carry counts: %v %v", carry.dig("data", "counts"), carry.dig("data", "selection"))
+	}
+
+	flat := h.importPreview(source, map[string]any{"select": map[string]any{"refs": []string{"2"}, "ancestors": "flat"}})
+	assertStatus(t, flat, 200)
+	if child := outcome(flat, 1); child["detached"] != true || child["under"].(map[string]any)["kind"] != "existing" ||
+		child["under"].(map[string]any)["title"] != "Inbox" || outcome(flat, 0)["action"] != "skip" ||
+		flat.dig("data", "counts", "will_detach") != float64(1) || flat.dig("data", "counts", "will_create") != float64(1) {
+		t.Fatalf("flat outcomes: %s", flat.Body)
+	}
+
+	assertError(t, h.json("POST", importPreviewPath, importBody(source, map[string]any{"select": map[string]any{"ancestors": "some"}}), nil), 422, "import_refused")
+	assertError(t, h.json("POST", importPreviewPath, importBody(source, map[string]any{"select": map[string]any{"refs": []string{"9"}}}), nil), 422, "import_refused")
+	assertError(t, h.json("POST", importPreviewPath, importBody(source, map[string]any{"select": map[string]any{"depth": 1}}), nil), 422, "validation_failed")
+
+	chosen["token"] = carry.dig("data", "token")
+	applied := h.json("POST", importApplyPath, importBody(source, chosen), nil)
+	assertStatus(t, applied, 200)
+	created := applied.dig("data", "created").([]any)
+	first, second := created[0].(map[string]any), created[1].(map[string]any)
+	if len(created) != 2 || first["ref"] != "1" || first["carried"] != true || first["carried_for"] != "not_selected" || first["parent_id"] != fixInbox ||
+		second["ref"] != "2" || second["carried"] != false || second["parent_ref"] != "1" || second["parent_id"] != first["id"] || second["detached"] != false ||
+		applied.dig("data", "counts", "carried") != float64(1) || applied.dig("data", "counts", "detached") != float64(0) ||
+		applied.dig("data", "selection", "ancestors") != "carry" {
+		t.Fatalf("applied: %s", applied.Body)
+	}
+	// The carried parent is an open task with the title only.
+	task := h.get("/api/v1/tasks/" + first["id"].(string))
+	assertStatus(t, task, 200)
+	if task.dig("data", "title") != "Plan the trip" || task.dig("data", "state") != "INBOX" {
+		t.Fatalf("carried parent: %s", task.Body)
 	}
 }
