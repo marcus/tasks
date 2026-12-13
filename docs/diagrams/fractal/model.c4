@@ -240,8 +240,8 @@ model {
     }
 
     importer = component 'Import Core' {
-      description 'Reads a task file from another app into a proposal: items, per-field losses, warnings, likely duplicates and a token bound to the bytes, options, day and library revision. Pure: callers pass bytes and records, and it opens no file or socket. Todoist CSV, the tasks-import/1 interchange, iCalendar to-dos, generic CSV and text checklists.'
-      metadata { uid 'importer' fractalColor '#739886' evidence ['internal/importer/importer.go', 'internal/importer/plan.go', 'internal/importer/build.go', 'internal/importer/recurrence.go', 'internal/importer/todoist.go', 'internal/importer/interchange.go', 'internal/importer/ics.go', 'internal/importer/csv.go', 'internal/importer/text.go', 'docs/import-format.md'] }
+      description 'Reads a task file from another app into a proposal: items, per-field losses, warnings, likely duplicates, what applying a selection does with each item, and a token bound to the bytes, options, day and library revision. Read takes the file a row, line or item at a time and refuses at the first limit passed; Plan places it against the records. Pure: it opens no file or socket. Todoist CSV, tasks-import/1, iCalendar to-dos, CSV and text checklists.'
+      metadata { uid 'importer' fractalColor '#739886' evidence ['internal/importer/importer.go', 'internal/importer/plan.go', 'internal/importer/build.go', 'internal/importer/recurrence.go', 'internal/importer/todoist.go', 'internal/importer/interchange.go', 'internal/importer/ics.go', 'internal/importer/csv.go', 'internal/importer/text.go', 'internal/importer/lines.go', 'internal/importer/fields.go', 'docs/import-format.md'] }
     }
   }
 
@@ -525,7 +525,7 @@ model {
   persistence.core .calls persistence.revision 'Compares expected revisions; stamps changed tasks' { metadata { uid 'core-revision' } }
   persistence.core .calls core.temporal.recur 'Shared rules on write: recurrence roll, formal link checks' { metadata { uid 'core-recur' } }
   persistence.core .calls core.links 'Shared rules on write: recurrence roll, formal link checks' { metadata { uid 'core-links' } }
-  persistence.core .calls core.importer 'Plans an import under the lock and installs it as one write' { metadata { uid 'core-importer' } }
+  persistence.core .calls core.importer 'Reads the file before any lock, plans it under the lock and installs it as one write' { metadata { uid 'core-importer' } }
   core.importer .calls core.temporal.recur 'Keeps a repeat only when the engine parser round-trips it' { metadata { uid 'importer-recur' } }
   core.importer .calls core.temporal.values 'Reads source dates with the engine grammar' { metadata { uid 'importer-values' } }
   core.importer .calls core.temporal.timezones 'Keeps a zone only when it is a known IANA zone' { metadata { uid 'importer-timezones' } }

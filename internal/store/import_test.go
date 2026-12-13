@@ -378,7 +378,7 @@ func todoistExport(count int) []byte {
 }
 
 // Five thousand tasks is a long-time user's whole Todoist. The bounds are
-// loose on purpose — they catch an accidental quadratic, not a slow machine —
+// loose on purpose (they catch an accidental quadratic, not a slow machine),
 // and the measured times are logged for the record.
 func TestImportFiveThousandTasks(t *testing.T) {
 	s, _ := writerFixture(t, fixtureStore)

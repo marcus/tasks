@@ -134,6 +134,14 @@ the human-readable tour of that contract.
 - `tasks import apply export.csv --token …` writes exactly that proposal.
   One undo removes the whole import. If the library or the file changed
   since the preview, it refuses.
+- Choose part of a file with `--select`. The preview says where each chosen
+  item lands before anything is written: a subtask brings its parents along
+  as open containers, or lands flat with `--ancestors flat`.
+- What Tasks reads under an assumption says so on the item: a Todoist time
+  pinned to the account's zone, a repeat counted from another date, a
+  repeat on the 31st in a shorter month.
+- A file over a limit is refused as it is read, so an oversized or hostile
+  file costs little memory on a phone or in a browser.
 - Reads Todoist CSV, iCalendar to-dos, any CSV with a header row, Markdown
   and plain-text checklists, TaskPaper outlines from OmniFocus, and a JSON
   interchange format apps can produce (Daymark uses it for Apple Reminders).
@@ -433,7 +441,7 @@ the human-readable tour of that contract.
 - Archive preview and sweep.
 - `POST /imports/preview` and `POST /imports`: the same bulk import as the
   CLI, with the file's text in the body. These two routes accept up to
-  16 MiB.
+  16 MiB, and two of them are read at once; a third is told to retry.
 - `/events` for store-change invalidation.
 - `/healthz` and `/readyz` outside `/api/v1`.
 - JSON only, 64 KiB bodies, unknown fields rejected, revision

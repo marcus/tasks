@@ -25,7 +25,10 @@ info:
       are rejected with `413` / `payload_too_large` before JSON parsing.
       DELETE has no request body; a non-empty body is rejected.
       The two `/imports` routes carry a whole source file and accept up to
-      16842752 bytes instead; the file itself is limited to 8 MiB.
+      16842752 bytes instead; the file itself is limited to 8 MiB. At most
+      two import requests are read at once: another is answered `503` /
+      `unavailable` with `details.reason: import_limit` and `Retry-After`
+      before its body is read.
     - Unknown request fields are rejected (`422` / `validation_failed`), never
       silently ignored.
     - Successful responses use the envelope `{ "data": ..., "meta": { ... } }`.

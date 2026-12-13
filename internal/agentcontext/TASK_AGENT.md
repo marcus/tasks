@@ -184,6 +184,11 @@ task merely because it also contains task text.
                       `data.counts` and tell the owner before applying with
                       `tasks import apply <file> --token <data.token>`. Use
                       the same options on both calls. One undo reverts it.
+                      To import part of a file, preview with `--select
+                      1,4,7` first: each item's `outcome` says what happens
+                      to it. A chosen subtask brings its unchosen parents as
+                      open containers (`carry`); `--ancestors flat` leaves
+                      them out. Tell the owner which before applying.
   - start follow-ups on completion: `tasks flow show <id> --json` inspects
                       the rules. `tasks flow set <id> --file -` takes a graph
                       with current_id and steps. Each step names id, title

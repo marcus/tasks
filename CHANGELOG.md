@@ -5,6 +5,10 @@
 ### Features
 
 - **Bring your tasks from another app.** `tasks import preview FILE` shows what a file would create, which fields Tasks cannot keep and which tasks you already have. `tasks import apply FILE --token …` then writes that proposal, and one undo removes it. It reads Todoist CSV, iCalendar to-dos, CSV with a header row, Markdown and plain-text checklists, OmniFocus TaskPaper outlines and a JSON interchange format for apps. Repeats are kept only when Tasks has an exact equivalent, and the preview lists the next three dates of each. The API offers the same two steps as `POST /api/v1/imports/preview` and `POST /api/v1/imports`. See [Importing tasks from other apps](docs/import-format.md).
+- **Import part of a file and see where it lands.** Pass `--select` to `tasks import preview` and each item says what applying that choice does with it. A subtask chosen without its parent brings the parent along as an open container, with its title only, so it keeps its place; `--ancestors flat` leaves the parents out. The apply reports the same.
+- **Imports say what they assume.** A Todoist time is pinned to the account's time zone and says so. A repeat that Tasks counts from the deadline and the source counted from the start date is reported with both sets of dates. A repeat on the 29th to 31st is reported as changed, because Tasks uses the last day of a shorter month and iCalendar skips it. Dates of a repeat counted from completion say they assume on-time completion. The summary of what is lost lists every reason for a field.
+- **Large and hostile files cost little memory.** An import is refused the moment it passes a limit, while it is being read. An 8 MiB file over the item limit used to allocate up to several gigabytes first and now allocates at most about 50 MB. The file is read before the library is locked, so other writers do not wait, and the HTTP API reads two import requests at once.
+- Two tasks with the same title in one file are imported as two tasks. Zero-width and text-direction characters are removed from imported titles and tags, reported, and ignored when titles are compared.
 
 ## [1.21.0] - 2026-12-12
 

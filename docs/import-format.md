@@ -12,20 +12,42 @@ file or socket of its own.
 
 ## How an import works
 
-1. **Preview.** Send the file. The answer is a proposal: every task and
-   project it would create, with hierarchy, state, dates, repeat, priority,
-   tags, notes and links; every field it would lose or change, with the
-   original value; likely duplicates; warnings; and a token. Nothing is
-   written, and no id is minted.
-2. **Apply.** Send the same file and options again, with the token and a
-   selection. The engine makes the same plan under the write lock. If the
-   file, the options, the library or the day changed since the preview, the
-   token no longer matches and the apply is refused as stale. Otherwise
-   everything lands in one write and one journal step, so one Undo restores
-   both library files byte for byte.
+1. **Preview.** Send the file, and optionally a selection. The answer is a
+   proposal: every task and project it would create, with hierarchy, state,
+   dates, repeat, priority, tags, notes and links; every field it would lose
+   or change, with the original value; likely duplicates; warnings; what
+   applying the selection does with every item and where each lands; and a
+   token. Nothing is written, and no id is minted.
+2. **Apply.** Send the same file and options again, with the token and the
+   selection. The engine places the file against the library again under
+   the write lock. If the file, the options, the library or the day changed
+   since the preview, the token no longer matches and the apply is refused
+   as stale. Otherwise everything lands in one write and one journal step,
+   so one Undo restores both library files byte for byte.
 
 The engine keeps nothing between the two calls. That is why the file is sent
 twice, and why a preview is safe to run as often as you like.
+
+The file is read before the library is locked. Reading is the slow part and
+needs nothing from the library, so a large file keeps no other reader or
+writer waiting. Only placing it against the library, and the write, happen
+under the lock.
+
+### The token
+
+The token covers the file's bytes, the options, the day and time zone the
+dates were read in, the nesting limit and the revision of both library
+files. It does not cover the selection: one proposal can be previewed with
+several selections and applied with any of them.
+
+A token is not single-use. It stops matching when something it covers
+changes, and applying an import changes the library, so the same token
+cannot be applied twice in a row. Undo puts both files back exactly as they
+were, which is the revision the token was made for, so **after an Undo the
+same token applies again**. That is intended. A person who undoes an import
+may want to apply it again, and the proposal they saw is still exactly what
+would be written. A client that wants a token to be used once must discard
+it itself.
 
 ### Destination
 
@@ -47,16 +69,53 @@ An item is a likely duplicate when:
 - a task already in the library carries the same source identifier (see
   below), in the live file or the archive; or
 - the library parent it would be filed under already has a task or project
-  with the same title, compared without case and with runs of spaces as one; or
-- an earlier item in the same file has the same source id, or the same title
-  under the same parent.
+  with the same title; or
+- an earlier item in the same file has the same source id.
+
+Titles are compared without case, with runs of spaces as one, and without
+the characters that cannot be seen (see Text hygiene), so two titles a
+person reads as the same are the same.
+
+Two tasks with the same title in one file are **not** duplicates of each
+other. "Call Sam" on Monday's list and again on Friday's are usually two
+tasks, and each gets its own source identifier. Two *projects* with the same
+name under the same parent are one project: the second joins the first.
 
 Applying skips duplicate tasks unless the selection keeps them. A project
 that matches an existing open project is never duplicated: the new tasks are
-filed in the existing one. A skipped item never takes its children with it.
-A new task under a skipped parent is filed under the existing task or project
-that parent matched, or under the nearest imported ancestor, or at the
-destination.
+filed in the existing one. A skipped item never takes its children with it:
+a new task under a parent that matched an existing task or project is filed
+under that existing one.
+
+### Choosing part of a file
+
+A selection names the items to import by their `ref`, and may leave out
+finished items (`completed: exclude`) or keep likely duplicates
+(`duplicates: keep`). What happens to an item whose parent is not imported
+is stated before anything is written, because a subtask that lands on its
+own at the top of the Inbox is not what the file said:
+
+- If the parent matches a task or project already in the library, the item
+  is filed under that one.
+- Otherwise, by default (`ancestors: carry`), the parent is **carried**: it
+  is created as an open container with its title only, and so is every
+  parent above it that is not imported either. A carried task has no dates,
+  priority, tags, notes or repeat of its own, and is open even when the
+  source had it finished, because it holds open work. It keeps its source
+  identifier, so importing the whole file later finds it and files the rest
+  under it.
+- With `ancestors: flat`, parents are not carried. The item is filed under
+  the nearest parent that is imported or exists, and failing that at the
+  destination. Such an item is reported as **detached**.
+
+A preview that is given the selection says all of this per item
+(`outcome`): `create`, `skip` with the reason, or `carry` with the reason
+the parent is not imported as itself; what the item is filed under; and
+whether it is detached. The counts say how many records would be created,
+how many of them are carried, and how many items would be detached. The
+apply result reports the same for what it wrote. The same rule applies
+whatever kept the parent out: not selected, finished and excluded, or a
+duplicate of something that cannot take new subtasks (an archived task).
 
 ### Source identifiers
 
@@ -86,10 +145,28 @@ files, older binaries and the merge driver see nothing new.
 A title is one line: line breaks and tabs in a source title become spaces.
 Control characters are removed from titles, notes and tags, and the item
 reports that as a change. An imported file is someone else's bytes, and an
-escape sequence in a title would reach every terminal that lists the task. A
-tag is one word, so whitespace inside a source label becomes a hyphen
+escape sequence in a title would reach every terminal that lists the task.
+
+Characters that cannot be seen are removed from titles and tags as well, and
+reported the same way with the original value: the zero-width space and
+other invisible characters (U+00AD, U+180E, U+200B, U+2060 to U+2064,
+U+FEFF, U+FFF9 to U+FFFB) and the controls that set the direction of text
+(U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+206F). A title
+holding one can read as something it is not, and two titles that look the
+same can differ by one. The two joiners (U+200C, U+200D) stay in the stored
+title, because emoji sequences and several scripts are spelled with them;
+they are ignored only when titles are compared. Notes keep all of these:
+right-to-left prose is written with its marks.
+
+A tag is one word, so whitespace inside a source label becomes a hyphen
 (reported), and a label named `defer` is not imported because that tag means
-on hold in Tasks.
+on hold in Tasks. An imported task keeps at most 50 tags; more are reported
+and not imported.
+
+A loss or a warning quotes the original value. A value longer than 240 bytes
+is cut there and ends with its full length, for example
+`… (52310 bytes in all)`, so a document pasted into a cell or an attachment
+written into a property does not come back whole in the report.
 
 ### Limits
 
@@ -99,7 +176,20 @@ Each limit refuses the whole import. Nothing is truncated.
 | --- | --- | --- |
 | Source size | 8 MiB, UTF-8 | `too_large` |
 | Tasks and projects in one file | 10,000 | `too_many_items` |
+| Losses and warnings in one proposal | 100,000 | `too_many_losses` |
 | Nesting of tasks | the library's `max_depth` (default 4) | `too_deep` |
+| Columns in a row of a delimited file | 1,000 | `malformed_source` |
+| Length of a row of a delimited file | 1 MiB | `malformed_source` |
+| Entries in one list of a JSON item (`tags`, `links`, `alarms`, `recurrence`) | 1,000 | `malformed_source` |
+
+The limits are applied while the file is read, not after. Every format is
+read one row, line, property or item at a time, and the first limit passed
+ends the read there. A file far over a limit therefore costs no more memory
+than one just over it: an 8 MiB file that is refused allocates between
+nothing and about 50 MB in total, where reading it whole first cost between
+400 MB and several gigabytes. A file with more than 100,000 values Tasks
+cannot keep is not a task list (a long document with one bullet in it, for
+example), which is why losses and warnings have a limit of their own.
 
 A file that is not valid UTF-8, cannot be parsed, or is in no format the
 engine can tell is refused with `malformed_source` or `unsupported_format`.
@@ -136,10 +226,47 @@ task does not repeat.
 
 A plain "every N months" whose date falls on day 29, 30 or 31 is stored as the
 day-of-month schedule (`m:31`, `2m:30`), and a yearly repeat on 29 February as
-`y:02-29`, each with a `recurrence_month_end` warning. A plain interval rolls
-from the date it last landed on, so from the 31st it would land on 28
-February and then stay on the 28th for good. The day-of-month schedule uses
-the last day of a shorter month and returns to the 31st afterwards.
+`y:02-29`. A plain interval rolls from the date it last landed on, so from
+the 31st it would land on 28 February and then stay on the 28th for good.
+The day-of-month schedule uses the last day of a shorter month and returns
+to the 31st afterwards.
+
+**Months without the day.** Tasks moves a repeat on day 29, 30 or 31 to the
+last day of a month that is shorter, and a repeat on 29 February to 28
+February in other years. iCalendar does not: RFC 5545 skips a month or a
+year that has no such day. For a rule read from iCalendar (`RRULE`, and
+`@repeat-rule` in a text file) that is a different series of dates, so the
+item reports the repeat as a **changed** value, quoting the rule: the task
+comes up in the shorter months here and did not there. For Todoist and the
+interchange format the file does not say what the source does, and the
+report says what Tasks does and that the rest is open.
+
+**The date a repeat is counted from.** When a task has both a start date and
+a deadline, Tasks rolls the deadline and moves the start date with it.
+iCalendar counts a repeat from `DTSTART` and moves `DUE` with it; Todoist
+repeats its `DATE`; OmniFocus says which with `@repeat-anchor-date`. For a
+plain interval of days or weeks both give the same dates and nothing is
+reported. Where they differ (a rule on named weekdays, on a day of the
+month, or a monthly or yearly interval), the item reports a **changed**
+value under `<field> anchor` with both dates and both series, for example
+`DTSTART 2027-01-04 and deadline 2027-01-06: deadlines 2027-01-13,
+2027-01-20, 2027-01-27 counted from DTSTART, 2027-01-11, 2027-01-18,
+2027-01-25 in Tasks`. The interchange format counts from `due`, as Tasks
+does.
+
+**Repeats counted from completion.** Such a repeat has no dates of its own.
+The three dates a preview shows are a projection, and the proposal says what
+they assume (`recurrence.from_completion` and `recurrence.next_assumption`):
+that the task is completed on the day each one comes due, the first of them
+today. Completing it earlier or later moves every date after it.
+
+### What is lost, counted
+
+The proposal counts every loss by field (`losses`). Under each field it
+lists **every distinct reason** the field was lost for, each with its own
+count and an example, in the order the file gave them. A `DATE` column can
+be lost for one row because it is written in German and for another because
+the repeat has no equivalent; both are stated, not only the first.
 
 ### Dates and time zones
 
@@ -178,7 +305,7 @@ The project export described in Todoist's help article
 | `PRIORITY` | 1 → A, 2 → B, 3 → C, 4 or empty → none |
 | `DATE` | the deadline. When the row also has a `DEADLINE`, `DATE` becomes the start date |
 | `DEADLINE` | the deadline |
-| `TIMEZONE` | the zone of a timed `DATE` |
+| `TIMEZONE` | the zone of a timed `DATE`, as an assumption (see below) |
 | recurring `DATE` | a repeat, where exact: `every …` keeps its schedule, `every! …` and `after …` count from completion |
 | `@label` in `CONTENT` | tags, removed from the title |
 
@@ -192,6 +319,15 @@ Todoist exports a repeating task as its phrase ("every monday") without the
 next date. Unless the text says `starting <date>`, the first occurrence on or
 after today is used and flagged `recurrence_start_assumed`. Todoist does not
 export completed tasks.
+
+`TIMEZONE` is the zone of the Todoist account that made the export. Todoist
+exports no zone per task, so a task set to a floating time, or made while
+travelling, is not told apart. Every timed date is pinned to that zone,
+which is right for most tasks, and it is stated as an assumption and never
+as a fact: each task whose time was pinned carries a `timezone_assumed`
+warning naming the zone, and the proposal's mapping notes say once that the
+zone is the account's, with its name. A date with no time, and a file with
+no `TIMEZONE`, assume nothing.
 
 ### iCalendar to-dos (`ics`)
 
@@ -220,6 +356,13 @@ open, reported as changed), `PERCENT-COMPLETE`, `CREATED`, `LAST-MODIFIED`,
 listed. `LOCATION` is kept as a `Location:` line in the notes. A parent that
 is not in the file, or a parent chain that loops, leaves the to-do at the top
 level with a warning.
+
+A date-time is exactly `YYYYMMDDTHHMMSS` with an optional `Z`; anything else
+is reported as a date Tasks cannot read, not imported in part. A to-do holds
+one `UID`, `SUMMARY`, `DUE`, `DTSTART`, `PRIORITY`, `STATUS` and `COMPLETED`:
+the first is kept and a later one is reported. A to-do opened inside another
+is refused. Components that are not to-dos are counted by kind for the first
+twenty kinds and together after that.
 
 ### Generic CSV (`csv`)
 
@@ -270,8 +413,12 @@ The parameters OmniFocus documents for its TaskPaper export
 ([OmniFocus TaskPaper Reference Guide](https://support.omnigroup.com/omnifocus-taskpaper-reference/))
 are read from task lines: `@due` → deadline, `@defer` → start date,
 `@done(date)` → DONE on that day, `@tags(a, b)` → tags, `@repeat-rule` with
-`@repeat-method` or `@repeat-schedule-type` → a repeat where exact. Any other
-`@word` stays in the title, because in a Markdown list it is ordinary text.
+`@repeat-method` or `@repeat-schedule-type` → a repeat where exact, and
+`@repeat-anchor-date(dateToStart)` → the repeat is counted from the defer
+date in OmniFocus (reported where that differs from Tasks, which counts from
+the deadline). Any other `@word` stays in the title, because in a Markdown
+list it is ordinary text. A line with more than 200 `@` signs is not read
+for parameters at all; the whole line is its title, with a warning.
 
 Lost: `@flagged`, `@estimate`, `@planned`, `@parallel(false)`,
 `@autodone(true)`, parameters on a project line, and text that is neither a
@@ -296,9 +443,13 @@ Apple Reminders through EventKit on the device, so it carries what EventKit
 exposes for a reminder, plus subtasks, tags and checklists for sources that
 have them.
 
-The document is validated strictly. An unknown member, a wrong type or a
-missing title refuses the whole document with the path of the problem
-(`items[3].children[0]: title is required`).
+The document is validated strictly. An unknown member, a member named
+twice, a member in another letter case, a wrong type or a missing title
+refuses the whole document with the path of the problem
+(`items[3].children[0]: title is required`). The document is read one item
+at a time and never decoded whole, so it may be as large as an import
+allows; one list of an item (`tags`, `links`, `alarms`, `recurrence`) holds
+at most 1,000 entries and one rule object at most 4,096 bytes.
 
 ```json
 {
@@ -347,7 +498,7 @@ missing title refuses the whole document with the path of the problem
 | `due` | date object | deadline |
 | `completed` | boolean | DONE |
 | `completed_at` | RFC 3339 timestamp or `YYYY-MM-DD` | the day it was closed. Needs `completed: true` |
-| `recurrence` | array of rule objects | a repeat, where exact. More than one rule is a loss |
+| `recurrence` | array of rule objects | a repeat, where exact, counted from `due` when the item has one and from `start` otherwise. More than one rule is a loss |
 | `children` | array of items | subtasks, or the tasks of a project. A project cannot sit under a task |
 | `checklist` | array of `{title, completed?}` | subtasks (reported as changed: Tasks has no checklists) |
 | `alarms` | array of alarm objects | reported as lost: Tasks sends no reminders |

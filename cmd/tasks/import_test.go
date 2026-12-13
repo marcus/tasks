@@ -279,7 +279,7 @@ func TestImportCLIReadsStandardInput(t *testing.T) {
 
 // PARITY. `tasks import preview --json` prints the exact `data` document
 // POST /api/v1/imports/preview answers with over the same files and day,
-// token included — so a proposal previewed on one surface applies on the
+// token included, so a proposal previewed on one surface applies on the
 // other, and the two cannot drift on what a file means.
 func TestImportPreviewMatchesTheHTTPRouteAndItsTokenAppliesThere(t *testing.T) {
 	dir := seedStore(t, importStoreFixture)
@@ -499,9 +499,9 @@ func TestImportCLIHumanOutputStatesPlacementReasonsAndAssumptions(t *testing.T) 
 	}
 	preview := runUnchanged(t, dir, "import", "preview", file, "--select", "2")
 	for _, want := range []string{
-		"    1  INBOX Plan the trip  — brought along to hold what is under it: created open, with its title only (not selected)",
+		"    1  INBOX Plan the trip  [brought along to hold what is under it: created open, with its title only; not selected]",
 		"repeats .+3d (every 3 days from completion; next 2026-07-23, 2026-07-26, 2026-07-29 if each is completed on the day it is due)",
-		"    3    TODO Feed the cat  — not imported (not selected)",
+		"    3    TODO Feed the cat  [not imported: not selected]",
 		"DATE              2× not imported, for 2 reasons:",
 		`1× no exact equivalent in Tasks repeats; the task is imported without a date (for example "every full moon")`,
 		`1× it is written in de, and Tasks reads dates written in English or as numbers (for example "jeden Montag")`,
@@ -532,8 +532,8 @@ func TestImportCLIHumanOutputStatesPlacementReasonsAndAssumptions(t *testing.T) 
 
 	flat := runUnchanged(t, dir, "import", "preview", file, "--select", "2", "--ancestors", "flat")
 	for _, want := range []string{
-		"    1  INBOX Plan the trip  — not imported (not selected)",
-		`— lands under "Inbox", away from its parent in the file`,
+		"    1  INBOX Plan the trip  [not imported: not selected]",
+		`[lands under "Inbox", away from its parent in the file]`,
 		"Applying creates 1 of 5 items. Nothing has been written.",
 		"1 item lands away from its parent in the file, because the parent is not imported (--ancestors flat).",
 	} {

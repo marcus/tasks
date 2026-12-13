@@ -74,15 +74,29 @@ person the proposal, then apply with the token it carried and the same
 
 ```jsonl
 {"method":"POST","path":"/api/v1/imports/preview","body":{"source":"- [ ] Post the parcel\n","format":"text"}}
-{"method":"POST","path":"/api/v1/imports","body":{"source":"- [ ] Post the parcel\n","format":"text","token":"<data.token>","select":{"duplicates":"skip","completed":"include"}}}
+{"method":"POST","path":"/api/v1/imports/preview","body":{"source":"- [ ] Post the parcel\n","format":"text","select":{"refs":["1"],"ancestors":"carry"}}}
+{"method":"POST","path":"/api/v1/imports","body":{"source":"- [ ] Post the parcel\n","format":"text","token":"<data.token>","select":{"refs":["1"],"duplicates":"skip","completed":"include","ancestors":"carry"}}}
 ```
 
 - A preview writes nothing, so a private-copy host can discard the mount
   afterwards. An apply is one write and one journal entry; commit it like
   any other mutation. `body.meta.changed` is false when there was nothing to
   create, and no journal entry exists then.
+- When the person chooses part of the file, preview again with that
+  `select` before applying. Each item's `outcome` then says what the apply
+  does with it and where it lands: a chosen subtask brings its unchosen
+  parents along as open containers (`action: carry`), or with `ancestors:
+  flat` lands away from them (`detached: true`). Show that before writing.
+  The token is the same for any selection.
 - Status 412 (`stale_revision`) means the library, the source or the day
-  changed since the preview. Preview again and show the new proposal.
+  changed since the preview. Preview again and show the new proposal. A
+  token is not single-use: after an undo of the import it applies again.
+- The source is read before the store is locked, and a limit is refused
+  while the file is being read, so a file far over a limit costs no more
+  memory than one just over it.
+- Status 503 `unavailable` with `details.reason: import_limit` means two
+  imports are already being read. It cannot happen on one stdio pipe, which
+  answers one frame at a time; it can over HTTP.
 - Status 422 with `import_refused`, 413, 409 `too_deep` or 404 means the
   file itself cannot be imported. `body.error.details.reason` says why and
   `body.error.message` is a sentence to show.

@@ -289,23 +289,23 @@ func printImportPreview(proposal importer.Proposal, applyArgs []string) {
 		if item.Duplicate != nil {
 			switch {
 			case item.Kind == "project":
-				line += "  — joins the existing project " + *item.Duplicate.MatchedID
+				line += "  [joins the existing project " + *item.Duplicate.MatchedID + "]"
 			case item.Duplicate.Of == "library":
-				line += "  — duplicate of " + *item.Duplicate.MatchedID + " (" + *item.Duplicate.MatchedIn + ", by " + strings.ReplaceAll(item.Duplicate.Reason, "_", " ") + ")"
+				line += "  [duplicate of " + *item.Duplicate.MatchedID + ": " + *item.Duplicate.MatchedIn + ", by " + strings.ReplaceAll(item.Duplicate.Reason, "_", " ") + "]"
 			default:
-				line += "  — duplicate of item " + *item.Duplicate.MatchedRef + " in this file"
+				line += "  [duplicate of item " + *item.Duplicate.MatchedRef + " in this file]"
 			}
 		}
 		// What applying the previewed choice does with the item, where that
 		// is not simply "created where the outline shows it".
 		switch outcome := item.Outcome; {
 		case outcome.Action == importer.ActionCarry:
-			line += "  — brought along to hold what is under it: created open, with its title only (" +
-				strings.ReplaceAll(*outcome.Reason, "_", " ") + ")"
+			line += "  [brought along to hold what is under it: created open, with its title only; " +
+				strings.ReplaceAll(*outcome.Reason, "_", " ") + "]"
 		case outcome.Action == importer.ActionSkip && item.Duplicate == nil:
-			line += "  — not imported (" + strings.ReplaceAll(*outcome.Reason, "_", " ") + ")"
+			line += "  [not imported: " + strings.ReplaceAll(*outcome.Reason, "_", " ") + "]"
 		case outcome.Detached && outcome.Under != nil:
-			line += "  — lands under " + importQuoted(outcome.Under.Title) + ", away from its parent in the file"
+			line += "  [lands under " + importQuoted(outcome.Under.Title) + ", away from its parent in the file]"
 		}
 		out(line)
 		for _, loss := range item.Losses {
@@ -334,7 +334,7 @@ func printImportPreview(proposal importer.Proposal, applyArgs []string) {
 			// One reason is said on the field's own line. Several are listed
 			// beneath it, each with how often and an example of its own.
 			if len(loss.Reasons) == 1 {
-				out(fmt.Sprintf("  %-14s %4d× %s — %s (for example %s)", importVisible(loss.Field), loss.Count, verb,
+				out(fmt.Sprintf("  %-14s %4d× %s: %s (for example %s)", importVisible(loss.Field), loss.Count, verb,
 					importVisible(loss.Reasons[0].Reason), importQuoted(loss.Reasons[0].Example)))
 				continue
 			}

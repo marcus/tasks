@@ -286,9 +286,17 @@ and any warnings to the owner before applying, because a loss is a field the
 source had that Tasks cannot keep. Apply with `tasks import apply <file>
 --token <data.token>` and the same `--format`, `--into`, `--column` and
 `--date-order` options; add `--select`, `--duplicates keep` or `--completed
-exclude` to change what is written. A refusal with `error: stale` means the
-library or the file changed: preview again. One `tasks undo` reverts the
-whole import. Never import a file the owner did not ask you to import.
+exclude` to change what is written. To import part of a file, pass the same
+selection to `import preview` first and read each item's `outcome`: a chosen
+subtask brings its unchosen parents along as open containers (`action:
+carry`, counted in `counts.will_carry`), and `--ancestors flat` leaves them
+out so the subtask lands away from them (`detached: true`). Tell the owner
+which of the two will happen before applying. A warning with code
+`timezone_assumed`, and a `changed` loss on a repeat, are assumptions the
+owner should hear about. A refusal with `error: stale` means the library or
+the file changed: preview again. One `tasks undo` reverts the whole import,
+and after it the same token applies again. Never import a file the owner did
+not ask you to import.
 
 For branching follow-ups, inspect `tasks flow show <id> --json`. Use
 `tasks flow set <id> --file -` with a JSON graph of `current_id` and `steps`.

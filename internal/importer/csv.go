@@ -10,8 +10,8 @@ import (
 )
 
 // Generic CSV: a header row and one task per row. The column mapping is
-// explicit — given by the caller, or suggested from the header names and
-// shown in the proposal — and every column that feeds no field is reported.
+// explicit (given by the caller, or suggested from the header names and
+// shown in the proposal), and every column that feeds no field is reported.
 
 // CSVFields are the import fields a column can feed, in documentation order.
 var CSVFields = []string{"title", "notes", "project", "tags", "priority", "start", "due", "completed", "url", "id"}

@@ -283,8 +283,8 @@ func (p *Plan) Build(selection Selection, live []record.Record, mint func() stri
 		}
 	}
 
-	// A project whose new tasks were all filed elsewhere — under the existing
-	// tasks they belong to — would be left empty, and so would a heading made
+	// A project whose new tasks were all filed elsewhere, under the existing
+	// tasks they belong to, would be left empty, and so would a heading made
 	// only for it. Neither is created. Walking backwards settles an inner
 	// project before the one that holds it.
 	filed := map[string]int{}
@@ -335,8 +335,8 @@ func (p *Plan) Build(selection Selection, live []record.Record, mint func() stri
 	}
 
 	// Group the new records by the id they are filed under, in proposal
-	// order, then emit each existing record followed — once its own subtree
-	// ends — by the new subtrees appended to it.
+	// order, then emit each existing record followed, once its own subtree
+	// ends, by the new subtrees appended to it.
 	children := map[string][]int{}
 	for position := range p.entries {
 		if ids[position] != "" {
