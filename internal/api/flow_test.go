@@ -70,7 +70,17 @@ func TestFlowBranchingLimitsAndUndo(t *testing.T) {
 			if d.dig("data", "flow") != nil || d.dig("data", "flow_origin", "step_id") != "d" || d.dig("data", "title") != "D" || d.dig("data", "scheduled") != "2026-07-19" {
 				t.Fatalf("terminal: %s", d.Body)
 			}
-			assertStrings(t, stringsOf(d.dig("data", "body")), []string{"Captured [2026-07-18].", "- [ ] Water plants", "- [ ] Feed cat"}, "checklist")
+			// The template's checklist is the new task's own (ADR 0018).
+			assertStrings(t, stringsOf(d.dig("data", "body")), []string{"Captured [2026-07-18]."}, "body")
+			titles := []string{}
+			for _, entry := range d.dig("data", "checklist").([]any) {
+				item := entry.(map[string]any)
+				if item["done"] != nil {
+					t.Fatalf("a new copy's entry is open: %v", item)
+				}
+				titles = append(titles, item["title"].(string))
+			}
+			assertStrings(t, titles, []string{"Water plants", "Feed cat"}, "checklist")
 			closed := h.finishFlow(c)
 			if limit == 1 {
 				assertStrings(t, stringsOf(closed.dig("meta", "effects", "skipped_steps")), []string{"d"}, "suppressed")

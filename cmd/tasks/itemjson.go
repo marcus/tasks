@@ -128,6 +128,13 @@ func writeItemJSONWith(w *jsonout.Writer, queries *taskquery.Queries, item store
 	}
 	w.Key("delegation")
 	writeDelegation(w, item.Delegation)
+	w.Key("checklist")
+	if len(item.Checklist) == 0 {
+		w.BeginArray()
+		w.EndArray()
+	} else {
+		w.Raw(item.Checklist)
+	}
 	if extra != nil {
 		extra(w)
 	}

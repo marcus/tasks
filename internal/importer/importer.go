@@ -24,6 +24,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/marcus/tasks/internal/checklist"
 	"sort"
 	"strconv"
 	"strings"
@@ -312,6 +313,7 @@ type node struct {
 	// counts a repeat from that date rather than from the deadline.
 	repeatsFrom string
 	links       []links.FormalLink
+	checklist   []checklist.Item
 	children    []*node
 	losses      []Loss
 	warnings    []Warning

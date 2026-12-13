@@ -43,7 +43,7 @@ One record per line. Records serialize with a fixed key order (nil/empty fields
 are omitted), so a single field change is a one-line diff:
 
 ```
-type id parent state priority title tags scheduled scheduled_time deadline deadline_time recur lead lead_skip delegation chain flow flow_origin weather_hold closed rejected archived archived_parent links body
+type id parent state priority title tags scheduled scheduled_time deadline deadline_time recur lead lead_skip delegation chain flow flow_origin weather_hold closed rejected archived archived_parent links checklist body
 ```
 
 ```json
@@ -133,6 +133,13 @@ type id parent state priority title tags scheduled scheduled_time deadline deadl
   HTTP wire.
 - **`delegation`** — optional object naming who holds the next action; absent
   means not delegated. See [Delegation](#delegation).
+- **`checklist`** — optional ordered array of checklist items
+  ([ADR 0018](adr/0018-structured-checklists.md)): an entry
+  `{"title": "...", "done": true, "note": "..."}` (`done` and `note`
+  optional) or a heading `{"heading": "..."}` that groups the entries after
+  it. Absent when empty; never on a section. Unknown keys inside an item are
+  warnings and kept on write. `tasks migrate checklists` moves legacy
+  `- [ ]`/`- [x]` body lines here once; after that the body is only prose.
 - **`body`** — free-text notes as a single `\n`-joined string; omitted when
   empty. Notes, links, and context live here. A task brought in by `tasks
   import` starts with `Imported [YYYY-MM-DD] from <format> (source <id>).`,
@@ -228,8 +235,9 @@ materialized ahead of time. One scalar field holds two stored shapes:
 Values are stored canonical, so two inputs meaning the same schedule store
 identically; writes accept friendly intervals and natural calendar phrases too.
 Completing a recurring task rolls its date forward and **leaves it open** (no
-`closed`), appending a `- Did [date].` line to the body and unchecking its
-checklist lines (`- [x] ` becomes `- [ ] `); subtasks keep their own state. See `docs/cli-spec.md`
+`closed`), appending a `- Did [date].` line to the body and unchecking every
+`checklist` entry (and any legacy `- [x] ` body line); subtasks keep their own
+state. See `docs/cli-spec.md`
 for the full grammar, input forms, and edge-date rules.
 
 ## Lead time

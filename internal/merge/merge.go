@@ -13,6 +13,7 @@ package merge
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/marcus/tasks/internal/checklist"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -40,7 +41,7 @@ var temporalPairs = []struct{ date, time string }{
 var specialFields = map[string]bool{
 	record.LineKey: true, "updated": true,
 	"state": true, "closed": true, "rejected": true,
-	"tags": true, "body": true, delegationField: true,
+	"tags": true, "body": true, "checklist": true, delegationField: true,
 	"scheduled": true, "scheduled_time": true,
 	"deadline": true, "deadline_time": true,
 }
@@ -350,6 +351,10 @@ func mergeRecord(id string, base, ours, theirs *entry, events *eventLog, decisio
 		merged.assign("body", mergeBody(valueOf(base, "body"), valueOf(ours, "body"),
 			valueOf(theirs, "body"), ours, theirs, event))
 	}
+	if present["checklist"] {
+		merged.assign("checklist", mergeChecklist(valueOf(base, "checklist"), valueOf(ours, "checklist"),
+			valueOf(theirs, "checklist"), ours, theirs, event))
+	}
 	if present[delegationField] {
 		mergeDelegation(merged, base, ours, theirs, event)
 	}
@@ -633,4 +638,71 @@ func dumpFor(side *entry) string {
 		return ""
 	}
 	return line
+}
+
+// mergeChecklist resolves a task's checklist (ADR 0018). When both sides keep
+// the same items in the same order as the base, and only ticks or notes
+// differ, each item merges on its own, so two devices ticking different
+// entries both keep their tick. Any other concurrent change is one conflict
+// on the whole list, decided by the newer side.
+func mergeChecklist(baseValue, oursValue, theirsValue json.RawMessage, ours, theirs *entry, event *Event) json.RawMessage {
+	if sameValue(oursValue, theirsValue) {
+		return oursValue
+	}
+	if sameValue(oursValue, baseValue) {
+		return theirsValue
+	}
+	if sameValue(theirsValue, baseValue) {
+		return oursValue
+	}
+	baseItems, _ := checklist.Parse(baseValue)
+	oursItems, _ := checklist.Parse(oursValue)
+	theirsItems, _ := checklist.Parse(theirsValue)
+	shape := func(items []checklist.Item) []string {
+		keys := make([]string, len(items))
+		for index, item := range items {
+			keys[index] = item.Heading + "\x00" + item.Title
+		}
+		return keys
+	}
+	sameShape := func(left, right []string) bool {
+		if len(left) != len(right) {
+			return false
+		}
+		for index := range left {
+			if left[index] != right[index] {
+				return false
+			}
+		}
+		return true
+	}
+	baseShape := shape(baseItems)
+	if len(baseItems) > 0 && sameShape(baseShape, shape(oursItems)) && sameShape(baseShape, shape(theirsItems)) {
+		merged := make([]checklist.Item, len(baseItems))
+		clean := true
+		for index := range baseItems {
+			item := oursItems[index]
+			if theirsItems[index].Done != baseItems[index].Done {
+				if oursItems[index].Done != baseItems[index].Done && oursItems[index].Done != theirsItems[index].Done {
+					clean = false
+				}
+				item.Done = theirsItems[index].Done
+			}
+			if theirsItems[index].Note != baseItems[index].Note {
+				if oursItems[index].Note != baseItems[index].Note && oursItems[index].Note != theirsItems[index].Note {
+					clean = false
+				}
+				item.Note = theirsItems[index].Note
+			}
+			merged[index] = item
+		}
+		if clean {
+			return checklist.Encode(merged)
+		}
+	}
+	event.Conflicts = append(event.Conflicts, "checklist")
+	if lwwSide(ours, theirs, event, "checklist") == sideOurs {
+		return oursValue
+	}
+	return theirsValue
 }

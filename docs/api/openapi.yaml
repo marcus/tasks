@@ -513,6 +513,7 @@ paths:
                         child_count: 0
                         descendant_count: 0
                         delegation: null
+                        checklist: []
                         formal_links: []
                         links:
                           - system: "github"
@@ -633,6 +634,7 @@ paths:
                       child_count: 0
                       descendant_count: 0
                       delegation: null
+                      checklist: []
                       formal_links: []
                       links: []
                       agent_ready: false
@@ -754,6 +756,7 @@ paths:
                       child_count: 0
                       descendant_count: 0
                       delegation: null
+                      checklist: []
                       formal_links: []
                       links:
                         - system: "github"
@@ -980,6 +983,7 @@ paths:
                       child_count: 0
                       descendant_count: 0
                       delegation: null
+                      checklist: []
                       formal_links: []
                       links: []
                       agent_ready: false
@@ -1026,6 +1030,7 @@ paths:
                       project: "Work"
                       child_count: 2
                       descendant_count: 2
+                      checklist: []
                       formal_links: []
                       links: []
                       delegation: null
@@ -1075,6 +1080,7 @@ paths:
                       project: null
                       child_count: 0
                       descendant_count: 0
+                      checklist: []
                       formal_links: []
                       links: []
                       delegation: null
@@ -1632,6 +1638,7 @@ paths:
                       project: "Work"
                       child_count: 0
                       descendant_count: 0
+                      checklist: []
                       formal_links: []
                       links: []
                       delegation:
@@ -3187,6 +3194,7 @@ paths:
                           child_count: 0
                           descendant_count: 0
                           delegation: null
+                          checklist: []
                           formal_links: []
                           links: []
                           agent_ready: false
@@ -3347,6 +3355,7 @@ paths:
                             project: "Site launch"
                             child_count: 0
                             descendant_count: 0
+                            checklist: []
                             formal_links: []
                             links: []
                             delegation: null
@@ -3411,6 +3420,7 @@ paths:
                             project: "Site launch"
                             child_count: 0
                             descendant_count: 0
+                            checklist: []
                             formal_links: []
                             links: []
                             delegation: null
@@ -3782,6 +3792,45 @@ paths:
           $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/StoreInvalid"
+
+  /migrations/checklists:
+    post:
+      tags: [history]
+      operationId: migrateChecklists
+      summary: Move legacy "- [ ]" note lines into each task's checklist.
+      description: |
+        Moves every live and archived task's checklist lines (`- [ ] `,
+        `- [x] `, `- [X] ` at the start of a body line) into its structured
+        `checklist` field (ADR 0018), in order, in one undoable write. A task
+        that already has the field is left alone. Idempotent: with nothing to
+        move it writes nothing and answers `changed: false`, so clients may
+        call it whenever they open a library. The body must be empty.
+      responses:
+        "200":
+          description: What moved.
+          headers:
+            ETag:
+              description: Current global store revision.
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: object
+                    required: [migrated_ids]
+                    additionalProperties: false
+                    properties:
+                      migrated_ids: { type: array, items: { type: string } }
+                  meta: { $ref: "#/components/schemas/ResponseMeta" }
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "403":
+          $ref: "#/components/responses/ForbiddenOrigin"
         "503":
           $ref: "#/components/responses/StoreInvalid"
 
@@ -4284,6 +4333,7 @@ components:
                       child_count: 0
                       descendant_count: 0
                       delegation: null
+                      checklist: []
                       formal_links: []
                       links: []
                   request_id: "req_4d5e"
@@ -4752,6 +4802,7 @@ components:
         child_count: 0
         descendant_count: 0
         delegation: null
+        checklist: []
         formal_links: []
         links:
           - system: "github"
@@ -4816,6 +4867,24 @@ components:
         fold: { type: integer, enum: [0, 1] }
         effective_timezone: { type: string }
         instant: { type: string, format: date-time }
+
+    ChecklistItem:
+      description: |
+        One checklist item: an entry (`title`, optional `done` and `note`) or a
+        heading (`heading` only) that groups the entries after it.
+      oneOf:
+        - type: object
+          required: [title]
+          additionalProperties: false
+          properties:
+            title: { type: string, minLength: 1, maxLength: 1000 }
+            done: { type: boolean }
+            note: { type: string, minLength: 1, maxLength: 10000 }
+        - type: object
+          required: [heading]
+          additionalProperties: false
+          properties:
+            heading: { type: string, minLength: 1, maxLength: 1000 }
 
     FormalLink:
       type: object
@@ -5430,6 +5499,10 @@ components:
             properties:
               url: { type: string }
               label: { type: string }
+        checklist:
+          type: array
+          description: The task's own checklist (ADR 0018); absent when it has none.
+          items: { $ref: "#/components/schemas/ChecklistItem" }
         completed: { type: boolean }
         closed:
           oneOf:
@@ -6345,6 +6418,7 @@ components:
         - project
         - child_count
         - descendant_count
+        - checklist
         - formal_links
         - links
         - delegation
@@ -6594,6 +6668,14 @@ components:
           type: integer
           minimum: 0
           description: Number of tasks in the subtree below this one.
+        checklist:
+          type: array
+          description: |
+            The task's structured checklist (ADR 0018): entries and headings in
+            order, empty when it has none. Writable through create and PATCH,
+            which replace it whole. Notes are never read as checklist entries.
+          maxItems: 500
+          items: { $ref: "#/components/schemas/ChecklistItem" }
         formal_links:
           type: array
           description: Ordered stored links owned by the task and writable through PATCH.
@@ -6926,6 +7008,11 @@ components:
           type: boolean
           description: Create with an own indefinite On Hold marker. Default false.
           default: false
+        checklist:
+          type: array
+          description: The checklist the new task starts with (ADR 0018).
+          maxItems: 500
+          items: { $ref: "#/components/schemas/ChecklistItem" }
         links:
           type: array
           description: |
@@ -7067,6 +7154,13 @@ components:
           oneOf:
             - { type: string }
             - { type: array, items: { type: string } }
+        checklist:
+          description: Full replacement of the task's checklist; `null` or `[]` clears it.
+          oneOf:
+            - type: array
+              maxItems: 500
+              items: { $ref: "#/components/schemas/ChecklistItem" }
+            - type: "null"
         formal_links:
           type: array
           description: |

@@ -60,7 +60,11 @@ func line(item Item) string {
 		item.Ref + "<" + text(item.ParentRef), item.Kind, text(item.State), text(item.Priority),
 		`"` + item.Title + `"`, strings.Join(item.Tags, ","),
 	}
-	return strings.Join(fields, " ") + " | " + when(item.Scheduled) + " | " + when(item.Deadline) + " | " + repeat + " | " + text(item.Closed)
+	checklist := ""
+	if len(item.Checklist) > 0 {
+		checklist = " " + string(item.Checklist)
+	}
+	return strings.Join(fields, " ") + " | " + when(item.Scheduled) + " | " + when(item.Deadline) + " | " + repeat + " | " + text(item.Closed) + checklist
 }
 
 func TestFixturesMapEveryField(t *testing.T) {
@@ -89,13 +93,11 @@ func TestFixturesMapEveryField(t *testing.T) {
 			`4< project   "Health"  |  |  |  | `,
 			`5<4 task TODO  "Stretch"  |  | 2027-01-04 07:30 | 2w:mon,thu 2027-01-07,2027-01-18,2027-01-21 | `,
 			`6<4 task DONE  "Book the dentist"  |  |  |  | 2026-11-30`,
-			`7< task INBOX  "Pack for the trip"  |  |  |  | `,
-			`8<7 task DONE  "Passport"  |  |  |  | 2026-12-12`,
-			`9<7 task TODO  "Chargers"  |  |  |  | `,
-			`10<7 task TODO  "Buy travel adapters"  |  | 2027-02-01 |  | `,
-			`11< project   "House"  |  |  |  | `,
-			`12<11 task TODO C "Fix the gate latch"  |  |  |  | `,
-			`13<11 task TODO  "Bleed the radiators"  |  | 2027-10-01 | y:10:1sat 2027-10-02,2028-10-07,2029-10-06 | `,
+			`7< task INBOX  "Pack for the trip"  |  |  |  |  [{"title":"Passport","done":true},{"title":"Chargers"}]`,
+			`8<7 task TODO  "Buy travel adapters"  |  | 2027-02-01 |  | `,
+			`9< project   "House"  |  |  |  | `,
+			`10<9 task TODO C "Fix the gate latch"  |  |  |  | `,
+			`11<9 task TODO  "Bleed the radiators"  |  | 2027-10-01 | y:10:1sat 2027-10-02,2028-10-07,2029-10-06 | `,
 		}},
 		{"todos.ics", FormatICS, true, []string{
 			`1< task TODO A "Prepare the quarterly report" work,finance | 2027-01-04 | 2027-01-15 17:00 America/New_York | 3m:15 2027-04-15,2027-07-15,2027-10-15 | `,
@@ -210,7 +212,7 @@ func TestLossesNameTheFieldAndKeepTheOriginalValue(t *testing.T) {
 		{"reminders.json", "", "Renew the library card", "created_at=2026-11-20T08:15:00Z (dropped); tags=paper work (changed); alarm=15m0s before (dropped); alarm=arriving at Sample Library (dropped)"},
 		{"reminders.json", "", "Stretch", "recurrence end=after 10 times (dropped)"},
 		{"reminders.json", "", "Book the dentist", "flagged=true (dropped)"},
-		{"reminders.json", "", "Pack for the trip", "url=x-sample-app://item/42 (changed); location=Hall cupboard (changed); checklist=2 entries (changed)"},
+		{"reminders.json", "", "Pack for the trip", "url=x-sample-app://item/42 (changed); location=Hall cupboard (changed)"},
 		{"reminders.json", "", "Buy travel adapters", "recurrence=FREQ=YEARLY;weeks_of_year=5 (dropped)"},
 		{"todos.ics", "", "Prepare the quarterly report", "CREATED=20261120T081500Z (dropped); STATUS=IN-PROCESS (changed); VALARM=1 alarm(s) (dropped); " +
 			"RRULE anchor=DTSTART 2027-01-04 and deadline 2027-01-15: deadlines 2027-01-26, 2027-04-26, 2027-07-26 counted from DTSTART, 2027-04-15, 2027-07-15, 2027-10-15 once imported (changed)"},

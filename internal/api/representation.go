@@ -322,6 +322,13 @@ func (c *resourceContext) writeTask(w *jsonout.Writer, item store.Item) {
 	}
 	w.KeyInt("child_count", index.childCount(item.ID))
 	w.KeyInt("descendant_count", index.descendantCount(item.ID))
+	w.Key("checklist")
+	if len(item.Checklist) == 0 {
+		w.BeginArray()
+		w.EndArray()
+	} else {
+		w.Raw(item.Checklist)
+	}
 	w.Key("formal_links")
 	w.BeginArray()
 	for _, link := range item.FormalLinks {

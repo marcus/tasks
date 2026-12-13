@@ -3,6 +3,7 @@ package store
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/marcus/tasks/internal/checklist"
 	"os"
 	"strings"
 	"time"
@@ -40,6 +41,7 @@ type PatchValue struct {
 	// refusals, and a single string cannot tell them apart.
 	placement Placement
 	links     []links.FormalLink
+	checklist []checklist.Item
 }
 
 type valueKind int
@@ -54,6 +56,7 @@ const (
 	kindPlacement
 	kindUnnest
 	kindLinks
+	kindChecklist
 )
 
 // NoValue is Ruby's `nil`: clear this field.
@@ -73,6 +76,12 @@ func ListValue(values []string) PatchValue {
 // LinksValue is an ordered full replacement of the stored formal-link list.
 func LinksValue(values []links.FormalLink) PatchValue {
 	return PatchValue{kind: kindLinks, links: append([]links.FormalLink(nil), values...)}
+}
+
+// ChecklistValue is an ordered full replacement of the task's checklist
+// (ADR 0018). An empty list clears the field.
+func ChecklistValue(items []checklist.Item) PatchValue {
+	return PatchValue{kind: kindChecklist, checklist: append([]checklist.Item(nil), items...)}
 }
 
 // TagDeltaValue is the `{add:, remove:}` Hash the CLI's `tag` verb sends.
@@ -136,6 +145,8 @@ const (
 	FieldBody PatchField = "body"
 	// FieldLinks replaces the ordered formal-link list.
 	FieldLinks PatchField = "links"
+	// FieldChecklist replaces the ordered checklist (ADR 0018).
+	FieldChecklist PatchField = "checklist"
 	// FieldLocation moves the task.
 	FieldLocation PatchField = "location"
 
@@ -192,6 +203,13 @@ func fieldBaseline(records []record.Record, index int, field PatchField) (string
 		return parsed.String("body"), nil
 	case FieldLinks:
 		raw := fieldRaw(parsed, "links")
+		if len(raw) == 0 {
+			return "[]", nil
+		}
+		canonical, err := canonical(raw)
+		return string(canonical), err
+	case FieldChecklist:
+		raw := fieldRaw(parsed, "checklist")
 		if len(raw) == 0 {
 			return "[]", nil
 		}
@@ -426,6 +444,18 @@ func patchLinks(records []record.Record, index int, value PatchValue) patchOutco
 		return patchInvalid("links could not be encoded")
 	}
 	records[index].SetOptional("links", raw)
+	return patchOK(records[index])
+}
+
+func patchChecklist(records []record.Record, index int, value PatchValue) patchOutcome {
+	if value.kind != kindChecklist && value.kind != kindNone {
+		return patchInvalid("checklist must be a list of entries and headings")
+	}
+	raw := checklist.Encode(value.checklist)
+	if _, problems := checklist.Parse(raw); len(problems.Errors) > 0 {
+		return patchInvalid(problems.Errors[0])
+	}
+	records[index].SetOptional("checklist", raw)
 	return patchOK(records[index])
 }
 
@@ -858,6 +888,12 @@ func advanceRecurrence(records []record.Record, index int, context patchContext)
 	target.Delete("lead_skip")
 	target.SetOptional("body", record.RawString(
 		appendBodyLine(uncheckChecklist(target.String("body")), "- Did ["+context.today.ISO()+"].")))
+	// The next occurrence starts with every checklist entry open (ADR 0018).
+	if items, _ := checklist.Parse(fieldRaw(*target, "checklist")); len(items) > 0 {
+		if open, changed := checklist.Unchecked(items); changed {
+			target.SetOptional("checklist", checklist.Encode(open))
+		}
+	}
 	rollDelegationForward(target, context)
 	return patchOK(*target)
 }
@@ -988,7 +1024,7 @@ var patchableFields = map[PatchField]bool{
 	FieldTitle: true, FieldPriority: true, FieldDeferred: true, FieldScheduled: true,
 	FieldDeadline: true, FieldRecurrence: true, FieldLead: true, FieldContexts: true,
 	FieldTags: true, FieldBody: true, FieldState: true, FieldLocation: true,
-	FieldLinks: true, FieldFlow: true, FieldWeatherReady: true,
+	FieldLinks: true, FieldChecklist: true, FieldFlow: true, FieldWeatherReady: true,
 	FieldTagDelta: true, FieldActivate: true, FieldDateClear: true, FieldBodyAppend: true,
 }
 
@@ -1190,6 +1226,8 @@ func (s *Store) applyFieldPatch(working *[]record.Record, index int, field Patch
 		return patchBodyAppend(records, index, value)
 	case FieldLinks:
 		return patchLinks(records, index, value)
+	case FieldChecklist:
+		return patchChecklist(records, index, value)
 	case FieldState:
 		if value.Text() == "DONE" {
 			if records[index].Has("weather_hold") {

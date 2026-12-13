@@ -416,7 +416,7 @@ Loss codes (`losses[].code`, and each reason in the summary):
 | `assignee` | dropped | The person a task was assigned to. |
 | `author` | dropped | Who created the task. |
 | `auto_complete` | dropped | A setting that completes a task when its subtasks are done. |
-| `checklist` | changed | A checklist. Each entry becomes a subtask. |
+| `checklist` | dropped | Entries past the checklist's 500-item limit. |
 | `comment` | changed | A comment on a task. It is kept as text in the notes. |
 | `completion_date` | changed | A completion date that could not be read or stored. The task is closed on the day of the import. |
 | `container_line` | changed | A project's notes opened with the line that marks a carried project. Its full stop was removed. |
@@ -739,7 +739,7 @@ at most 1,000 entries and one rule object at most 4,096 bytes.
 | `completed_at` | RFC 3339 timestamp or `YYYY-MM-DD` | the day it was closed. Needs `completed: true` |
 | `recurrence` | array of rule objects | a repeat, where exact, counted from `due` when the item has one and from `start` otherwise. More than one rule is a loss |
 | `children` | array of items | subtasks, or the tasks of a project. A project cannot sit under a task |
-| `checklist` | array of `{title, completed?}` | subtasks (reported as changed) |
+| `checklist` | array of `{title, completed?, note?}` entries and `{heading}` headings | the task's own checklist ([ADR 0018](adr/0018-structured-checklists.md)): `completed` becomes `done`, a heading groups the entries after it |
 | `alarms` | array of alarm objects | reported as lost (`alarm`): alarms are not imported |
 | `location` | string | a `Location:` line in the notes, reported as changed |
 | `flagged` | boolean | reported as lost |

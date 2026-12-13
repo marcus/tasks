@@ -3,6 +3,8 @@ package importer
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"github.com/marcus/tasks/internal/checklist"
 	"io"
 	"regexp"
 	"strconv"
@@ -156,14 +158,16 @@ type Item struct {
 	Recurrence *RecurrenceView    `json:"recurrence"`
 	Notes      string             `json:"notes"`
 	Links      []links.FormalLink `json:"links"`
-	Completed  bool               `json:"completed"`
-	Closed     *string            `json:"closed"`
-	SourceID   *string            `json:"source_id"`
-	Line       int                `json:"line"`
-	Depth      int                `json:"depth"`
-	Losses     []Loss             `json:"losses"`
-	Warnings   []Warning          `json:"warnings"`
-	Duplicate  *Duplicate         `json:"duplicate"`
+	// Checklist is the task's own checklist (ADR 0018), absent when empty.
+	Checklist json.RawMessage `json:"checklist,omitempty"`
+	Completed bool            `json:"completed"`
+	Closed    *string         `json:"closed"`
+	SourceID  *string         `json:"source_id"`
+	Line      int             `json:"line"`
+	Depth     int             `json:"depth"`
+	Losses    []Loss          `json:"losses"`
+	Warnings  []Warning       `json:"warnings"`
+	Duplicate *Duplicate      `json:"duplicate"`
 	// Fills is set when the item is the rest of a container an earlier
 	// import brought along. It does not depend on the selection; whether the
 	// container is filled in does, and the outcome says.
@@ -808,7 +812,7 @@ func (p *Plan) view(current *entry, kind string) Item {
 	item := current.node
 	view := Item{
 		Ref: current.ref, Kind: kind, Title: item.title, Tags: item.tags, Notes: strings.Join(item.notes, "\n"),
-		Links: item.links, Line: item.line, Depth: current.depth, Losses: item.losses, Warnings: item.warnings,
+		Links: item.links, Checklist: checklist.Encode(item.checklist), Line: item.line, Depth: current.depth, Losses: item.losses, Warnings: item.warnings,
 	}
 	if current.parent != nil {
 		view.ParentRef = &current.parent.ref

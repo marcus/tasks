@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"github.com/marcus/tasks/internal/checklist"
 
 	"github.com/marcus/tasks/internal/links"
 	"github.com/marcus/tasks/internal/record"
@@ -44,6 +45,9 @@ type Item struct {
 	Chain                         *record.ChainLink
 	Flow, FlowOrigin, WeatherHold json.RawMessage
 	FormalLinks                   []links.FormalLink
+	// Checklist is the structured checklist (ADR 0018), canonical JSON, or
+	// nil when the task has none.
+	Checklist json.RawMessage
 	// Updated is the stored last-write stamp (`<RFC3339 UTC>#<device>`)
 	// exactly as the record holds it, or "" when absent. It is read-only
 	// bookkeeping here: the store stamps it on write, and it is never part of a
@@ -250,6 +254,7 @@ func buildItem(parsed record.Record, source Source) Item {
 		FlowOrigin:    fieldRaw(parsed, "flow_origin"),
 		WeatherHold:   fieldRaw(parsed, "weather_hold"),
 		FormalLinks:   semanticLinks(parsed),
+		Checklist:     canonicalChecklist(fieldRaw(parsed, "checklist")),
 		Updated:       stringField(parsed, "updated"),
 		Parent:        parent,
 		HasParent:     hasParent,
@@ -292,4 +297,10 @@ func isoDate(raw json.RawMessage) string {
 		return ""
 	}
 	return value
+}
+
+// canonicalChecklist is the stored checklist in canonical form, or nil.
+func canonicalChecklist(raw json.RawMessage) json.RawMessage {
+	items, _ := checklist.Parse(raw)
+	return checklist.Encode(items)
 }

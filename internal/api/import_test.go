@@ -53,7 +53,7 @@ func TestImportAPIPreviewApplyStaleAndUndo(t *testing.T) {
 	assertStatus(t, preview, 200)
 	token, _ := preview.dig("data", "token").(string)
 	if !strings.HasPrefix(token, "i3.") || preview.dig("data", "format") != "json" || preview.dig("data", "format_detected") != true ||
-		preview.dig("data", "counts", "items") != float64(13) || preview.dig("data", "counts", "will_create") != float64(13) ||
+		preview.dig("data", "counts", "items") != float64(11) || preview.dig("data", "counts", "will_create") != float64(11) ||
 		preview.dig("data", "destination", "tasks", "id") != fixInbox || preview.dig("data", "destination", "projects", "exists") != false ||
 		preview.dig("meta", "store_revision") != h.storeRevision() || preview.etag() != `"`+h.storeRevision()+`"` {
 		t.Fatalf("preview: %s", preview.Body[:600])
@@ -79,13 +79,13 @@ func TestImportAPIPreviewApplyStaleAndUndo(t *testing.T) {
 		"token": token, "select": map[string]any{"completed": "exclude"},
 	}), nil)
 	assertStatus(t, applied, 200)
-	if applied.dig("data", "counts", "created") != float64(11) || applied.dig("data", "counts", "created_projects") != float64(3) ||
-		applied.dig("data", "counts", "skipped") != float64(2) || applied.dig("meta", "changed") != true ||
+	if applied.dig("data", "counts", "created") != float64(10) || applied.dig("data", "counts", "created_projects") != float64(3) ||
+		applied.dig("data", "counts", "skipped") != float64(1) || applied.dig("meta", "changed") != true ||
 		applied.dig("meta", "store_revision") != h.storeRevision() || applied.etag() != `"`+h.storeRevision()+`"` {
 		t.Fatalf("apply: %s", applied.Body)
 	}
 	ids := stringsOf(applied.dig("data", "created_ids"))
-	if len(ids) != 11 {
+	if len(ids) != 10 {
 		t.Fatalf("created ids: %v", ids)
 	}
 	headings := applied.dig("data", "created_headings").([]any)
@@ -111,7 +111,7 @@ func TestImportAPIPreviewApplyStaleAndUndo(t *testing.T) {
 	// One undo removes the whole import and restores both files exactly.
 	undo := h.json("POST", "/api/v1/history/undo", `{"store_revision":`+jsonString(h.storeRevision())+`}`, nil)
 	assertStatus(t, undo, 200)
-	if !strings.Contains(undo.Body, "import: 8 tasks, 3 projects from interchange JSON") || changed != string(h.storeBytes()) || archive != h.archiveBytes() {
+	if !strings.Contains(undo.Body, "import: 7 tasks, 3 projects from interchange JSON") || changed != string(h.storeBytes()) || archive != h.archiveBytes() {
 		t.Fatalf("undo: %s", undo.Body)
 	}
 	_ = before
@@ -120,7 +120,7 @@ func TestImportAPIPreviewApplyStaleAndUndo(t *testing.T) {
 	preview = h.importPreview(source, nil)
 	assertStatus(t, h.json("POST", importApplyPath, importBody(source, map[string]any{"token": preview.dig("data", "token")}), nil), 200)
 	again := h.importPreview(source, nil)
-	if again.dig("data", "counts", "duplicates") != float64(13) || again.dig("data", "counts", "will_create") != float64(0) {
+	if again.dig("data", "counts", "duplicates") != float64(11) || again.dig("data", "counts", "will_create") != float64(0) {
 		t.Fatalf("second preview: %v", again.dig("data", "counts"))
 	}
 	nothing := h.json("POST", importApplyPath, importBody(source, map[string]any{"token": again.dig("data", "token")}), nil)

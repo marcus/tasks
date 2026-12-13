@@ -1166,9 +1166,9 @@ scheduled date shifts by the same offset, preserving lead time.
 
 Completing a recurring task (`done`, or `state … DONE`) rolls its date forward
 and **leaves it open** instead of setting `closed`; it logs a `- Did [date]` line
-to the body since the task never closes, and unchecks every checklist line
-(`- [x] ` at the start of a body line becomes `- [ ] `) so the next occurrence
-starts fresh. Subtasks are not reopened: a subtask closed during one occurrence
+to the body since the task never closes, and unchecks every `checklist` entry
+(and, in a library not yet migrated, every `- [x] ` body line) so the next
+occurrence starts fresh. Subtasks are not reopened: a subtask closed during one occurrence
 keeps its own completion. Steps that repeat with the task belong in its
 checklist. `cancel` still truly closes it
 (stopping the recurrence). `recur <ref> <schedule>` sets/replaces the schedule
@@ -1609,6 +1609,9 @@ than what would be nicer.
 | `retitle` | ✅ | `{touched: [task]}` |
 | `tag` | ✅ | `{touched: [task]}` |
 | `note` | ✅ | `{touched: [task]}` |
+| `checklist` (a change) | ✅ | `{touched: [task]}` |
+| `checklist` (listing) | ✅ | `{id, checklist}` |
+| `migrate checklists` | ✅ | `{migrated_ids}` |
 | `move` | ✅ | `{touched: [task]}`; `--before`, `--root` or `--store-revision` adds `placement: {…}` |
 | `delete` | ✅ | `{deleted: [task]}` (pre-delete headlines) |
 | `recur` | ✅ | setting: `{touched: [task], next}`; reading: the preview payload; `--explain`: the engine payload |
@@ -1751,6 +1754,8 @@ display text to parse.
 | `link rm <ref> <n\|url>` | | ✅ | Remove a formal link by 1-based formal-list position or exact stored URL. Body/title text is never edited; empty omits the stored field. |
 | `link set <ref> <n> --label TEXT` | | ✅ | Replace the non-empty label on a formal link selected by its 1-based formal-list position. URL, ordering, and derived body/title links are unchanged. |
 | `note <ref> "text"` | | ✅ | Append a line to the task's `body`. Resolves accepted open tasks and PROPOSED tasks. Over HTTP: `PATCH` with `append_body` (the same store append). |
+| `checklist <ref> [add "text" [--note "text"] \| heading "text" \| check <n> \| uncheck <n> \| remove <n> \| --set-json '[...]'] [--json] [--dry-run] [--include-done]` | | ✅ | The task's structured checklist ([ADR 0018](adr/0018-structured-checklists.md)). With no change it lists the items numbered from 1, headings included (`--json` → `{id, checklist}`). `add` appends an entry (optionally with its own note), `heading` appends a heading, `check`/`uncheck` set an entry's `done`, `remove` deletes an item, and `--set-json` replaces the whole list (`[]` clears it). Each change is one checked write against the store's own baseline, the same as HTTP `PATCH` with `checklist`. A number out of range, a heading given to `check`, or an invalid item exits 1 and writes nothing. |
+| `migrate checklists [--json]` | | ✅ | Move every live and archived task's legacy checklist lines (`- [ ] `, `- [x] `, `- [X] ` at the start of a body line) into its `checklist` field, in order, in one undoable write. A task that already has the field is left alone. With nothing to move it writes nothing and prints `no checklists to migrate`. HTTP: `POST /migrations/checklists`. |
 | `delegate <ref> <mode> [--note <text>|--note-file <path|->]` | | ✅ | Mark the task agent-ready at that authority mode (`delegation: {kind: agent, status: ready, mode}`). Repeating it on an already-ready task updates the mode and keeps any `work_ref`; re-stating the mode it already has is a clean no-op (exit 0, no undo slot, no new `at`); a claimed task refuses with a conflict naming the holder (`undelegate` first). Replacing a *human* delegation is a different delegation, so its `work_ref` is dropped. Lifecycle state is untouched except when this replaces a human delegation on a WAITING task: the WAITING that delegating to a person set is undone (to `TODO`) in the same undo step, because agent-ready work is actionable again. `--keep-state` opts out (it applies to both kinds of `delegate`). Prints `agent-ready (<mode>): <title>`, or `agent-ready (<mode>) \u2192 <STATE>: <title>` when the state moved. `--note <text>`, `--note-file <path>` and `--note-file -` (stdin) write the receiver-facing briefing in the SAME store write, so the whole three-part delegation is one undo step; `--note off`/`none`/`""` clears it, and omitting the flag leaves any existing briefing alone. |
 | `delegate <ref> --to <email> [<mode>] [--note …] [--keep-state]` | | ✅ | Hand the task to a person (`delegation: {kind: human, status: delegated, assignee}`) and move it to WAITING — the next action is outside the owner's control. `--keep-state` opts out. `<email>` must be a real address shape (a non-empty local part, exactly one `@`, and a dotted domain), so `@work` — one keystroke from the TUI's context filter — and `pat@localhost` are refused rather than silently parking the task in WAITING. Replaces an agent delegation (and vice versa): one delegation per task, and a change of kind drops the old `work_ref`. A `<mode>` positional is accepted and optional here — a person can be asked for a refine just as an agent can — and `--note`/`--note-file` behave exactly as they do for an agent delegation. The state change and the note are folded into the same undo step. Prints `delegated \u2192 <email> (<STATE>): <title>`, with the mode in the parenthesis when one was stated. |
 | `delegate <ref> --note <text|off>` | | ✅ | Rewrite (or clear) the briefing on the delegation the task ALREADY carries, without restating who holds it or in what mode — so a correction does not read as a re-delegation. Refuses an undelegated task (`task is not delegated`). It is an owner decision: unlike `workref`, a holding worker may not rewrite its own instructions. Restamps `at` on a `delegated` or `ready` marker (owner intent, which the multi-device order resolves by later `at`) but deliberately NOT on a `claimed` one, where `at` is claim time. Prints `delegation note set: <title>` or `delegation note cleared: <title>`. |

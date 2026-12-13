@@ -193,14 +193,15 @@ func TestSelection(t *testing.T) {
 		created   string
 		skipped   string
 	}{
-		{"everything", Selection{}, "1 2 3 4 5 6 7 8 9 10 11 12 13", ""},
-		{"without completed", Selection{Completed: "exclude"}, "1 2 3 4 5 7 9 10 11 12 13", "6:completed 8:completed"},
-		{"chosen items keep their place and bring their parents", Selection{Refs: []string{"1", "3", "9"}}, "1 3 7+ 9",
-			"2:not_selected 4:not_selected 5:not_selected 6:not_selected 8:not_selected 10:not_selected 11:not_selected 12:not_selected 13:not_selected"},
-		{"flat leaves the parents behind", Selection{Refs: []string{"1", "3", "9"}, Ancestors: "flat"}, "1 3 9!",
-			"2:not_selected 4:not_selected 5:not_selected 6:not_selected 7:not_selected 8:not_selected 10:not_selected 11:not_selected 12:not_selected 13:not_selected"},
+		// reminders.json's checklist is the trip's own (ADR 0018), not items 8 and 9.
+		{"everything", Selection{}, "1 2 3 4 5 6 7 8 9 10 11", ""},
+		{"without completed", Selection{Completed: "exclude"}, "1 2 3 4 5 7 8 9 10 11", "6:completed"},
+		{"chosen items keep their place and bring their parents", Selection{Refs: []string{"1", "3", "8"}}, "1 3 7+ 8",
+			"2:not_selected 4:not_selected 5:not_selected 6:not_selected 9:not_selected 10:not_selected 11:not_selected"},
+		{"flat leaves the parents behind", Selection{Refs: []string{"1", "3", "8"}, Ancestors: "flat"}, "1 3 8!",
+			"2:not_selected 4:not_selected 5:not_selected 6:not_selected 7:not_selected 9:not_selected 10:not_selected 11:not_selected"},
 		{"a project with nothing left in it is not created", Selection{Refs: []string{"4", "6"}, Completed: "exclude"}, "",
-			"1:not_selected 2:not_selected 3:not_selected 4:empty_project 5:not_selected 6:completed 7:not_selected 8:not_selected 9:not_selected 10:not_selected 11:not_selected 12:not_selected 13:not_selected"},
+			"1:not_selected 2:not_selected 3:not_selected 4:empty_project 5:not_selected 6:completed 7:not_selected 8:not_selected 9:not_selected 10:not_selected 11:not_selected"},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {

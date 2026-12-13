@@ -2,6 +2,7 @@ package importer
 
 import (
 	"encoding/json"
+	"github.com/marcus/tasks/internal/checklist"
 	"strings"
 
 	"github.com/marcus/tasks/internal/record"
@@ -461,6 +462,9 @@ func (p *Plan) record(current *entry, id, parentID string) record.Record {
 		if raw, err := json.Marshal(item.links); err == nil {
 			row.Set("links", raw)
 		}
+	}
+	if raw := checklist.Encode(item.checklist); raw != nil {
+		row.Set("checklist", raw)
 	}
 	body := []string{SourceLine(p.env.Today.ISO(), p.format, current.sourceKey)}
 	row.SetString("body", strings.Join(append(body, item.notes...), "\n"))

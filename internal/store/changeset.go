@@ -52,7 +52,7 @@ type Changeset struct {
 // THIS sequence rather than in the caller's, and a field outside the list sorts
 // last by name so the order is still total.
 var fieldOrder = []PatchField{
-	FieldTitle, FieldPriority, FieldLinks, FieldBody, FieldBodyAppend,
+	FieldTitle, FieldPriority, FieldLinks, FieldChecklist, FieldBody, FieldBodyAppend,
 	FieldContexts, FieldTags, FieldDeferred, FieldTagDelta,
 	FieldActivate,
 	FieldScheduled, FieldDeadline, FieldDateClear,

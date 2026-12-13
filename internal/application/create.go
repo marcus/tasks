@@ -2,6 +2,7 @@ package application
 
 import (
 	"fmt"
+	"github.com/marcus/tasks/internal/checklist"
 	"strings"
 
 	"github.com/marcus/tasks/internal/links"
@@ -100,6 +101,7 @@ func (a *Application) CreateTask(command CreateCommand, operation *OperationCont
 		Recurrence:   prepared.Recurrence,
 		Lead:         prepared.Lead,
 		Links:        append([]links.FormalLink(nil), prepared.Links...),
+		Checklist:    append([]checklist.Item(nil), prepared.Checklist...),
 	}, a.today(operation))}
 }
 

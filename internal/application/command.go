@@ -2,6 +2,7 @@ package application
 
 import (
 	"fmt"
+	"github.com/marcus/tasks/internal/checklist"
 	"strings"
 
 	"github.com/marcus/tasks/internal/links"
@@ -56,6 +57,8 @@ type CreateCommand struct {
 	// than a follow-up `link add` a caller can forget — and because they land in
 	// the same write, one undo removes the task and its links together.
 	Links []links.FormalLink
+	// Checklist is the structured checklist the task starts with (ADR 0018).
+	Checklist []checklist.Item
 
 	// ScheduledValue and DeadlineValue carry a COMPLETE temporal value — the
 	// date, the local time, its zone and its fold — for a caller that has

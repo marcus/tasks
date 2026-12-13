@@ -330,4 +330,8 @@ func TestLiveResponsesMatchTheirSchemas(t *testing.T) {
 	rolled := h.json("PATCH", "/api/v1/tasks/"+fixFlight, `{"state":"DONE"}`, h.withIfMatch(h.etagOf(fixFlight)))
 	check("PATCH", "/tasks/{id}", "/tasks/"+fixFlight, rolled, 200)
 	check("GET", "/history", "/history", h.get("/api/v1/history"), 200)
+	migrated := h.do(request{method: "POST", path: "/api/v1/migrations/checklists"})
+	check("POST", "/migrations/checklists", "/migrations/checklists", migrated, 200)
+	listed := h.json("PATCH", "/api/v1/tasks/"+fixGarden, `{"checklist":[{"heading":"H"},{"title":"a","done":true,"note":"n"}]}`, h.withIfMatch(h.etagOf(fixGarden)))
+	check("PATCH", "/tasks/{id}", "/tasks/"+fixGarden, listed, 200)
 }

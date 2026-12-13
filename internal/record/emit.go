@@ -16,7 +16,7 @@ import (
 var KeyOrder = []string{
 	"type", "id", "parent", "state", "priority", "title", "tags", "scheduled", "scheduled_time",
 	"deadline", "deadline_time", "recur", "lead", "lead_skip", "delegation", "chain", "flow", "flow_origin", "weather_hold",
-	"closed", "rejected", "archived", "archived_parent", "links", "body", "updated",
+	"closed", "rejected", "archived", "archived_parent", "links", "checklist", "body", "updated",
 }
 
 // LineKey is the physical line number the parser stamps onto a record. It is

@@ -2,7 +2,7 @@ package store
 
 import (
 	"encoding/json"
-	"strings"
+	"github.com/marcus/tasks/internal/checklist"
 
 	"github.com/marcus/tasks/internal/check"
 	"github.com/marcus/tasks/internal/record"
@@ -115,11 +115,11 @@ func (s *Store) finishFlow(rows *[]record.Record, index int, context patchContex
 		child.SetString("state", "TODO")
 		child.SetString("title", step.Title)
 		child.SetString("scheduled", context.today.AddDays(edge.DelayDays).ISO())
-		notes := []string{"Captured [" + context.today.ISO() + "]."}
-		for _, line := range step.Checklist {
-			notes = append(notes, "- [ ] "+line)
+		// The template's checklist becomes the new task's own (ADR 0018).
+		if raw := checklist.Encode(checklist.FromTitles(step.Checklist)); raw != nil {
+			child.Set("checklist", raw)
 		}
-		child.SetString("body", strings.Join(notes, "\n"))
+		child.SetString("body", "Captured ["+context.today.ISO()+"].")
 		ref, _ := json.Marshal(record.FlowOrigin{FlowID: origin.FlowID, StepID: step.ID})
 		child.Set("flow_origin", ref)
 		if len(step.Next) > 0 {

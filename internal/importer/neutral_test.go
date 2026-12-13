@@ -191,10 +191,11 @@ func TestAnUntitledInterchangeItemIsImportedAndAnEmptyOneIsSkipped(t *testing.T)
 	want := []row{
 		{"Kept", 1, false},
 		{"Untitled", 1, true},
-		{"Untitled", 1, true}, {"Under it", 2, false}, {"And this", 2, false}, {"x", 3, false},
+		// Checklist entries are the task's own checklist now (ADR 0018), not items.
+		{"Untitled", 1, true}, {"Under it", 2, false}, {"And this", 2, false},
 		{"Untitled", 1, true},
-		{"Parent", 1, false}, {"Step", 2, false}, {"Child", 2, false},
-		{"Untitled", 1, true}, {"Only a step", 2, false},
+		{"Parent", 1, false}, {"Child", 2, false},
+		{"Untitled", 1, true},
 		{"Untitled", 0, true}, {"Filed", 1, false}, // a project is at depth 0
 	}
 	if len(got) != len(want) {
@@ -205,7 +206,7 @@ func TestAnUntitledInterchangeItemIsImportedAndAnEmptyOneIsSkipped(t *testing.T)
 			t.Errorf("item %d is %+v, want %+v", index, got[index], want[index])
 		}
 	}
-	dated, noted, project := proposal.Items[1], proposal.Items[6], proposal.Items[12]
+	dated, noted, project := proposal.Items[1], proposal.Items[5], proposal.Items[9]
 	if when(dated.Deadline) != "2027-01-05" || noted.Notes != "only notes, and no title member at all" || project.Kind != "project" {
 		t.Fatalf("what the untitled items keep: %+v %+v %+v", dated.Deadline, noted.Notes, project.Kind)
 	}

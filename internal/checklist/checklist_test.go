@@ -1,0 +1,65 @@
+package checklist
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+func TestParseEncodeRoundTripsCanonically(t *testing.T) {
+	raw := json.RawMessage(`[{"heading":"Before"},{"done":true,"title":"Water"},{"title":"Lock","note":"Key under mat","done":false},{"title":"New","color":"red"}]`)
+	items, problems := Parse(raw)
+	if len(problems.Errors) != 0 || len(problems.Warnings) != 1 {
+		t.Fatalf("problems %+v", problems)
+	}
+	want := `[{"heading":"Before"},{"title":"Water","done":true},{"title":"Lock","note":"Key under mat"},{"title":"New","color":"red"}]`
+	if got := string(Encode(items)); got != want {
+		t.Fatalf("encode\n got %s\nwant %s", got, want)
+	}
+	if Encode(nil) != nil {
+		t.Fatal("an empty checklist must encode as absent")
+	}
+}
+
+func TestParseRefusesMalformedItems(t *testing.T) {
+	for raw, want := range map[string]string{
+		`{}`:                            "must be an array",
+		`["x"]`:                         "must be an object",
+		`[{"done":true}]`:               "needs a title or a heading",
+		`[{"title":" "}]`:               "must not be blank",
+		`[{"title":"a\nb"}]`:            "must be one line",
+		`[{"heading":"H","title":"T"}]`: "not both",
+		`[{"title":"T","done":"yes"}]`:  "done must be true or false",
+		`[{"title":"T","title":"U"}]`:   "twice",
+		`[{"title":"` + strings.Repeat("x", MaxTitleBytes+1) + `"}]`: "exceeds",
+	} {
+		_, problems := Parse(json.RawMessage(raw))
+		if len(problems.Errors) == 0 || !strings.Contains(strings.Join(problems.Errors, ";"), want) {
+			t.Errorf("%s: %v, want %q", raw, problems.Errors, want)
+		}
+	}
+}
+
+func TestFromBodyMovesOnlyChecklistLines(t *testing.T) {
+	items, body := FromBody("Captured [2026-12-01].\nSteps:\n- [x] first\n- [ ] second\n  - [ ] indented stays\n- [X] third\nDone note")
+	if got := string(Encode(items)); got != `[{"title":"first","done":true},{"title":"second"},{"title":"third","done":true}]` {
+		t.Fatalf("items %s", got)
+	}
+	if body != "Captured [2026-12-01].\nSteps:\n  - [ ] indented stays\nDone note" {
+		t.Fatalf("body %q", body)
+	}
+	if items, body := FromBody("plain"); items != nil || body != "plain" {
+		t.Fatal("a body without a checklist must not change")
+	}
+}
+
+func TestUncheckedOpensEveryEntry(t *testing.T) {
+	items, _ := Parse(json.RawMessage(`[{"heading":"H"},{"title":"a","done":true},{"title":"b"}]`))
+	open, changed := Unchecked(items)
+	if !changed || string(Encode(open)) != `[{"heading":"H"},{"title":"a"},{"title":"b"}]` {
+		t.Fatalf("unchecked %s", Encode(open))
+	}
+	if _, changed := Unchecked(open); changed {
+		t.Fatal("already open reported a change")
+	}
+}

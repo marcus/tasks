@@ -34,13 +34,13 @@ import (
 var createFields = []string{
 	"title", "priority", "tags", "contexts", "deferred", "scheduled", "scheduled_time",
 	"deadline", "deadline_time", "state", "project", "parent_id", "recurrence", "lead",
-	"body", "apply_host_context", "links",
+	"body", "apply_host_context", "links", "checklist",
 }
 
 // patchFields is App::PATCH_FIELDS.
 var patchFields = []string{
 	"title", "priority", "body", "formal_links", "contexts", "tags", "deferred", "scheduled", "scheduled_time",
-	"deadline", "deadline_time", "recurrence", "lead", "parent_id", "placement", "state",
+	"deadline", "deadline_time", "recurrence", "lead", "parent_id", "placement", "state", "checklist",
 }
 
 var placementFields = []string{"parent_id", "before_id", "store_revision"}
@@ -197,6 +197,13 @@ func (s *Server) createCommand(body *jsonObject) (application.CreateCommand, err
 			return application.CreateCommand{}, validationError(reason("links", err.Error()))
 		}
 		command.Links = values
+	}
+	if body.has("checklist") && !body.isNull("checklist") {
+		items, err := checklistInput(body.raw("checklist"))
+		if err != nil {
+			return application.CreateCommand{}, validationError(reason("checklist", err.Error()))
+		}
+		command.Checklist = items
 	}
 	if body.has("body") && !body.isNull("body") {
 		if lines, ok := body.stringList("body"); ok {

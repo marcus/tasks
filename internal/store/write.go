@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/marcus/tasks/internal/checklist"
 	"strconv"
 	"strings"
 	"time"
@@ -147,6 +148,8 @@ type CreateCommand struct {
 	// patch goes through and written in the SAME transaction, so a context URL
 	// costs one write and one undo step rather than two.
 	Links []links.FormalLink
+	// Checklist is the structured checklist the task starts with (ADR 0018).
+	Checklist []checklist.Item
 }
 
 // CreateTask creates one task from a complete typed command in one checked
@@ -211,6 +214,7 @@ type createAttributes struct {
 	recurrence   string
 	lead         string
 	links        []links.FormalLink
+	checklist    []checklist.Item
 }
 
 // normalizeCreate is Store#normalize_create_task. Every refusal here is one the
@@ -291,6 +295,9 @@ func normalizeCreate(command CreateCommand, today string) (createAttributes, []s
 	if reason := validateFormalLinks(command.Links); reason != "" {
 		errors = append(errors, reason)
 	}
+	if _, problems := checklist.Parse(checklist.Encode(command.Checklist)); len(problems.Errors) > 0 {
+		errors = append(errors, problems.Errors[0])
+	}
 	if span != "" {
 		errors = append(errors, createLeadErrors(span, scheduled, hasScheduled, deadline, hasDeadline)...)
 	}
@@ -301,7 +308,8 @@ func normalizeCreate(command CreateCommand, today string) (createAttributes, []s
 		scheduled: scheduled, hasScheduled: hasScheduled,
 		deadline: deadline, hasDeadline: hasDeadline,
 		recurrence: recurrence, lead: span,
-		links: append([]links.FormalLink(nil), command.Links...),
+		links:     append([]links.FormalLink(nil), command.Links...),
+		checklist: append([]checklist.Item(nil), command.Checklist...),
 	}, errors
 }
 
@@ -456,6 +464,9 @@ func (s *Store) planCreateTask(records []record.Record, attributes createAttribu
 			}
 		}
 		fresh.Set("links", raw)
+	}
+	if raw := checklist.Encode(attributes.checklist); raw != nil {
+		fresh.Set("checklist", raw)
 	}
 	body := append([]string{"Captured [" + today + "]."}, attributes.notes...)
 	fresh.SetString("body", strings.Join(body, "\n"))

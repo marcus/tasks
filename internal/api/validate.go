@@ -2,7 +2,9 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"github.com/marcus/tasks/internal/checklist"
 	"regexp"
 	"strings"
 
@@ -164,6 +166,11 @@ func validateCommonBody(body *jsonObject, create bool, expand linkExpander) erro
 		}
 		if _, err := formalLinks(body.raw(field), expand); err != nil {
 			return validationError(reason(field, err.Error()))
+		}
+	}
+	if body.has("checklist") && !body.isNull("checklist") {
+		if _, err := checklistInput(body.raw("checklist")); err != nil {
+			return validationError(reason("checklist", err.Error()))
 		}
 	}
 	if contexts, ok := body.stringList("contexts"); ok && body.has("contexts") {
@@ -359,6 +366,10 @@ func (s *Server) patchChanges(body *jsonObject, queries *taskquery.Queries,
 		case "formal_links":
 			values, _ := formalLinks(body.raw(key), s.expandLink)
 			changes = append(changes, store.Change{Field: store.FieldLinks, Value: store.LinksValue(values)})
+		case "checklist":
+			// null or [] clears it; anything else replaces it whole.
+			items, _ := checklistInput(body.raw(key))
+			changes = append(changes, store.Change{Field: store.FieldChecklist, Value: store.ChecklistValue(items)})
 		case "recurrence":
 			value := store.NoValue()
 			if !body.isNull(key) {
@@ -636,3 +647,17 @@ func (s *Server) temporalInput(body *jsonObject, field string, date temporal.Dat
 // isoDatePattern is the spelling gate `validate_iso_date!` applies before the
 // calendar one.
 var isoDatePattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+
+// checklistInput reads a task's checklist (ADR 0018): an array of entries
+// {title, done?, note?} and headings {heading}. Unknown keys inside an item
+// are refused here, at the API's front door, though the file keeps them.
+func checklistInput(raw json.RawMessage) ([]checklist.Item, error) {
+	items, problems := checklist.Parse(raw)
+	if len(problems.Errors) > 0 {
+		return nil, errors.New(problems.Errors[0])
+	}
+	if len(problems.Warnings) > 0 {
+		return nil, errors.New(problems.Warnings[0])
+	}
+	return items, nil
+}

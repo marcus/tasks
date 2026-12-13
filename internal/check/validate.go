@@ -3,6 +3,7 @@ package check
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/marcus/tasks/internal/checklist"
 	"regexp"
 	"strings"
 
@@ -32,7 +33,7 @@ var (
 var sectionForbidden = []string{
 	"priority", "scheduled", "scheduled_time", "deadline", "deadline_time",
 	"recur", "lead", "lead_skip", "delegation", "rejected", "tags",
-	"links",
+	"links", "checklist",
 }
 
 // knownKeys is every key the schema knows, plus the two out-of-band ones: the
@@ -297,6 +298,23 @@ func checkTask(parsed record.Record, errors *[]Entry, warnings *[]Entry, options
 	}
 	checkDelegation(parsed, errors, warnings, options)
 	checkLinks(parsed, errors)
+	checkChecklist(parsed, errors, warnings)
+}
+
+// checkChecklist validates a task's structured checklist (ADR 0018). Unknown
+// keys inside an item are warnings, kept on write, as for delegation.
+func checkChecklist(parsed record.Record, errors *[]Entry, warnings *[]Entry) {
+	raw := rawField(parsed, "checklist")
+	if raw == nil {
+		return
+	}
+	_, problems := checklist.Parse(raw)
+	for _, message := range problems.Errors {
+		*errors = append(*errors, Entry{Line: parsed.Line, Message: message})
+	}
+	for _, message := range problems.Warnings {
+		*warnings = append(*warnings, Entry{Line: parsed.Line, Message: message})
+	}
 }
 
 func checkLinks(parsed record.Record, errors *[]Entry) {

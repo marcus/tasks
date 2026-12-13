@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/marcus/tasks/internal/checklist"
 	"io"
 	"strconv"
 	"strings"
@@ -102,6 +103,10 @@ type xLocation struct {
 type xCheck struct {
 	Title     string `json:"title"`
 	Completed bool   `json:"completed"`
+	// Note is the entry's own detail; Heading makes the item a heading that
+	// groups the entries after it (ADR 0018).
+	Note    string `json:"note"`
+	Heading string `json:"heading"`
 }
 
 var xWeekdays = map[string]string{
@@ -207,7 +212,8 @@ func (p *parser) parseInterchange(source []byte) (*document, *Refusal) {
 	doc := p.document(
 		MappingNote{Source: "list", Target: "projects", Rule: "top-level tasks naming the same list are filed under one project with that name"},
 		MappingNote{Source: "kind project", Target: "projects", Rule: "a project item becomes a project; its children are filed in it"},
-		MappingNote{Source: "children and checklist", Target: "subtasks", Rule: "children become subtasks; checklist entries become subtasks as well"},
+		MappingNote{Source: "children", Target: "subtasks", Rule: "children become subtasks"},
+		MappingNote{Source: "checklist", Target: "checklist", Rule: "entries, with completed and note, and headings become the task's own checklist"},
 		MappingNote{Source: "priority", Target: "priority", Rule: "the iCalendar scale: 1–4 → A, 5 → B, 6–9 → C, 0 or absent → no priority"},
 		MappingNote{Source: "due", Target: "deadline", Rule: "kept as the deadline, with its time and zone when it has them"},
 		MappingNote{Source: "start", Target: "start date", Rule: "kept as the date the task becomes available"},
@@ -485,7 +491,7 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 	// that only lacks a title is kept and named, as in every other format.
 	empty := raw.nothing() && len(children) == 0
 	for _, entry := range raw.Checklist {
-		empty = empty && strings.TrimSpace(entry.Title) == ""
+		empty = empty && strings.TrimSpace(entry.Title) == "" && strings.TrimSpace(entry.Heading) == ""
 	}
 	item := p.node(0)
 	item.nativeID = strings.TrimSpace(raw.ID)
@@ -528,23 +534,26 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 			return nil, refusal
 		}
 	}
+	// The checklist is the task's own (ADR 0018), not subtasks.
 	for index, entry := range raw.Checklist {
-		if strings.TrimSpace(entry.Title) == "" {
-			p.skipEmpty(path + ".checklist[" + strconv.Itoa(index) + "]")
-			continue
+		at := path + ".checklist[" + strconv.Itoa(index) + "]"
+		heading, title := strings.TrimSpace(entry.Heading), strings.TrimSpace(entry.Title)
+		switch {
+		case heading != "" && (title != "" || entry.Completed || entry.Note != ""):
+			return fail("checklist[%d] is a heading or an entry, not both", index)
+		case heading != "":
+			item.checklist = append(item.checklist, checklist.Item{Heading: singleLine(entry.Heading)})
+		case title == "":
+			p.skipEmpty(at)
+		default:
+			item.checklist = append(item.checklist, checklist.Item{
+				Title: singleLine(entry.Title), Done: entry.Completed, Note: strings.TrimSpace(entry.Note)})
 		}
-		child := p.node(0)
-		child.completed = entry.Completed
-		child.setTitle(entry.Title)
-		if entry.Completed {
-			child.warn(WarnCompletionDate, "checklist", entry.Title,
-				"the checklist entry has no completion date; it is closed as of today")
-		}
-		item.children = append(item.children, child)
 	}
-	if len(raw.Checklist) > 0 {
-		item.lose(LostChecklist, "checklist", strconv.Itoa(len(raw.Checklist))+" entries", LossChanged,
-			"a checklist is not kept as one; each entry becomes a subtask")
+	if len(item.checklist) > checklist.MaxItems {
+		item.lose(LostChecklist, "checklist", strconv.Itoa(len(item.checklist))+" entries", LossDropped,
+			"a checklist keeps at most "+strconv.Itoa(checklist.MaxItems)+" entries; the rest are left out")
+		item.checklist = item.checklist[:checklist.MaxItems]
 	}
 	if projectChild >= 0 && !item.project {
 		return fail("children[%d]: a project cannot be nested under a task", projectChild)
@@ -819,4 +828,9 @@ func (x xRule) rule() (rule, string) {
 		}
 	}
 	return converted, ""
+}
+
+// singleLine folds a checklist line's breaks into spaces, as a title is one line.
+func singleLine(text string) string {
+	return strings.Join(strings.Fields(text), " ")
 }

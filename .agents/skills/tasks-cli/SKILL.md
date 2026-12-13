@@ -103,6 +103,8 @@ tasks priority "<ref>" A         # A|B|C|none
 tasks retitle "<ref>" "new"      # replace the title; tags/state untouched
 tasks tag "<ref>" +foo -bar @ctx # add/remove tags & contexts (-@ctx removes)
 tasks note "<ref>" "text"        # append a body line under the task
+tasks checklist "<ref>" [add "text" | heading "text" | check|uncheck|remove <n>]   # the task's checklist field
+tasks migrate checklists         # once: move "- [ ]" note lines into checklists
 tasks link add "<ref>" <url> [--label "description"] # link an existing task
 tasks link rm "<ref>" <n-or-url>  # remove from formal links only
 tasks link set "<ref>" <n> --label "description" # relabel a formal link only

@@ -50,7 +50,8 @@ another `tasks` process holds the file — retry, and do not treat the leftover
   window (hide until a span before the task's date),
   optional `delegation` object (who holds the next action —
   see [Delegation](#delegation-handing-work-to-a-person-or-an-agent)),
-  ordered formal `links` and `body` notes. `scheduled` is the available-from/start value;
+  ordered formal `links`, a structured `checklist` (entries and headings) and
+  `body` notes. `scheduled` is the available-from/start value;
   `deadline` is the due value. Read it via the CLI's
   `--json`, never by parsing the file yourself.
   Formal links and links in notes (Slack, Jira, PRs, docs) are first-class.
@@ -154,6 +155,10 @@ task merely because it also contains task text.
   - retitle a task:   `tasks retitle "<ref>" "<new title>"`
   - edit tags:        `tasks tag "<ref>" +tag -tag @ctx -@ctx`
   - add a note:       `tasks note "<ref>" "<text>"`
+  - checklist:        `tasks checklist "<ref>"` lists it; `add "<text>"`,
+                      `heading "<text>"`, `check <n>`, `uncheck <n>`, `remove <n>`
+                      change it. Never write `- [ ]` lines into notes: a
+                      checklist is its own field.
   - add a formal link:`tasks link add "<ref>" <url> [--label "description"]`
                       (for a task that ALREADY exists; at create time use
                       `capture`/`propose --link` instead)

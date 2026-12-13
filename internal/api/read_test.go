@@ -296,7 +296,7 @@ func TestTaskRepresentationAndSourceExactLookup(t *testing.T) {
 
 	expected := []string{
 		"agent_ready", "archived", "archived_on", "availability_blocker_id", "availability_reason",
-		"available", "available_at", "body", "child_count", "closed", "contexts", "created",
+		"available", "available_at", "body", "checklist", "child_count", "closed", "contexts", "created",
 		"deadline", "deadline_time", "deferred", "delegation", "depth", "descendant_count",
 		"formal_links", "id", "lead", "lead_human", "lead_opens", "lead_opens_at", "links",
 		"parent_id", "priority", "project", "quadrant", "recurrence", "recurrence_human", "rejected",

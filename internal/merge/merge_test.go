@@ -1137,3 +1137,36 @@ func writeFile(t *testing.T, path, content string) {
 		t.Fatal(err)
 	}
 }
+
+// ADR 0018: two devices ticking different entries both keep their tick; a
+// structural change on both sides is one conflict, decided by the newer side.
+func TestChecklistTicksMergeItemWise(t *testing.T) {
+	list := func(a, b bool) []any {
+		item := func(title string, done bool) map[string]any {
+			if done {
+				return map[string]any{"title": title, "done": true}
+			}
+			return map[string]any{"title": title}
+		}
+		return []any{item("first", a), item("second", b)}
+	}
+	base := baseRecords().change("10000002", map[string]any{"checklist": list(false, false)})
+	ours := base.change("10000002", map[string]any{"checklist": list(true, false), "updated": homeStamp})
+	theirs := base.change("10000002", map[string]any{"checklist": list(false, true), "updated": workStamp})
+	merged, result := mergeDocs(t, base, ours, theirs)
+	if got := merged.find("10000002")["checklist"]; !reflect.DeepEqual(got, list(true, true)) {
+		t.Fatalf("checklist = %#v", got)
+	}
+	if len(result.Events[0].Conflicts) != 0 {
+		t.Fatalf("conflicts = %v", result.Events[0].Conflicts)
+	}
+
+	added := base.change("10000002", map[string]any{"checklist": append(list(false, false), map[string]any{"title": "third"}), "updated": homeStamp})
+	merged, result = mergeDocs(t, base, added, theirs)
+	if got := merged.find("10000002")["checklist"]; !reflect.DeepEqual(got, list(false, true)) {
+		t.Fatalf("newer side should win a structural conflict: %#v", got)
+	}
+	if len(result.Events[0].Conflicts) != 1 || result.Events[0].Conflicts[0] != "checklist" {
+		t.Fatalf("conflicts = %v", result.Events[0].Conflicts)
+	}
+}

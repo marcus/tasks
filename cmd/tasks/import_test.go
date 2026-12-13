@@ -180,7 +180,7 @@ func TestImportCLISelectionAndDestination(t *testing.T) {
 	}
 
 	applied := runCLI(t, dir, "import", "apply", file, "--into", "House", "--token", byName.Data.Token,
-		"--select", "1,2,6,7,9", "--completed", "exclude", "--json")
+		"--select", "1,2,6,7,8", "--completed", "exclude", "--json")
 	var document importAppliedDocument
 	if applied.status != 0 || json.Unmarshal([]byte(applied.stdout), &document) != nil {
 		t.Fatalf("apply: %+v", applied)
@@ -189,7 +189,7 @@ func TestImportCLISelectionAndDestination(t *testing.T) {
 	for _, entry := range document.Data.Created {
 		created = append(created, entry.Ref+":"+entry.Kind)
 	}
-	if strings.Join(created, " ") != "1:project 2:task 7:task 9:task" {
+	if strings.Join(created, " ") != "1:project 2:task 7:task 8:task" {
 		t.Fatalf("created %v skipped %+v", created, document.Data.Skipped)
 	}
 	if row := recordForTitle(t, dir, "Errands"); row["type"] != "section" || row["parent"] != "aaaa0004" {

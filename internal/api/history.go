@@ -1,6 +1,7 @@
 package api
 
 import (
+	"github.com/marcus/tasks/internal/application"
 	"net/http"
 
 	"github.com/marcus/tasks/internal/jsonout"
@@ -301,4 +302,41 @@ func archiveSweepFailure(result store.ArchiveResult, stage store.RollbackStage) 
 func unsupportedSchemaError() error {
 	return errorOf(503, "unsupported_schema_version").
 		withDetails(pairDetails(detailPair{Key: "supported_version", Value: schemaVersion}))
+}
+
+// migrateChecklists moves legacy "- [ ]" body lines into each task's
+// structured checklist (ADR 0018). It takes no body and no precondition: it
+// is idempotent, writes nothing when there is nothing to move, and is one
+// undo step when there is.
+func (s *Server) migrateChecklists(request *http.Request, requestID string) (response, error) {
+	if _, err := queryParams(request); err != nil {
+		return response{}, err
+	}
+	if err := rejectBody(request, "Checklist migration requests"); err != nil {
+		return response{}, err
+	}
+	if err := s.ensureStoreReady(); err != nil {
+		return response{}, err
+	}
+	operation, err := s.operationContext(requestID)
+	if err != nil {
+		return response{}, err
+	}
+	outcome := s.options.App.MigrateChecklists(operation)
+	if err := s.mutationFailure(outcome, mutationRefusal{}); err != nil {
+		return response{}, err
+	}
+	revision := outcome.StoreRevision
+	if revision == "" {
+		status := s.options.App.ReadStatusResult(operation)
+		revision = status.StoreRevision
+	}
+	w := jsonout.New()
+	writeSuccessWithEffects(w, func(w *jsonout.Writer) {
+		w.BeginObject()
+		w.Key("migrated_ids")
+		w.Strings(nonNil(outcome.TouchedIDs))
+		w.EndObject()
+	}, revision, outcome.Status == store.MutationOK, application.Effects{})
+	return response{status: 200, headers: map[string]string{"etag": etag(revision)}, body: w.Bytes()}, nil
 }

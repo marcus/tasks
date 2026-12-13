@@ -425,3 +425,22 @@ func (a *Application) MoveSection(id, targetID string, after bool, operation *Op
 	}
 	return Outcome{MutationResult: organizer.MoveSectionAt(id, targetID, after, operation.expectedProjectRevision())}
 }
+
+// ChecklistMigrator moves legacy Markdown checklists into the field.
+type ChecklistMigrator interface {
+	MigrateChecklists() store.MutationResult
+}
+
+// MigrateChecklists moves every task's "- [ ]" body lines into its structured
+// checklist (ADR 0018), in one undoable write, or reports no change.
+func (a *Application) MigrateChecklists(operation *OperationContext) Outcome {
+	target := a.store()
+	if refusal := unsupportedSchemaRefusal(target); refusal != nil {
+		return *refusal
+	}
+	migrator, ok := target.(ChecklistMigrator)
+	if !ok {
+		return unsupported("migrate checklists")
+	}
+	return Outcome{MutationResult: migrator.MigrateChecklists()}
+}
