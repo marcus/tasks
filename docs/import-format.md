@@ -73,8 +73,10 @@ format and that id. For formats without ids (Todoist CSV, text) it is derived
 from the format, the destination, the item's path of titles and its position
 among same-titled siblings. Importing the same file again into the same place
 therefore finds each task even after it was renamed, moved, completed or
-archived in Tasks. Deleting that line from a task's notes makes it invisible
-to this check, and title matching is what is left.
+archived in Tasks. Only the first line of the notes counts, so a line like
+it quoted further down (for example in notes brought in from a file) never
+identifies anything. Deleting that line, or writing other text above it,
+makes the task invisible to this check, and title matching is what is left.
 
 There is no schema field for this. It lives in the notes so that existing
 files, older binaries and the merge driver see nothing new.

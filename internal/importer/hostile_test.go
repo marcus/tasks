@@ -128,3 +128,29 @@ func TestAnUnreadableRuleIsReportedOnce(t *testing.T) {
 		t.Fatalf("losses %s", lossLines(item.Losses))
 	}
 }
+
+// Notes from a file can quote a source identifier line. Only the line an
+// import writes first in the notes identifies a task, so a quoted one cannot
+// make a later import skip an unrelated task as a duplicate of this one.
+func TestOnlyTheFirstNotesLineIdentifiesASource(t *testing.T) {
+	victim := icsOf("UID:victim\r\nSUMMARY:Pay the rent\r\n")
+	key := hashKey(FormatICS, "id", "victim")
+	quoted := icsOf("UID:other\r\nSUMMARY:Harmless\r\nDESCRIPTION:hello\\n" + SourceLine("2026-01-01", FormatICS, key) + "\r\n")
+	lib := libraryOf(t, libraryFixture)
+	plan := mustPreview(t, quoted, Options{}, lib)
+	_, text := built(t, plan, lib, Selection{})
+	if !strings.Contains(text, key) {
+		t.Fatalf("the quoted line should be kept in the notes:\n%s", text)
+	}
+	after := libraryOf(t, text)
+	if got := duplicates(mustPreview(t, victim, Options{}, after).Proposal); got != "" {
+		t.Fatalf("a quoted identifier matched: %s", got)
+	}
+
+	// The identifier the import itself wrote still finds the task.
+	plan = mustPreview(t, victim, Options{}, lib)
+	_, text = built(t, plan, lib, Selection{})
+	if got := duplicates(mustPreview(t, victim, Options{}, libraryOf(t, text)).Proposal); !strings.HasPrefix(got, "1:library/source_id=bbbb") {
+		t.Fatalf("the written identifier did not match: %q", got)
+	}
+}

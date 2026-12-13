@@ -192,15 +192,13 @@ func indexLibrary(source Library) *library {
 			if row.String("type") != "task" {
 				continue
 			}
-			body := row.String("body")
-			if !strings.Contains(body, "Imported [") {
-				continue
-			}
-			for _, line := range strings.Split(body, "\n") {
-				if match := sourceMarker.FindStringSubmatch(line); match != nil {
-					if _, seen := index.sources[match[1]]; !seen {
-						index.sources[match[1]] = [2]string{row.String("id"), file}
-					}
+			// The identifier is the first line of the notes, where an import
+			// writes it. A later line is text: notes brought in from a file
+			// may quote one, and it must not claim another source's items.
+			first, _, _ := strings.Cut(row.String("body"), "\n")
+			if match := sourceMarker.FindStringSubmatch(first); match != nil {
+				if _, seen := index.sources[match[1]]; !seen {
+					index.sources[match[1]] = [2]string{row.String("id"), file}
 				}
 			}
 		}
