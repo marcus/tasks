@@ -1,0 +1,6 @@
+Garden shed:
+	- Clear out the shed @parallel(true) @autodone(false) @due(2027-04-19 5pm) @tags(garden, weekend)
+		Take the old paint to the tip.
+		- Sort the tools @done(2026-11-30) @estimate(2h)
+	- Oil the hinges @defer(2027-03-01) @flagged @repeat-rule(FREQ=MONTHLY;INTERVAL=6) @repeat-method(start-after-completion)
+	- Check the roof felt @due(2027-05-01) @repeat-rule(FREQ=YEARLY;BYWEEKNO=20)

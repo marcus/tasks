@@ -1,0 +1,15 @@
+TYPE,CONTENT,DESCRIPTION,PRIORITY,INDENT,AUTHOR,RESPONSIBLE,DATE,DATE_LANG,TIMEZONE,DURATION,DURATION_UNIT,DEADLINE,DEADLINE_LANG
+meta,view_style=board,,,,,,,,,,,,
+task,Plan the garden beds @outdoors @spring,Sketch the layout first.,1,1,Sample User (1000001),,2027-03-14,en,Europe/London,,None,,
+note,Ask at the nursery about soil.,,,,Sample User (1000001),,,,,,,,
+task,Measure the plot,,4,2,Sample User (1000001),,,en,Europe/London,30,minute,,
+task,Order seeds,,2,2,Sample User (1000001),Second Person (1000002),15 Mar 2027 09:30,en,Europe/London,,None,2027-03-20,en
+,,,,,,,,,,,,,
+section,Weekly chores,Things that repeat.,,,,,,,,,,,
+task,Water the tomatoes,,3,1,Sample User (1000001),,every monday at 8am,en,Europe/London,,None,,
+task,Turn the compost,,4,1,Sample User (1000001),,every 2 weeks,en,Europe/London,,None,,
+task,Clean the tools,,4,1,Sample User (1000001),,every! 3 months,en,Europe/London,,None,,
+task,Check the greenhouse vents,,4,1,Sample User (1000001),,every 3rd friday starting 2027-01-15,en,Europe/London,,None,,
+task,Sharpen the mower blade,,4,1,Sample User (1000001),,every morning,en,Europe/London,,None,,
+task,Bestelle neue Handschuhe,,4,1,Sample User (1000001),,jeden Montag,de,Europe/Berlin,,None,,
+task,Turn the compost,,4,1,Sample User (1000001),,,en,Europe/London,,None,,

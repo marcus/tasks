@@ -1,0 +1,425 @@
+package importer
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/marcus/tasks/internal/recur"
+	"github.com/marcus/tasks/internal/temporal"
+)
+
+// rule is a repeat in the vocabulary iCalendar and EventKit share. Every
+// format that carries a structured repeat reads into it, so there is one
+// mapping onto the engine's recurrence and one statement of what it loses.
+type rule struct {
+	frequency      string // daily, weekly, monthly, yearly; anything else is unmapped
+	interval       int
+	byDay          []ruleDay
+	byMonthDay     []int
+	byMonth        []int
+	bySetPos       []int
+	other          []string // parts with no engine equivalent, as the source wrote them
+	weekStart      string   // two-letter day, "" for the Monday default
+	count          int
+	until          string // YYYY-MM-DD, "" when the repeat has no end date
+	fromCompletion bool
+}
+
+// ruleDay is a weekday with an optional position ("2TU", "-1FR").
+type ruleDay struct {
+	ordinal int
+	day     string // mon..sun
+}
+
+var ruleWeekdays = map[string]string{
+	"MO": "mon", "TU": "tue", "WE": "wed", "TH": "thu", "FR": "fri", "SA": "sat", "SU": "sun",
+}
+
+// parseRRule reads an RFC 5545 recurrence rule value such as
+// "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE". A part it cannot read is kept in
+// `other`, which makes the rule unmappable rather than silently simpler.
+func parseRRule(value string) (rule, error) {
+	parsed := rule{interval: 1}
+	for _, part := range strings.Split(strings.TrimSpace(value), ";") {
+		if part == "" {
+			continue
+		}
+		name, text, found := strings.Cut(part, "=")
+		if !found {
+			return rule{}, fmt.Errorf("recurrence part %q has no value", part)
+		}
+		name = strings.ToUpper(strings.TrimSpace(name))
+		text = strings.TrimSpace(text)
+		switch name {
+		case "FREQ":
+			parsed.frequency = strings.ToLower(text)
+		case "INTERVAL":
+			interval, err := strconv.Atoi(text)
+			if err != nil || interval < 1 {
+				return rule{}, fmt.Errorf("recurrence interval %q is not a positive number", text)
+			}
+			parsed.interval = interval
+		case "COUNT":
+			count, err := strconv.Atoi(text)
+			if err != nil || count < 1 {
+				return rule{}, fmt.Errorf("recurrence count %q is not a positive number", text)
+			}
+			parsed.count = count
+		case "UNTIL":
+			if len(text) < 8 {
+				return rule{}, fmt.Errorf("recurrence end %q is not a date", text)
+			}
+			date, ok := temporal.ParseDate(text[0:4] + "-" + text[4:6] + "-" + text[6:8])
+			if !ok {
+				return rule{}, fmt.Errorf("recurrence end %q is not a date", text)
+			}
+			parsed.until = date.ISO()
+		case "BYDAY":
+			for _, entry := range strings.Split(text, ",") {
+				entry = strings.ToUpper(strings.TrimSpace(entry))
+				if len(entry) < 2 {
+					return rule{}, fmt.Errorf("recurrence weekday %q is not a day", entry)
+				}
+				day, known := ruleWeekdays[entry[len(entry)-2:]]
+				if !known {
+					return rule{}, fmt.Errorf("recurrence weekday %q is not a day", entry)
+				}
+				ordinal := 0
+				if prefix := entry[:len(entry)-2]; prefix != "" {
+					number, err := strconv.Atoi(prefix)
+					if err != nil || number == 0 {
+						return rule{}, fmt.Errorf("recurrence weekday %q is not a day", entry)
+					}
+					ordinal = number
+				}
+				parsed.byDay = append(parsed.byDay, ruleDay{ordinal: ordinal, day: day})
+			}
+		case "BYMONTHDAY", "BYMONTH", "BYSETPOS":
+			for _, entry := range strings.Split(text, ",") {
+				number, err := strconv.Atoi(strings.TrimSpace(entry))
+				if err != nil || number == 0 {
+					return rule{}, fmt.Errorf("recurrence part %q is not a list of numbers", part)
+				}
+				switch name {
+				case "BYMONTHDAY":
+					parsed.byMonthDay = append(parsed.byMonthDay, number)
+				case "BYMONTH":
+					parsed.byMonth = append(parsed.byMonth, number)
+				default:
+					parsed.bySetPos = append(parsed.bySetPos, number)
+				}
+			}
+		case "WKST":
+			parsed.weekStart = strings.ToUpper(text)
+		default:
+			parsed.other = append(parsed.other, part)
+		}
+	}
+	if parsed.frequency == "" {
+		return rule{}, fmt.Errorf("recurrence rule %q has no FREQ", value)
+	}
+	return parsed, nil
+}
+
+// cookie maps a rule onto the engine's stored recurrence. It returns the
+// canonical value only when the engine has an EXACT equivalent; otherwise it
+// returns "" and the reason, in words a person can act on.
+//
+// A fixed schedule maps to a catch-up interval (`++`) or a calendar schedule:
+// both stay on the source's grid and land on the next date still ahead, which
+// is what a repeating reminder does when it is completed late.
+func (r rule) cookie() (string, string) {
+	if len(r.other) > 0 {
+		return "", "it uses " + strings.Join(r.other, ", ") + ", which Tasks repeats cannot express"
+	}
+	interval := ""
+	if r.interval != 1 {
+		interval = strconv.Itoa(r.interval)
+	}
+	unit := map[string]string{"daily": "d", "weekly": "w", "monthly": "m", "yearly": "y"}[r.frequency]
+	if unit == "" {
+		return "", "Tasks repeats by day, week, month or year, not " + r.frequency
+	}
+	plain := len(r.byDay) == 0 && len(r.byMonthDay) == 0 && len(r.byMonth) == 0 && len(r.bySetPos) == 0
+	if r.fromCompletion {
+		if !plain {
+			return "", "a repeat counted from completion can only be a plain interval in Tasks"
+		}
+		return ".+" + strconv.Itoa(r.interval) + unit, ""
+	}
+	if plain {
+		return "++" + strconv.Itoa(r.interval) + unit, ""
+	}
+
+	switch r.frequency {
+	case "daily":
+		// "Every day, but only on these weekdays" is the weekly schedule on
+		// those days. Any other limit on a daily repeat has no equivalent.
+		if r.interval != 1 || len(r.byMonthDay) > 0 || len(r.byMonth) > 0 || len(r.bySetPos) > 0 {
+			return "", "a daily repeat limited to certain days has no equivalent"
+		}
+		days := []string{}
+		for _, entry := range r.byDay {
+			if entry.ordinal != 0 {
+				return "", "a daily repeat cannot number its weekdays"
+			}
+			days = append(days, entry.day)
+		}
+		return "w:" + strings.Join(days, ","), ""
+	case "weekly":
+		if len(r.byMonthDay) > 0 || len(r.byMonth) > 0 || len(r.bySetPos) > 0 {
+			return "", "a weekly repeat limited by month or position has no equivalent"
+		}
+		days := []string{}
+		for _, entry := range r.byDay {
+			if entry.ordinal != 0 {
+				return "", "a weekly repeat cannot number its weekdays"
+			}
+			days = append(days, entry.day)
+		}
+		if r.interval > 1 && len(days) > 1 && r.weekStart != "" && r.weekStart != "MO" {
+			return "", "its weeks start on " + r.weekStart + ", and Tasks counts multi-week repeats from Monday"
+		}
+		return interval + "w:" + strings.Join(days, ","), ""
+	case "monthly":
+		if len(r.byMonth) > 0 {
+			return "", "a monthly repeat limited to certain months has no equivalent"
+		}
+		specs, reason := r.monthSpecs()
+		if reason != "" {
+			return "", reason
+		}
+		return interval + "m:" + strings.Join(specs, ","), ""
+	default:
+		if len(r.byMonth) != 1 {
+			return "", "a yearly repeat must name exactly one month"
+		}
+		specs, reason := r.monthSpecs()
+		if reason != "" {
+			return "", reason
+		}
+		if len(specs) != 1 || specs[0] == "last" {
+			return "", "a yearly repeat must name one day or one numbered weekday"
+		}
+		month := fmt.Sprintf("%02d", r.byMonth[0])
+		if day, err := strconv.Atoi(specs[0]); err == nil {
+			return interval + "y:" + month + "-" + fmt.Sprintf("%02d", day), ""
+		}
+		return interval + "y:" + month + ":" + specs[0], ""
+	}
+}
+
+// monthSpecs is the day-of-month half shared by monthly and yearly rules: a
+// day number, the last day, or a numbered weekday.
+func (r rule) monthSpecs() ([]string, string) {
+	specs := []string{}
+	for _, day := range r.byMonthDay {
+		switch {
+		case day == -1:
+			specs = append(specs, "last")
+		case day < 0:
+			return nil, "it counts days back from the end of the month, and Tasks only knows the last day"
+		case day > 31:
+			return nil, "day " + strconv.Itoa(day) + " is not a day of the month"
+		default:
+			specs = append(specs, strconv.Itoa(day))
+		}
+	}
+	position := 0
+	switch {
+	case len(r.bySetPos) > 1:
+		return nil, "it picks several positions in the month, which has no equivalent"
+	case len(r.bySetPos) == 1:
+		if len(r.byDay) != 1 || len(r.byMonthDay) > 0 {
+			return nil, "it picks a position among several days, which has no equivalent"
+		}
+		position = r.bySetPos[0]
+	}
+	for _, entry := range r.byDay {
+		ordinal := entry.ordinal
+		if position != 0 {
+			if ordinal != 0 {
+				return nil, "it numbers a weekday twice"
+			}
+			ordinal = position
+		}
+		switch {
+		case ordinal == 0:
+			return nil, "a monthly repeat on every " + entry.day + " has no equivalent; Tasks needs a numbered weekday"
+		case ordinal == -1:
+			specs = append(specs, "last"+entry.day)
+		case ordinal < 1 || ordinal > 5:
+			return nil, "weekday position " + strconv.Itoa(ordinal) + " has no equivalent; Tasks knows the 1st to 5th and the last"
+		default:
+			specs = append(specs, strconv.Itoa(ordinal)+entry.day)
+		}
+	}
+	if len(specs) == 0 {
+		return nil, "it names no day"
+	}
+	return specs, ""
+}
+
+// describe is the rule as the source wrote it, for a loss report.
+func (r rule) describe() string {
+	parts := []string{"FREQ=" + strings.ToUpper(r.frequency)}
+	if r.interval != 1 {
+		parts = append(parts, "INTERVAL="+strconv.Itoa(r.interval))
+	}
+	if len(r.byDay) > 0 {
+		days := []string{}
+		for _, entry := range r.byDay {
+			text := strings.ToUpper(entry.day[:2])
+			if entry.ordinal != 0 {
+				text = strconv.Itoa(entry.ordinal) + text
+			}
+			days = append(days, text)
+		}
+		parts = append(parts, "BYDAY="+strings.Join(days, ","))
+	}
+	for _, list := range []struct {
+		name   string
+		values []int
+	}{{"BYMONTHDAY", r.byMonthDay}, {"BYMONTH", r.byMonth}, {"BYSETPOS", r.bySetPos}} {
+		if len(list.values) > 0 {
+			texts := []string{}
+			for _, value := range list.values {
+				texts = append(texts, strconv.Itoa(value))
+			}
+			parts = append(parts, list.name+"="+strings.Join(texts, ","))
+		}
+	}
+	parts = append(parts, r.other...)
+	if r.count > 0 {
+		parts = append(parts, "COUNT="+strconv.Itoa(r.count))
+	}
+	if r.until != "" {
+		parts = append(parts, "UNTIL="+r.until)
+	}
+	if r.fromCompletion {
+		parts = append(parts, "from completion")
+	}
+	return strings.Join(parts, ";")
+}
+
+// applyRules attaches the item's repeat, or records why it could not.
+// `field` is the source's own name for the repeat, quoted in every loss.
+func (p *parser) applyRules(item *node, field string, rules []rule) {
+	if len(rules) == 0 {
+		return
+	}
+	described := []string{}
+	for _, entry := range rules {
+		described = append(described, entry.describe())
+	}
+	source := strings.Join(described, " + ")
+	if len(rules) > 1 {
+		item.lose(field, source, LossDropped, "Tasks holds one repeat per task; this one has "+strconv.Itoa(len(rules)))
+		return
+	}
+	only := rules[0]
+	cookie, reason := only.cookie()
+	if cookie == "" {
+		item.lose(field, source, LossDropped, "no exact equivalent: "+reason)
+		return
+	}
+	if only.until != "" {
+		if until, ok := temporal.ParseDate(only.until); ok && until.Before(p.env.Today) {
+			item.lose(field, source, LossDropped, "the repeat ended on "+only.until+", so the task is imported once")
+			return
+		}
+	}
+	if !p.setRecurrence(item, field, source, cookie) {
+		return
+	}
+	switch {
+	case only.count > 0:
+		item.lose(field+" end", "after "+strconv.Itoa(only.count)+" times", LossDropped,
+			"Tasks repeats have no end; this one keeps repeating until you stop it")
+	case only.until != "":
+		item.lose(field+" end", "until "+only.until, LossDropped,
+			"Tasks repeats have no end; this one keeps repeating until you stop it")
+	}
+	if strings.HasPrefix(cookie, "++") && (strings.HasSuffix(cookie, "m") || strings.HasSuffix(cookie, "y")) {
+		if anchor := item.anchor(); anchor != nil {
+			if date, ok := temporal.ParseDate(anchor.Date); ok && date.Day > 28 {
+				item.warn(WarnRecurrenceClamp, field, source,
+					"in a month without day "+strconv.Itoa(date.Day)+" Tasks uses the last day of that month")
+			}
+		}
+	}
+}
+
+// anchor is the date a repeat rolls: the deadline when there is one, else the
+// start date. That is the store's own precedence.
+func (n *node) anchor() *When {
+	if n.due != nil {
+		return n.due
+	}
+	return n.start
+}
+
+// setRecurrence stores a repeat the engine's own parser accepts unchanged and
+// can reach from the item's date. A value that does not round-trip is a loss,
+// never a near miss written to the file.
+func (p *parser) setRecurrence(item *node, field, source, cookie string) bool {
+	parsed := recur.Parse(cookie, "")
+	if parsed.Error != "" || !recur.Cookie(parsed.Canonical) || recur.Parse(parsed.Canonical, "").Canonical != parsed.Canonical {
+		item.lose(field, source, LossDropped, "no exact equivalent in Tasks repeats")
+		return false
+	}
+	cookie = parsed.Canonical
+	if item.completed || item.cancelled {
+		item.lose(field, source, LossDropped, "a finished task does not repeat in Tasks")
+		return false
+	}
+	anchor := item.anchor()
+	if anchor == nil {
+		item.lose(field, source, LossDropped, "a repeat needs a date to repeat from, and this task has none")
+		return false
+	}
+	date, _ := temporal.ParseDate(anchor.Date)
+	if _, err := nextDates(cookie, date, p.env.Today, 1); err != nil {
+		item.lose(field, source, LossDropped, "Tasks cannot reach a next date for it: "+err.Error())
+		return false
+	}
+	item.recur = &recurrence{source: source, cookie: cookie}
+	return true
+}
+
+func civil(date temporal.Date) recur.CivilDate {
+	return recur.NewCivilDate(int64(date.Year), int(date.Month), date.Day)
+}
+
+// nextDates is the dates the engine itself would roll the stored date to,
+// which is what a preview shows so a person can check the mapping.
+func nextDates(cookie string, anchor, today temporal.Date, count int) ([]string, error) {
+	dates, err := recur.Occurrences(cookie, civil(anchor), civil(today), count)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(dates))
+	for _, date := range dates {
+		text := date.String()
+		if _, ok := temporal.ParseDate(text); !ok {
+			return nil, fmt.Errorf("the repeat would roll to %s, outside the years Tasks stores", text)
+		}
+		out = append(out, text)
+	}
+	return out, nil
+}
+
+// firstOccurrence is the first date on or after today a schedule fires on. A
+// plain interval has no calendar constraint, so it starts today.
+func firstOccurrence(cookie string, today temporal.Date) (temporal.Date, bool) {
+	if !recur.Calendar(cookie) {
+		return today, true
+	}
+	yesterday := civil(today.AddDays(-1))
+	next, err := recur.NextDate(cookie, yesterday, yesterday)
+	if err != nil {
+		return temporal.Date{}, false
+	}
+	return temporal.ParseDate(next.String())
+}

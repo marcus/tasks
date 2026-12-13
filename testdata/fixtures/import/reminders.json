@@ -1,0 +1,63 @@
+{
+  "format": "tasks-import/1",
+  "source": {"app": "Apple Reminders", "exported_at": "2026-12-01T10:00:00Z"},
+  "items": [
+    {
+      "id": "reminder-0001",
+      "title": "Renew the library card",
+      "notes": "Bring proof of address.",
+      "url": "https://example.com/library/renew",
+      "list": "Errands",
+      "priority": 1,
+      "tags": ["town", "paper work"],
+      "due": {"date": "2027-01-12", "time": "17:00", "timezone": "Europe/London"},
+      "start": {"date": "2027-01-05"},
+      "created_at": "2026-11-20T08:15:00Z",
+      "alarms": [{"offset_seconds": -900}, {"location": {"title": "Sample Library"}, "proximity": "enter"}]
+    },
+    {
+      "id": "reminder-0002",
+      "title": "Pay the water bill",
+      "list": "Errands",
+      "priority": 5,
+      "due": {"date": "2027-01-31"},
+      "recurrence": [{"frequency": "monthly", "days_of_month": [-1]}]
+    },
+    {
+      "id": "reminder-0003",
+      "title": "Stretch",
+      "list": "Health",
+      "due": {"date": "2027-01-04", "time": "07:30"},
+      "recurrence": [{"frequency": "weekly", "interval": 2, "days_of_week": [{"day": "monday"}, {"day": "thursday"}], "end": {"count": 10}}]
+    },
+    {
+      "id": "reminder-0004",
+      "title": "Book the dentist",
+      "list": "Health",
+      "completed": true,
+      "completed_at": "2026-11-30T16:45:00Z",
+      "flagged": true
+    },
+    {
+      "id": "reminder-0005",
+      "title": "Pack for the trip",
+      "location": "Hall cupboard",
+      "url": "x-sample-app://item/42",
+      "checklist": [{"title": "Passport", "completed": true}, {"title": "Chargers"}],
+      "children": [
+        {"id": "reminder-0006", "title": "Buy travel adapters", "due": {"date": "2027-02-01"},
+         "recurrence": [{"frequency": "yearly", "weeks_of_year": [5]}]}
+      ]
+    },
+    {
+      "kind": "project",
+      "title": "House",
+      "notes": "Jobs around the house.",
+      "children": [
+        {"title": "Fix the gate latch", "priority": 9},
+        {"title": "Bleed the radiators", "due": {"date": "2027-10-01"},
+         "recurrence": [{"frequency": "yearly", "months_of_year": [10], "days_of_week": [{"day": "saturday", "week": 1}]}]}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,161 @@
+package importer
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/marcus/tasks/internal/temporal"
+	"github.com/marcus/tasks/internal/timezones"
+)
+
+var (
+	fourDigitYear  = regexp.MustCompile(`\d{4}`)
+	numericDate    = regexp.MustCompile(`\A(\d{1,2})[-/](\d{1,2})(?:[-/](?:\d{2}|\d{4}))?(?:\s|\z)`)
+	dottedDate     = regexp.MustCompile(`\A\d{1,2}\.\d{1,2}(?:\.(?:\d{2}|\d{4}))?`)
+	isoDateTime    = regexp.MustCompile(`\A(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?\z`)
+	collapseSpaces = regexp.MustCompile(`\s+`)
+)
+
+// readDate reads a date a person or another app wrote as text. It uses the
+// engine's own date grammar, so "15 Jan 2027 9am" means here what it means
+// when typed into Tasks. Two readings are flagged rather than trusted: an
+// all-numeric date whose day and month could be swapped, and a date with no
+// year, which can only be read relative to today.
+//
+// ok=false means the text is not a date the engine understands; the caller
+// reports it as a loss with the original text.
+func (p *parser) readDate(item *node, field, text string) (*When, bool) {
+	cleaned := strings.TrimSpace(collapseSpaces.ReplaceAllString(text, " "))
+	if cleaned == "" {
+		return nil, false
+	}
+	if when, ok := p.readISO(item, field, cleaned); ok {
+		return when, true
+	}
+	// The engine writes a.m./p.m. as "am"/"pm" and separates numeric dates
+	// with "-" or "/".
+	normal := strings.NewReplacer(" AM", "am", " PM", "pm", " am", "am", " pm", "pm", ",", " ").Replace(cleaned)
+	normal = strings.TrimSpace(collapseSpaces.ReplaceAllString(normal, " "))
+	if match := dottedDate.FindString(normal); match != "" {
+		normal = strings.ReplaceAll(match, ".", "/") + normal[len(match):]
+	}
+	value, err := temporal.ParseExpression(normal, temporal.ParseOptions{Today: p.env.Today, Order: p.order})
+	if err != nil {
+		return nil, false
+	}
+	when := &When{Date: value.Date.ISO(), Time: value.LocalTime}
+	if match := numericDate.FindStringSubmatch(normal); match != nil {
+		first, _ := strconv.Atoi(match[1])
+		second, _ := strconv.Atoi(match[2])
+		if first <= 12 && second <= 12 && first != second {
+			order := "month first"
+			if p.order == temporal.DMY {
+				order = "day first"
+			}
+			item.warn(WarnAmbiguousDate, field, text,
+				"\""+text+"\" was read "+order+" as "+when.Date+"; set the date order if the day and month are swapped")
+		}
+	}
+	if !fourDigitYear.MatchString(normal) {
+		item.warn(WarnRelativeDate, field, text,
+			"\""+text+"\" names no year and was read relative to today as "+when.Date)
+	}
+	return when, true
+}
+
+// readISO reads the unambiguous machine spellings: a date, a date and wall
+// time, and a wall time with a UTC designator. A numeric offset other than
+// UTC is not a zone, so that instant is kept by converting it to UTC, with a
+// loss that says so.
+func (p *parser) readISO(item *node, field, text string) (*When, bool) {
+	match := isoDateTime.FindStringSubmatch(text)
+	if match == nil {
+		return nil, false
+	}
+	date, ok := temporal.ParseDate(match[1] + "-" + match[2] + "-" + match[3])
+	if !ok {
+		return nil, false
+	}
+	when := &When{Date: date.ISO()}
+	if match[4] == "" {
+		return when, true
+	}
+	when.Time = match[4] + ":" + match[5]
+	if !temporal.ValidLocal(when.Time) {
+		return nil, false
+	}
+	switch offset := match[6]; {
+	case offset == "":
+	case offset == "Z" || strings.Trim(offset, "+-:0") == "":
+		when.Timezone = "UTC"
+	default:
+		instant, err := time.Parse("2006-01-02T15:04Z07:00", when.Date+"T"+when.Time+normalOffset(offset))
+		if err != nil {
+			return nil, false
+		}
+		utc := instant.UTC()
+		when = &When{Date: temporal.DateOf(utc).ISO(), Time: utc.Format("15:04"), Timezone: "UTC"}
+		item.lose(field, text, LossChanged,
+			"a UTC offset is not a time zone; the same instant is stored in UTC")
+	}
+	return when, true
+}
+
+func normalOffset(offset string) string {
+	if strings.Contains(offset, ":") {
+		return offset
+	}
+	return offset[:3] + ":" + offset[3:]
+}
+
+// zone attaches a source time zone to a timed value. A zone the engine does
+// not know leaves the time floating and says so: a wrong zone would move the
+// task to another instant, a floating time keeps the clock reading.
+func (p *parser) zone(item *node, field string, when *When, zone string) {
+	zone = strings.TrimSpace(zone)
+	if when == nil || when.Time == "" || zone == "" || when.Timezone != "" {
+		return
+	}
+	id, err := timezones.Get(zone)
+	if err != nil {
+		item.warn(WarnUnknownTimezone, field, zone,
+			"time zone \""+zone+"\" is not one Tasks knows; "+when.Time+" is kept as a floating time")
+		return
+	}
+	when.Timezone = id
+}
+
+// settle validates a date the way the store will and drops only the part that
+// cannot be stored. A wall time that does not exist in its zone (a daylight
+// saving gap) keeps the date and loses the time, with the original quoted.
+func (p *parser) settle(item *node, field, original string, when *When) *When {
+	if when == nil {
+		return nil
+	}
+	date, ok := temporal.ParseDate(when.Date)
+	if !ok {
+		item.lose(field, original, LossDropped, "it is not a date Tasks can store")
+		return nil
+	}
+	if when.Time == "" {
+		when.Timezone = ""
+		return when
+	}
+	if _, err := temporal.NewValue(date, when.Time, when.Timezone, 0, true); err != nil {
+		item.lose(field, original, LossChanged, "the time "+when.Time+" cannot be stored ("+err.Error()+"); the date is kept without it")
+		return &When{Date: when.Date}
+	}
+	return when
+}
+
+// instantDate is the calendar day of a UTC instant where the reader is, used
+// for completion timestamps, which Tasks stores as a day.
+func (p *parser) instantDate(instant time.Time) string {
+	location, err := timezones.Load(p.env.Timezone)
+	if err != nil {
+		location = time.UTC
+	}
+	return temporal.DateOf(instant.In(location)).ISO()
+}
