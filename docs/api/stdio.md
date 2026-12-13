@@ -81,13 +81,21 @@ person the proposal, then apply with the token it carried and the same
 - A preview writes nothing, so a private-copy host can discard the mount
   afterwards. An apply is one write and one journal entry; commit it like
   any other mutation. `body.meta.changed` is false when there was nothing to
-  create, and no journal entry exists then.
+  create or fill in, and no journal entry exists then.
 - When the person chooses part of the file, preview again with that
   `select` before applying. Each item's `outcome` then says what the apply
   does with it and where it lands: a chosen subtask brings its unchosen
   parents along as open containers (`action: carry`), or with `ancestors:
   flat` lands away from them (`detached: true`). Show that before writing.
   The token is the same for any selection.
+- A carried parent is written with its title only, in the state
+  `outcome.state` gives. Do not show the item's own dates, priority, tags or
+  notes as if they were imported. When a later import includes that parent,
+  the item has `fills` and, when chosen, `action: fill`: show the fields in
+  `fills.sets` as what is written, and tell the person about every field in
+  `fills.kept`, which keeps the value they set on the task since; the
+  file's value for it is in the item's `losses`. The applied document lists
+  such tasks under `filled`, not `created`.
 - Status 412 (`stale_revision`) means the library, the source or the day
   changed since the preview. Preview again and show the new proposal. A
   token is not single-use: after an undo of the import it applies again.
