@@ -205,8 +205,10 @@ func TestInterchangeIsValidatedStrictly(t *testing.T) {
 	cases := []struct{ name, source, message string }{
 		{"unknown member", item(`{"title":"A","colour":"red"}`), `unknown field "colour"`},
 		{"unknown top-level member", `{"format":"tasks-import/1","items":[{"title":"A"}],"extra":1}`, `unknown field "extra"`},
-		{"nothing with a title", item(`{"notes":"x"},{"title":"  "}`), "the file contains no tasks with a title"},
-		{"an untitled item that is wrong", item(`{"title":"","kind":"folder"},{"title":"A"}`), "items[0]: kind must be"},
+		{"nothing but empty items", item(`{"notes":" "},{"title":"  ","completed":true},{"children":[{}]}`), "the file contains no tasks: every item in it is empty"},
+		{"an empty item that is wrong", item(`{"title":"","kind":"folder"},{"title":"A"}`), "items[0]: kind must be"},
+		{"an empty item with a priority out of range", item(`{"priority":12},{"title":"A"}`), "items[0]: priority must be"},
+		{"an empty item completed at no time", item(`{"completed_at":"2026-11-02"},{"title":"A"}`), "items[0]: completed_at needs completed"},
 		{"wrong type", item(`{"title":"A","tags":"home"}`), "items[0].tags must be an array"},
 		{"wrong scalar type", item(`{"title":7}`), "items[0].title has the wrong type"},
 		{"member named twice", item(`{"title":"A","title":"B"}`), `items[0]: names "title" twice`},

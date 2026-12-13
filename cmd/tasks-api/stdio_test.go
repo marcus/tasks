@@ -180,12 +180,59 @@ func TestStdio(t *testing.T) {
 	if !bytes.Contains(part.Body, []byte(`"will_show_in_inbox":1,"will_show_by_date":0`)) {
 		t.Fatalf("the preview does not say where the tasks show: %.900s", part.Body)
 	}
-	// An item with no title is left out, counted and named, and the loss
-	// beside it carries its code, over these frames as over HTTP.
-	untitled := send(`{"method":"POST","path":"/api/v1/imports/preview","body":{"source":"{\"format\":\"tasks-import/1\",\"items\":[{\"title\":\"\"},{\"title\":\"Stdio flag\",\"flagged\":true}]}"}}`, 200)
-	if !bytes.Contains(untitled.Body, []byte(`"untitled_skipped":1`)) || !bytes.Contains(untitled.Body, []byte(`"code":"untitled","message":"items[0] has no title and is not imported"`)) ||
-		!bytes.Contains(untitled.Body, []byte(`"code":"flag","field":"flagged"`)) || !bytes.Contains(untitled.Body, []byte(`"duplicate_tasks":0,"duplicate_projects":0`)) {
-		t.Fatalf("import preview with an untitled item: %.1200s", untitled.Body)
+	// An item with nothing in it is left out, counted and named once for the
+	// file, and the loss beside it carries its code, over these frames as
+	// over HTTP.
+	empty := send(`{"method":"POST","path":"/api/v1/imports/preview","body":{"source":"{\"format\":\"tasks-import/1\",\"items\":[{\"title\":\"\"},{\"title\":\"Stdio flag\",\"flagged\":true}]}"}}`, 200)
+	if !bytes.Contains(empty.Body, []byte(`"untitled_skipped":1`)) || !bytes.Contains(empty.Body, []byte(`"code":"empty_item_skipped","message":"1 item has nothing in it and is not imported: items[0]","value":"1"`)) ||
+		!bytes.Contains(empty.Body, []byte(`"code":"flag","field":"flagged"`)) || !bytes.Contains(empty.Body, []byte(`"duplicate_tasks":0,"duplicate_projects":0`)) {
+		t.Fatalf("import preview with an empty item: %.1200s", empty.Body)
+	}
+	// An item that only lacks a title is a task: it is imported as
+	// "Untitled", says so on the item, and keeps its date, its notes and
+	// what is under it. The fixture is the one the CLI and HTTP tests read.
+	reminders, err := os.ReadFile(filepath.Join("..", "..", "testdata", "fixtures", "import", "untitled.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	framed, _ := json.Marshal(map[string]any{"method": "POST", "path": "/api/v1/imports/preview", "body": map[string]any{"source": string(reminders)}})
+	var untitled struct {
+		Data struct {
+			Counts map[string]int
+			Items  []struct {
+				Ref       string
+				ParentRef *string `json:"parent_ref"`
+				Title     string
+				Notes     string
+				Deadline  *struct{ Date string }
+				Warnings  []struct{ Code, Field, Message string }
+			}
+			Warnings []struct{ Code, Field, Value, Message string }
+		}
+	}
+	if err := json.Unmarshal(send(string(framed), 200).Body, &untitled); err != nil {
+		t.Fatal(err)
+	}
+	kept, titles := untitled.Data.Items, []string{}
+	for index, item := range kept {
+		titles = append(titles, item.Title)
+		named := len(item.Warnings) == 1 && item.Warnings[0].Code == "untitled" && item.Warnings[0].Field == "title" &&
+			item.Warnings[0].Message == `the source has no title for this item; it is imported as "Untitled"`
+		if blank := item.Title == "Untitled"; blank != named || (!blank && len(item.Warnings) != 0) {
+			t.Errorf("item %d (%s): warnings %+v", index, item.Title, item.Warnings)
+		}
+	}
+	if got := strings.Join(titles, "|"); got != "Untitled|Untitled|Order the frames|Hang the pictures|Untitled|Water the plants" {
+		t.Fatalf("items: %s", got)
+	}
+	if kept[0].Deadline == nil || kept[0].Deadline.Date != "2027-02-10" || !strings.Contains(kept[4].Notes, "Gate code 4471, ask for Dana") ||
+		kept[2].ParentRef == nil || *kept[2].ParentRef != kept[1].Ref || kept[3].ParentRef == nil || *kept[3].ParentRef != kept[1].Ref {
+		t.Fatalf("what the untitled items keep: %+v", kept)
+	}
+	if counts, warnings := untitled.Data.Counts, untitled.Data.Warnings; counts["items"] != 6 || counts["untitled_skipped"] != 1 || counts["will_create"] != 6 || counts["warnings"] != 4 ||
+		len(warnings) != 1 || warnings[0].Code != "empty_item_skipped" || warnings[0].Value != "1" || warnings[0].Field != "" ||
+		warnings[0].Message != "1 item has nothing in it and is not imported: items[3]" {
+		t.Fatalf("counts %v, warnings %+v", counts, warnings)
 	}
 	if !bytes.Contains(part.Body, []byte(`"outcome":{"action":"carry","reason":"not_selected"`)) || !bytes.Contains(part.Body, []byte(`"detached":false,"state":"INBOX","dated":false}`)) {
 		t.Fatalf("import preview of a part: %.900s", part.Body)

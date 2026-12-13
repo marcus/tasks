@@ -302,8 +302,9 @@ owner about every kept field. A `duplicate` with `container` set is a
 container the owner closed or archived; it is not filled in. Losses and
 warnings carry a stable `code` beside the sentence. `counts.duplicate_tasks`
 and `counts.duplicate_projects` split the duplicate total,
-`counts.untitled_skipped` counts interchange items left out for having no
-title, and `counts.will_show_in_inbox` and `counts.will_show_by_date` say
+`counts.untitled_skipped` counts interchange items left out for having
+nothing in them (one `empty_item_skipped` warning names them; an item that
+only lacks a title is imported as "Untitled" with an `untitled` warning), and `counts.will_show_in_inbox` and `counts.will_show_by_date` say
 where the written tasks will be found: a dated task filed in the Inbox is
 `TODO` and shows by its date. The CLI converts a file that starts with a
 UTF-16 byte order mark; any other encoding must be converted to UTF-8 first. A warning with code

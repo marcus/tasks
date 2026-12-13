@@ -318,7 +318,7 @@ func TestImportPreviewMatchesTheHTTPRouteAndItsTokenAppliesThere(t *testing.T) {
 		return recorder.Code, envelope.Data
 	}
 
-	for _, name := range []string{"todoist-project.csv", "reminders.json", "todos.ics", "generic.csv", "checklist.md"} {
+	for _, name := range []string{"todoist-project.csv", "reminders.json", "untitled.json", "todos.ics", "generic.csv", "checklist.md"} {
 		source, err := os.ReadFile(importFile(t, name))
 		if err != nil {
 			t.Fatal(err)

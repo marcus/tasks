@@ -5231,10 +5231,11 @@ components:
             The stable name of the assumption, listed in `x-known-values`
             and described in `docs/import-format.md`. `message` says it in
             a sentence that names no application. Unknown codes must be
-            shown, not dropped. `untitled` on an item means it is imported
-            as "Untitled"; among the proposal's own `warnings` it means an
-            item of a `tasks-import/1` document had no title and is not
-            imported.
+            shown, not dropped. `untitled` is always on an item and means
+            it is imported as "Untitled". `empty_item_skipped` is always
+            among the proposal's own `warnings`, once, and means items of a
+            `tasks-import/1` document had nothing in them and are not
+            imported; its `value` is how many.
           x-known-values:
             - ambiguous_date
             - relative_date
@@ -5244,6 +5245,7 @@ components:
             - unknown_timezone
             - completion_date_unknown
             - untitled
+            - empty_item_skipped
             - structure
             - skipped_components
             - priority_scale_assumed
@@ -5531,9 +5533,11 @@ components:
               minimum: 0
               description: |
                 Items of a `tasks-import/1` document that are not in the
-                proposal because an item had no title: each such item and
-                everything under it. Each is named by an `untitled` warning
-                among the proposal's `warnings`.
+                proposal because they had nothing in them: no title and
+                nothing else a task could hold. They are reported by one
+                `empty_item_skipped` warning among the proposal's
+                `warnings`. An item that only lacks a title is imported as
+                "Untitled" and is not counted here.
             items_with_losses: { type: integer, minimum: 0 }
             losses: { type: integer, minimum: 0 }
             warnings: { type: integer, minimum: 0 }

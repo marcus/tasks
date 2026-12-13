@@ -259,7 +259,7 @@ func (p *parser) parseInterchange(source []byte) (*document, *Refusal) {
 					return nil, refusal
 				}
 				if item == nil {
-					continue // it has no title; see untitledItem
+					continue // it has nothing in it; see skipEmpty
 				}
 				name := cleanTitle(list)
 				if name == "" {
@@ -301,13 +301,18 @@ func (p *parser) parseInterchange(source []byte) (*document, *Refusal) {
 	if app != "" {
 		doc.mapping = append([]MappingNote{{Source: "source.app", Target: "none", Rule: "exported by " + app}}, doc.mapping...)
 	}
-	for _, skipped := range p.untitled {
-		message := skipped.path + " has no title and is not imported"
-		if skipped.under > 0 {
-			message += ", and neither " + map[bool]string{true: "is the 1 item", false: "are the " + strconv.Itoa(skipped.under) + " items"}[skipped.under == 1] + " under it"
+	if p.empty > 0 {
+		count := strconv.Itoa(p.empty)
+		message := count + " items have nothing in them and are not imported: "
+		if p.empty == 1 {
+			message = "1 item has nothing in it and is not imported: "
 		}
-		doc.warn(WarnUntitled, "title", skipped.path, message, 0)
-		doc.untitled += 1 + skipped.under
+		message += strings.Join(p.emptyPaths, ", ")
+		if more := p.empty - len(p.emptyPaths); more > 0 {
+			message += " and " + strconv.Itoa(more) + " more"
+		}
+		doc.warn(WarnEmptyItemSkipped, "", count, message, 0)
+		doc.empty = p.empty
 	}
 	return doc, p.over()
 }
@@ -447,7 +452,7 @@ func (x *xReader) item(path string, top bool, depth int) (*node, string, *Refusa
 					return nil, "", refusal
 				}
 				if child == nil {
-					continue // it has no title; see untitledItem
+					continue // it has nothing in it; see skipEmpty
 				}
 				if child.project && projectChild < 0 {
 					projectChild = index
@@ -475,12 +480,16 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 	fail := func(format string, args ...any) (*node, *Refusal) {
 		return nil, refuse(RefusalMalformed, path+": "+format, args...)
 	}
-	// An item with no title is read and judged like any other, so a document
-	// that is wrong is still refused, and is then left out.
-	untitled := strings.TrimSpace(raw.Title) == ""
+	// An item with nothing in it is read and judged like any other, so a
+	// document that is wrong is still refused, and is then left out. An item
+	// that only lacks a title is kept and named, as in every other format.
+	empty := raw.nothing() && len(children) == 0
+	for _, entry := range raw.Checklist {
+		empty = empty && strings.TrimSpace(entry.Title) == ""
+	}
 	item := p.node(0)
 	item.nativeID = strings.TrimSpace(raw.ID)
-	if !untitled {
+	if !empty {
 		item.setTitle(raw.Title)
 	}
 	item.addNotes(raw.Notes)
@@ -521,7 +530,7 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 	}
 	for index, entry := range raw.Checklist {
 		if strings.TrimSpace(entry.Title) == "" {
-			p.untitled = append(p.untitled, untitledItem{path: path + ".checklist[" + strconv.Itoa(index) + "]"})
+			p.skipEmpty(path + ".checklist[" + strconv.Itoa(index) + "]")
 			continue
 		}
 		child := p.node(0)
@@ -541,28 +550,38 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 		return fail("children[%d]: a project cannot be nested under a task", projectChild)
 	}
 	item.children = append(item.children, children...)
-	if untitled {
-		p.untitled = append(p.untitled, untitledItem{path: path, under: descendants(item)})
+	if empty {
+		p.skipEmpty(path)
 		return nil, nil
 	}
 	return item, nil
 }
 
-// untitledItem is an item of an interchange document that has no title. It
-// is not imported, and neither is anything under it: there is no task to
-// hold a checklist or a subtask, and filing them one level up would give
-// them a place the document did not.
-type untitledItem struct {
-	path  string
-	under int
+// nothing reports whether an item says nothing a task could hold: no title,
+// notes, address, priority, flag, tag, start or due date, place, repeat or
+// alarm. What only describes the item (its id, its kind, its list, whether
+// and when it was completed, when it was created or changed) does not count,
+// because an exporter stamps those on a blank line as on any other. Its
+// checklist and its children are judged by the caller, which has read them.
+func (raw xItem) nothing() bool {
+	return strings.TrimSpace(raw.Title) == "" && strings.TrimSpace(raw.Notes) == "" && raw.URL == "" && len(raw.Links) == 0 &&
+		(raw.Priority == nil || *raw.Priority == 0) && !raw.Flagged && len(raw.Tags) == 0 && raw.Start == nil && raw.Due == nil &&
+		strings.TrimSpace(raw.Location) == "" && len(raw.Recurrence) == 0 && len(raw.Alarms) == 0
 }
 
-func descendants(item *node) int {
-	count := len(item.children)
-	for _, child := range item.children {
-		count += descendants(child)
+// emptyPathsShown is how many skipped items the warning names before it
+// counts the rest.
+const emptyPathsShown = 5
+
+// skipEmpty records an item or a checklist entry that has nothing in it and
+// is not imported. The stores these documents are made from allow one: a
+// blank line left in a list of reminders. Nothing is lost with it, so the
+// file says so once, with a count, and not once for each.
+func (p *parser) skipEmpty(path string) {
+	p.empty++
+	if len(p.emptyPaths) < emptyPathsShown {
+		p.emptyPaths = append(p.emptyPaths, path)
 	}
-	return count
 }
 
 func (p *parser) interchangeFields(item *node, raw xItem, path string) *Refusal {

@@ -254,6 +254,7 @@ const (
 	WarnUnknownTimezone   = "unknown_timezone"
 	WarnCompletionDate    = "completion_date_unknown"
 	WarnUntitled          = "untitled"
+	WarnEmptyItemSkipped  = "empty_item_skipped"
 	WarnStructure         = "structure"
 	WarnSkippedComponents = "skipped_components"
 	WarnPriorityScale     = "priority_scale_assumed"
@@ -262,7 +263,7 @@ const (
 
 // WarningCodes is every warning code, in documentation order.
 var WarningCodes = []string{WarnAmbiguousDate, WarnRelativeDate, WarnUnknownColumn, WarnRecurrenceStart, WarnTimezoneAssumed,
-	WarnUnknownTimezone, WarnCompletionDate, WarnUntitled, WarnStructure, WarnSkippedComponents, WarnPriorityScale, WarnUnreadableValue}
+	WarnUnknownTimezone, WarnCompletionDate, WarnUntitled, WarnEmptyItemSkipped, WarnStructure, WarnSkippedComponents, WarnPriorityScale, WarnUnreadableValue}
 
 // MappingNote states one rule the format's fields were read by, so the
 // mapping is something a person can read rather than infer.
@@ -394,9 +395,9 @@ type document struct {
 	mapping  []MappingNote
 	columns  []ColumnMapping
 	counts   *budget
-	// untitled is how many items were left out because an item had no
-	// title: each such item and everything under it.
-	untitled int
+	// empty is how many items were left out because they had nothing in
+	// them.
+	empty int
 }
 
 func (d *document) warn(code, field, value, message string, line int) {
@@ -421,9 +422,10 @@ type parser struct {
 	// assumedZones is every zone a time was pinned to on an assumption, in
 	// the order first seen.
 	assumedZones []string
-	// untitled is the items of an interchange document left out for having
-	// no title.
-	untitled []untitledItem
+	// empty is how many items of an interchange document were left out for
+	// having nothing in them, and emptyPaths names the first of them.
+	empty      int
+	emptyPaths []string
 }
 
 // document starts the parsed file an adapter fills in.
@@ -551,8 +553,8 @@ func Read(source []byte, options Options, env Environment) (*Source, *Refusal) {
 		return nil, refusal
 	}
 	if p.counts.items == 0 || len(doc.roots) == 0 {
-		if doc != nil && doc.untitled > 0 {
-			return nil, refuse(RefusalMalformed, "the file contains no tasks with a title")
+		if doc != nil && doc.empty > 0 {
+			return nil, refuse(RefusalMalformed, "the file contains no tasks: every item in it is empty")
 		}
 		return nil, refuse(RefusalMalformed, "the file contains no tasks")
 	}

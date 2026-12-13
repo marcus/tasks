@@ -260,7 +260,7 @@ func TestImportResponsesMatchTheOpenAPISchemas(t *testing.T) {
 		file    string
 		members map[string]any
 	}{
-		{"todoist-project.csv", nil}, {"reminders.json", nil}, {"todos.ics", nil}, {"generic.csv", nil},
+		{"todoist-project.csv", nil}, {"reminders.json", nil}, {"untitled.json", nil}, {"todos.ics", nil}, {"generic.csv", nil},
 		{"checklist.md", nil}, {"outline.taskpaper", nil}, {"plain.txt", map[string]any{"format": "text"}},
 	} {
 		t.Run(test.file, func(t *testing.T) {
@@ -566,12 +566,90 @@ func TestImportAPIProposalCarriesCodesKindsAndWhereTasksShow(t *testing.T) {
 		t.Fatalf("where the tasks show: %v %v", bank, manual)
 	}
 	warning := preview.dig("data", "warnings").([]any)[0].(map[string]any)
-	if warning["code"] != "untitled" || warning["value"] != "items[1]" || warning["message"] != "items[1] has no title and is not imported" {
-		t.Fatalf("the untitled item: %v", warning)
+	if warning["code"] != "empty_item_skipped" || warning["value"] != "1" || warning["message"] != "1 item has nothing in it and is not imported: items[1]" {
+		t.Fatalf("the empty item: %v", warning)
 	}
 	if strings.Contains(preview.Body, "Tasks") {
 		t.Fatalf("the proposal names the engine: %s", preview.Body)
 	}
 	// A document in which nothing has a title is still refused.
 	assertError(t, h.importPreview(`{"format":"tasks-import/1","items":[{"title":" "}]}`, nil), 422, "import_refused")
+}
+
+// A reminder with no title is a task like any other, over HTTP as on the
+// command line: it is imported as "Untitled" with that warning on the item,
+// and keeps its date, its notes and what is under it. Only the one with
+// nothing in it is left out, and the file says so once under its own code.
+func TestImportAPIKeepsAnUntitledItemAndSkipsAnEmptyOne(t *testing.T) {
+	h := newHarness(t)
+	source := importSource(t, "untitled.json")
+	preview := h.importPreview(source, nil)
+	assertStatus(t, preview, 200)
+	items := preview.dig("data", "items").([]any)
+	titles := []string{}
+	for index, raw := range items {
+		item := raw.(map[string]any)
+		titles = append(titles, item["title"].(string))
+		warnings := item["warnings"].([]any)
+		named := false
+		if len(warnings) == 1 {
+			warning := warnings[0].(map[string]any)
+			named = warning["code"] == "untitled" && warning["field"] == "title" &&
+				warning["message"] == `the source has no title for this item; it is imported as "Untitled"`
+		}
+		if untitled := item["title"] == "Untitled"; untitled != named || (!untitled && len(warnings) != 0) {
+			t.Errorf("item %d (%v): warnings %v", index, item["title"], warnings)
+		}
+	}
+	if got := strings.Join(titles, "|"); got != "Untitled|Untitled|Order the frames|Hang the pictures|Untitled|Water the plants" {
+		t.Fatalf("items: %s", got)
+	}
+	item := func(index int) map[string]any { return items[index].(map[string]any) }
+	if deadline, _ := item(0)["deadline"].(map[string]any); deadline["date"] != "2027-02-10" ||
+		!strings.Contains(item(4)["notes"].(string), "Gate code 4471, ask for Dana") ||
+		item(2)["parent_ref"] != item(1)["ref"] || item(3)["parent_ref"] != item(1)["ref"] {
+		t.Fatalf("what the untitled items keep: %v", items)
+	}
+	for name, want := range map[string]float64{"items": 6, "untitled_skipped": 1, "will_create": 6, "warnings": 4, "duplicates": 0} {
+		if got := preview.dig("data", "counts", name); got != want {
+			t.Errorf("counts.%s = %v, want %v", name, got, want)
+		}
+	}
+	warnings := preview.dig("data", "warnings").([]any)
+	if warning := warnings[0].(map[string]any); len(warnings) != 1 || warning["code"] != "empty_item_skipped" || warning["value"] != "1" ||
+		warning["field"] != nil || warning["message"] != "1 item has nothing in it and is not imported: items[3]" {
+		t.Fatalf("the empty item: %v", warnings)
+	}
+
+	applied := h.json("POST", importApplyPath, importBody(source, map[string]any{"token": preview.dig("data", "token")}), nil)
+	assertStatus(t, applied, 200)
+	if got := applied.dig("data", "counts", "created_tasks"); got != float64(6) {
+		t.Fatalf("created_tasks = %v: %s", got, applied.Body)
+	}
+	untitled, parent, under := 0, "", 0
+	rows := []map[string]any{}
+	for _, line := range strings.Split(strings.TrimSpace(string(h.storeBytes())), "\n") {
+		row := map[string]any{}
+		if err := json.Unmarshal([]byte(line), &row); err != nil {
+			t.Fatal(err)
+		}
+		rows = append(rows, row)
+	}
+	for index, row := range rows {
+		if row["title"] != "Untitled" {
+			continue
+		}
+		untitled++
+		if index+1 < len(rows) && rows[index+1]["title"] == "Order the frames" {
+			parent, _ = row["id"].(string)
+		}
+	}
+	for _, row := range rows {
+		if parent != "" && row["parent"] == parent {
+			under++
+		}
+	}
+	if untitled != 3 || under != 2 {
+		t.Fatalf("%d untitled tasks and %d under the one with children:\n%s", untitled, under, h.storeBytes())
+	}
 }

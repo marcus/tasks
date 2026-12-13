@@ -374,7 +374,7 @@ func TestPreviewIsDeterministic(t *testing.T) {
 		}
 		return string(raw)
 	}
-	for _, name := range []string{"todoist-project.csv", "reminders.json", "todos.ics", "generic.csv", "checklist.md"} {
+	for _, name := range []string{"todoist-project.csv", "reminders.json", "untitled.json", "todos.ics", "generic.csv", "checklist.md"} {
 		first := render(name)
 		for round := 0; round < 5; round++ {
 			if render(name) != first {

@@ -474,7 +474,8 @@ Warning codes (`warnings[].code`):
 | `timezone_assumed` | item | A time pinned to a zone the file gives for the whole account, not for the task. |
 | `unknown_timezone` | item | A zone name that is not a known zone. The time is kept without one. |
 | `completion_date_unknown` | item | A finished task with no completion date. It is closed on the day of the import. |
-| `untitled` | item or file | On an item: the source gave no title, and the task is imported as "Untitled". On the file (`tasks-import/1` only): an item had no title and is not imported, with everything under it; `value` is its path and `counts.untitled_skipped` counts them. |
+| `untitled` | item | The source gave no title, and the item is imported as "Untitled" with everything else it has. |
+| `empty_item_skipped` | file | Items of a `tasks-import/1` document that have nothing in them and are not imported. One warning for the file: `value` is how many, the sentence names the first five by path, and `counts.untitled_skipped` is the same number. |
 | `structure` | item or file | The file's structure was read under an assumption: a skipped indent level, a missing or looping parent, a project under a task, a line or row that is not imported. |
 | `skipped_components` | file | Components of an iCalendar file that are not to-dos. |
 | `priority_scale_assumed` | file | Numeric priorities were read with 1 as the highest. |
@@ -664,14 +665,25 @@ document with the path of the problem
 
 An item with no title is not such a fault, because the stores these
 documents are made from allow one: EventKit has reminders whose title is
-empty. An item or a checklist entry whose `title` is missing or blank is
-**left out**, together with everything under it, and the rest of the
-document is imported. Each is reported among the proposal's `warnings` with
-the code `untitled`, its path as the `value` (`items[3]`) and a sentence
-that says how many items went with it, and `counts.untitled_skipped` counts
-all of them. The item is still read and judged, so a document that is wrong
-is refused on an untitled item as on any other. A document in which nothing
-has a title is refused. The document is read one item
+empty. An item whose `title` is missing or blank is imported as
+**"Untitled"**, as in every other format, with the `untitled` warning on the
+item, and it keeps its notes, its dates, its checklist and its children.
+
+Only an item with **nothing in it** is left out: no title, notes, `url`,
+`links`, `priority` above 0, `flagged`, `tags`, `start`, `due`, `location`,
+`recurrence`, `alarms`, and no checklist entry or child that is itself
+imported. The members that describe an item without being part of a task
+(`id`, `kind`, `list`, `completed`, `completed_at`, `created_at`,
+`modified_at`) do not keep it, because an exporter stamps them on a blank
+line as on any other. A checklist entry with a blank `title` is empty in the
+same sense. Nothing is lost with such an item, so the file reports them once:
+one warning among the proposal's `warnings` with the code
+`empty_item_skipped`, the number of them as its `value` and a sentence that
+names the first five by path (`2 items have nothing in them and are not
+imported: items[3], items[7].checklist[0]`). `counts.untitled_skipped` is
+that number. An empty item is still read and judged, so a document that is
+wrong is refused on one as on any other, and a document in which every item
+is empty is refused. The document is read one item
 at a time and never decoded whole, so it may be as large as an import
 allows; one list of an item (`tags`, `links`, `alarms`, `recurrence`) holds
 at most 1,000 entries and one rule object at most 4,096 bytes.
@@ -710,7 +722,7 @@ at most 1,000 entries and one rule object at most 4,096 bytes.
 
 | Member | Type | Maps to |
 | --- | --- | --- |
-| `title` | string | title. An item whose title is missing or blank is left out and reported (`untitled`) |
+| `title` | string | title. An item whose title is missing or blank is imported as "Untitled" and says so (`untitled`); one with nothing else in it either is left out (`empty_item_skipped`) |
 | `kind` | `"task"` (default) or `"project"` | a project carries only `id`, `title`, `notes`, `created_at`, `modified_at` and `children` |
 | `id` | string | the source identifier. Use an id that is stable in the source, such as EventKit's `calendarItemExternalIdentifier` |
 | `notes` | string | notes |
@@ -761,7 +773,7 @@ latitude, longitude, radius}`) with an optional `proximity` of `enter` or
 
 | `EKReminder` | Member |
 | --- | --- |
-| `title`, `notes`, `url` | `title`, `notes`, `url`. A reminder with an empty title may be sent as it is; it is left out and counted |
+| `title`, `notes`, `url` | `title`, `notes`, `url`. A reminder with an empty title may be sent as it is: it is imported as "Untitled", and one with nothing else in it either is left out and counted |
 | `calendar.title` | `list` |
 | `calendarItemExternalIdentifier` | `id` |
 | `startDateComponents`, `dueDateComponents` | `start`, `due`. Include `time` only when the components carry an hour and minute, and `timezone` only when they carry a time zone |

@@ -54,7 +54,8 @@ type Counts struct {
 	DuplicatesInLibrary int `json:"duplicates_in_library"`
 	DuplicatesInFile    int `json:"duplicates_in_file"`
 	// UntitledSkipped is how many items of the file are not in the proposal
-	// because an item had no title: each such item and everything under it.
+	// because they had nothing in them: no title and nothing else. An item
+	// that only lacks a title is imported as "Untitled" and is not counted.
 	UntitledSkipped int `json:"untitled_skipped"`
 	ItemsWithLosses int `json:"items_with_losses"`
 	Losses          int `json:"losses"`
@@ -691,7 +692,7 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 		count(loss)
 	}
 	proposal.Counts.Warnings = len(proposal.Warnings)
-	proposal.Counts.UntitledSkipped = doc.untitled
+	proposal.Counts.UntitledSkipped = doc.empty
 	for _, item := range proposal.Items {
 		proposal.Counts.Items++
 		if item.Kind == "project" {

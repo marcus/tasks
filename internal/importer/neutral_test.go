@@ -150,50 +150,101 @@ func TestLossesAndWarningsHaveCodesAndNameNoApplication(t *testing.T) {
 }
 
 // A reminder may have no title, and the stores an interchange document is
-// made from allow that. One such item used to refuse the whole document. It
-// is now left out, with everything under it, reported with the warning code
-// for an untitled item and counted, and a document that is wrong is still
-// refused, on an untitled item as on any other.
-func TestAnUntitledInterchangeItemIsSkippedAndCounted(t *testing.T) {
+// made from allow that. Such an item is imported as "Untitled" with the
+// warning every other format gives one, and what is under it stays under it.
+// Only an item with nothing in it at all is left out, counted and reported
+// once for the file under its own code, so "untitled" means one thing.
+func TestAnUntitledInterchangeItemIsImportedAndAnEmptyOneIsSkipped(t *testing.T) {
 	source := []byte(`{"format":"tasks-import/1","items":[
 		{"title":"Kept"},
-		{"title":"","notes":"a reminder with no title","due":{"date":"2027-01-05"}},
-		{"notes":"no title member at all"},
+		{"title":"","due":{"date":"2027-01-05"}},
 		{"title":"  ","children":[{"title":"Under it"},{"title":"And this","checklist":[{"title":"x"}]}]},
-		{"title":"Parent","children":[{"title":""},{"title":"Child"}],"checklist":[{"title":" "},{"title":"Step"}]}]}`)
+		{"notes":"only notes, and no title member at all"},
+		{},
+		{"title":" ","id":"r-9","kind":"task","list":"Errands","completed":true,"completed_at":"2026-11-02","created_at":"2026-11-01T08:00:00Z","modified_at":"2026-11-02T08:00:00Z","priority":0,"flagged":false,"tags":[],"notes":" "},
+		{"title":"Parent","children":[{"title":""},{"title":"Child"}],"checklist":[{"title":" "},{"title":"Step"}]},
+		{"children":[{},{"checklist":[{"title":""}]}]},
+		{"checklist":[{"title":"Only a step"}]},
+		{"kind":"project","title":"","children":[{"title":"Filed"}]}]}`)
 	proposal := mustPreview(t, source, Options{}, Library{}).Proposal
-	titles := []string{}
+	type row struct {
+		title    string
+		depth    int
+		untitled bool
+	}
+	got := []row{}
 	for _, item := range proposal.Items {
-		titles = append(titles, item.Title)
-	}
-	if got := strings.Join(titles, ","); got != "Kept,Parent,Step,Child" {
-		t.Fatalf("items: %s", got)
-	}
-	want := []string{
-		"items[1] has no title and is not imported",
-		"items[2] has no title and is not imported",
-		"items[3] has no title and is not imported, and neither are the 3 items under it",
-		"items[4].children[0] has no title and is not imported",
-		"items[4].checklist[0] has no title and is not imported",
-	}
-	got := map[string]bool{}
-	for _, warning := range proposal.Warnings {
-		if warning.Code != WarnUntitled || warning.Field != "title" || !strings.HasPrefix(warning.Message, warning.Value+" ") {
-			t.Fatalf("warning: %+v", warning)
+		named := false
+		for _, warning := range item.Warnings {
+			if warning.Code == WarnEmptyItemSkipped {
+				t.Fatalf("%s carries the file's warning: %+v", item.Ref, warning)
+			}
+			if warning.Code == WarnUntitled {
+				if named || warning.Field != "title" || warning.Message != `the source has no title for this item; it is imported as "Untitled"` {
+					t.Fatalf("%s: %+v", item.Ref, item.Warnings)
+				}
+				named = true
+			}
 		}
-		got[warning.Message] = true
+		got = append(got, row{item.Title, item.Depth, named})
 	}
-	for _, message := range want {
-		if !got[message] {
-			t.Errorf("no warning %q in %+v", message, proposal.Warnings)
+	want := []row{
+		{"Kept", 1, false},
+		{"Untitled", 1, true},
+		{"Untitled", 1, true}, {"Under it", 2, false}, {"And this", 2, false}, {"x", 3, false},
+		{"Untitled", 1, true},
+		{"Parent", 1, false}, {"Step", 2, false}, {"Child", 2, false},
+		{"Untitled", 1, true}, {"Only a step", 2, false},
+		{"Untitled", 0, true}, {"Filed", 1, false}, // a project is at depth 0
+	}
+	if len(got) != len(want) {
+		t.Fatalf("items: %+v", got)
+	}
+	for index := range want {
+		if got[index] != want[index] {
+			t.Errorf("item %d is %+v, want %+v", index, got[index], want[index])
 		}
 	}
-	if counts := proposal.Counts; len(proposal.Warnings) != len(want) || counts.UntitledSkipped != 8 || counts.Items != 4 || counts.Warnings != len(want) {
+	dated, noted, project := proposal.Items[1], proposal.Items[6], proposal.Items[12]
+	if when(dated.Deadline) != "2027-01-05" || noted.Notes != "only notes, and no title member at all" || project.Kind != "project" {
+		t.Fatalf("what the untitled items keep: %+v %+v %+v", dated.Deadline, noted.Notes, project.Kind)
+	}
+	// Two untitled items are two tasks: neither is the other's duplicate.
+	for _, item := range proposal.Items {
+		if item.Duplicate != nil {
+			t.Errorf("%s (%s) is called a duplicate: %+v", item.Ref, item.Title, item.Duplicate)
+		}
+	}
+	// The empty ones: a bare object, one that carries only what describes an
+	// item, a blank child, a blank checklist entry, and an item that holds
+	// nothing but those. They are named once, the first five by path.
+	if len(proposal.Warnings) != 1 {
+		t.Fatalf("warnings: %+v", proposal.Warnings)
+	}
+	warning := proposal.Warnings[0]
+	if warning.Code != WarnEmptyItemSkipped || warning.Value != "8" || warning.Field != "" ||
+		warning.Message != "8 items have nothing in them and are not imported: items[4], items[5], items[6].children[0], items[6].checklist[0], items[7].children[0] and 3 more" {
+		t.Fatalf("warning: %+v", warning)
+	}
+	if counts := proposal.Counts; counts.UntitledSkipped != 8 || counts.Items != len(want) || counts.Warnings != 1+5 {
 		t.Fatalf("counts %+v", counts)
+	}
+	one := mustPreview(t, []byte(`{"format":"tasks-import/1","items":[{"title":"A"},{"id":"x"}]}`), Options{}, Library{}).Proposal
+	if len(one.Warnings) != 1 || one.Warnings[0].Message != "1 item has nothing in it and is not imported: items[1]" || one.Counts.UntitledSkipped != 1 {
+		t.Fatalf("one empty item: %+v %+v", one.Warnings, one.Counts)
 	}
 	// A file that leaves nothing out says nothing was.
-	if counts := mustPreview(t, []byte(`{"format":"tasks-import/1","items":[{"title":"A"}]}`), Options{}, Library{}).Proposal.Counts; counts.UntitledSkipped != 0 {
-		t.Fatalf("counts %+v", counts)
+	if kept := mustPreview(t, []byte(`{"format":"tasks-import/1","items":[{"title":"","flagged":true}]}`), Options{}, Library{}).Proposal; kept.Counts.UntitledSkipped != 0 || len(kept.Warnings) != 0 {
+		t.Fatalf("counts %+v, warnings %+v", kept.Counts, kept.Warnings)
+	}
+	// Each thing an item can hold keeps it, on its own.
+	for _, member := range []string{`"notes":"n"`, `"url":"https://example.com/"`, `"links":[{"url":"https://example.com/"}]`, `"priority":5`, `"flagged":true`,
+		`"tags":["home"]`, `"start":{"date":"2027-01-05"}`, `"due":{"date":"2027-01-05"}`, `"location":"Shed"`,
+		`"recurrence":[{"frequency":"daily"}]`, `"alarms":[{"offset_seconds":-600}]`, `"checklist":[{"title":"Step"}]`, `"children":[{"title":"Child"}]`} {
+		only := mustPreview(t, []byte(`{"format":"tasks-import/1","items":[{`+member+`}]}`), Options{}, Library{}).Proposal
+		if only.Items[0].Title != "Untitled" || only.Counts.UntitledSkipped != 0 || len(only.Warnings) != 0 {
+			t.Errorf("an item with only %s: %+v, warnings %+v", member, only.Items[0], only.Warnings)
+		}
 	}
 	sound(t, source, Options{})
 }

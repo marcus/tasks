@@ -896,8 +896,9 @@ For `apply` only:
   likely duplicate, a matched project included), `duplicate_tasks` and
   `duplicate_projects` (the two kinds apart; they add up to the total),
   `duplicates_in_library`, `duplicates_in_file`, `untitled_skipped` (items
-  of a `tasks-import/1` document left out because an item had no title,
-  each named by an `untitled` warning), `items_with_losses`,
+  of a `tasks-import/1` document left out because they had nothing in them,
+  reported once by an `empty_item_skipped` warning; an item that only lacks
+  a title is imported as "Untitled" and is not counted), `items_with_losses`,
   `losses`, `warnings`, `will_create` (how many records applying the
   selection creates, carried parents included), `will_carry` (how many of
   those are carried parents), `will_detach` (how many items would be

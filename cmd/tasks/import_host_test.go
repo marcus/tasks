@@ -101,7 +101,7 @@ func TestImportCLIReadsUTF16WithAByteOrderMark(t *testing.T) {
 
 // What a host needs to say about a proposal without reading sentences: a
 // code on every loss, duplicates counted by kind, the items left out for
-// having no title, and where the tasks will show. The human preview says the
+// having nothing in them, and where the tasks will show. The human preview says the
 // same in words.
 func TestImportCLIProposalCountsKindsCodesAndWhereTasksShow(t *testing.T) {
 	dir := seedStore(t, importStoreFixture)
@@ -146,16 +146,16 @@ func TestImportCLIProposalCountsKindsCodesAndWhereTasksShow(t *testing.T) {
 	if bank.Outcome.State == nil || *bank.Outcome.State != "TODO" || !bank.Outcome.Dated || *document.Data.Items[4].Outcome.State != "INBOX" || document.Data.Items[4].Outcome.Dated {
 		t.Fatalf("where the tasks show: %+v %+v", bank.Outcome, document.Data.Items[4].Outcome)
 	}
-	if warnings := document.Data.Warnings; len(warnings) != 1 || warnings[0].Code != "untitled" || warnings[0].Value != "items[2]" ||
-		warnings[0].Message != "items[2] has no title and is not imported" {
-		t.Fatalf("the untitled item: %+v", warnings)
+	if warnings := document.Data.Warnings; len(warnings) != 1 || warnings[0].Code != "empty_item_skipped" || warnings[0].Value != "1" ||
+		warnings[0].Message != "1 item has nothing in it and is not imported: items[2]" {
+		t.Fatalf("the empty item: %+v", warnings)
 	}
 
 	human := runUnchanged(t, dir, "import", "preview", file).stdout
 	for _, want := range []string{
 		"Likely duplicates: 1 task and 1 project (2 already in the library, 0 repeated in the file).",
 		"Of the tasks written, 1 will be Inbox item and 1 has a date: a dated task is TODO and shows by its date, not in the Inbox.",
-		"  ? items[2] has no title and is not imported",
+		"  ? 1 item has nothing in it and is not imported: items[2]",
 		`! alarm "10m0s before" (not imported): alarms are not imported; set a reminder after importing`,
 	} {
 		if !strings.Contains(human, want) {
@@ -165,5 +165,100 @@ func TestImportCLIProposalCountsKindsCodesAndWhereTasksShow(t *testing.T) {
 	// (The command at the end names this test's own directory.)
 	if proposal, _, _ := strings.Cut(human, "Apply exactly"); strings.Contains(proposal, "Tasks") {
 		t.Errorf("a sentence of the proposal names the engine:\n%s", human)
+	}
+}
+
+// A reminder with no title is a task like any other: it is imported as
+// "Untitled" with that warning on the item, and keeps its date, its notes and
+// what is under it. Only the one with nothing in it is left out, and the file
+// says so once under its own code. Applying writes what the preview showed.
+func TestImportCLIKeepsAnUntitledItemAndSkipsAnEmptyOne(t *testing.T) {
+	dir := seedStore(t, importStoreFixture)
+	file := importFile(t, "untitled.json")
+	var document struct {
+		Data struct {
+			Token  string
+			Counts map[string]int
+			Items  []struct {
+				Ref       string
+				ParentRef *string `json:"parent_ref"`
+				Title     string
+				Notes     string
+				Deadline  *struct{ Date string }
+				Warnings  []struct{ Code, Field, Message string }
+			}
+			Warnings []struct{ Code, Field, Value, Message string }
+		}
+	}
+	if err := json.Unmarshal([]byte(runUnchanged(t, dir, "import", "preview", file, "--json").stdout), &document); err != nil {
+		t.Fatal(err)
+	}
+	items := document.Data.Items
+	titles := []string{}
+	for index, item := range items {
+		titles = append(titles, item.Title)
+		named := len(item.Warnings) == 1 && item.Warnings[0].Code == "untitled" && item.Warnings[0].Field == "title" &&
+			item.Warnings[0].Message == `the source has no title for this item; it is imported as "Untitled"`
+		if untitled := item.Title == "Untitled"; untitled != named || (!untitled && len(item.Warnings) != 0) {
+			t.Errorf("item %d (%s): warnings %+v", index, item.Title, item.Warnings)
+		}
+	}
+	if got := strings.Join(titles, "|"); got != "Untitled|Untitled|Order the frames|Hang the pictures|Untitled|Water the plants" {
+		t.Fatalf("items: %s", got)
+	}
+	if items[0].Deadline == nil || items[0].Deadline.Date != "2027-02-10" || !strings.Contains(items[4].Notes, "Gate code 4471, ask for Dana") ||
+		items[2].ParentRef == nil || *items[2].ParentRef != items[1].Ref || items[3].ParentRef == nil || *items[3].ParentRef != items[1].Ref {
+		t.Fatalf("what the untitled items keep: %+v", items)
+	}
+	for name, want := range map[string]int{"items": 6, "untitled_skipped": 1, "will_create": 6, "warnings": 4, "duplicates": 0} {
+		if document.Data.Counts[name] != want {
+			t.Errorf("counts.%s = %d, want %d", name, document.Data.Counts[name], want)
+		}
+	}
+	if warnings := document.Data.Warnings; len(warnings) != 1 || warnings[0].Code != "empty_item_skipped" || warnings[0].Value != "1" || warnings[0].Field != "" ||
+		warnings[0].Message != "1 item has nothing in it and is not imported: items[3]" {
+		t.Fatalf("the empty item: %+v", warnings)
+	}
+	human := runUnchanged(t, dir, "import", "preview", file).stdout
+	for _, want := range []string{
+		"  ? 1 item has nothing in it and is not imported: items[3]",
+		`? the source has no title for this item; it is imported as "Untitled"`,
+	} {
+		if !strings.Contains(human, want) {
+			t.Errorf("the preview lacks %q:\n%s", want, human)
+		}
+	}
+
+	if applied := runCLI(t, dir, "import", "apply", file, "--token", document.Data.Token, "--json"); applied.status != 0 || !strings.Contains(applied.stdout, `"created_tasks":6`) {
+		t.Fatalf("apply: %+v", applied)
+	}
+	untitled, parent, under := 0, "", 0
+	rows := []map[string]any{}
+	for _, line := range strings.Split(strings.TrimSpace(storeBytes(t, dir)), "\n") {
+		row := map[string]any{}
+		if err := json.Unmarshal([]byte(line), &row); err != nil {
+			t.Fatal(err)
+		}
+		rows = append(rows, row)
+	}
+	for index, row := range rows {
+		if row["title"] != "Untitled" {
+			continue
+		}
+		untitled++
+		if index+1 < len(rows) && rows[index+1]["title"] == "Order the frames" {
+			parent, _ = row["id"].(string)
+		}
+	}
+	for _, row := range rows {
+		if parent != "" && row["parent"] == parent {
+			under++
+		}
+	}
+	if untitled != 3 || under != 2 {
+		t.Fatalf("%d untitled tasks and %d under the one with children:\n%s", untitled, under, storeBytes(t, dir))
+	}
+	if undo := runCLI(t, dir, "undo"); undo.status != 0 || storeBytes(t, dir) != importStoreFixture {
+		t.Fatalf("undo: %+v", undo)
 	}
 }

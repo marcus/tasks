@@ -134,7 +134,7 @@ func TestImportUndoRestoresBothFiles(t *testing.T) {
 
 func TestEveryFixtureImportsIntoAValidStore(t *testing.T) {
 	for _, test := range []struct{ file, format string }{
-		{"todoist-project.csv", ""}, {"reminders.json", ""}, {"todos.ics", ""}, {"generic.csv", ""},
+		{"todoist-project.csv", ""}, {"reminders.json", ""}, {"untitled.json", ""}, {"todos.ics", ""}, {"generic.csv", ""},
 		{"checklist.md", ""}, {"outline.taskpaper", ""}, {"plain.txt", "text"},
 	} {
 		t.Run(test.file, func(t *testing.T) {
@@ -288,7 +288,8 @@ func TestImportRefusalsWriteNothing(t *testing.T) {
 		status  MutationStatus
 		code    string
 	}{
-		{"malformed", `{"format":"tasks-import/1","items":[{"notes":"untitled"}]}`, importer.Options{}, MutationInvalid, importer.RefusalMalformed},
+		{"malformed", `{"format":"tasks-import/1","items":[{"title":"A","kind":"folder"}]}`, importer.Options{}, MutationInvalid, importer.RefusalMalformed},
+		{"nothing but empty items", `{"format":"tasks-import/1","items":[{"title":" "},{"completed":true}]}`, importer.Options{}, MutationInvalid, importer.RefusalMalformed},
 		{"undetectable", "prose", importer.Options{}, MutationInvalid, importer.RefusalUnsupportedFormat},
 		{"too deep", "- a\n  - b\n    - c\n      - d\n        - e\n", importer.Options{}, MutationTooDeep, importer.RefusalTooDeep},
 		{"too many", strings.Repeat("- [ ] t\n", importer.MaxItems+1), importer.Options{}, MutationInvalid, importer.RefusalTooManyItems},
