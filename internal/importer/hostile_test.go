@@ -154,3 +154,29 @@ func TestOnlyTheFirstNotesLineIdentifiesASource(t *testing.T) {
 		t.Fatalf("the written identifier did not match: %q", got)
 	}
 }
+
+// Tasks keeps times to the minute. A source time with seconds is still
+// imported, and the seconds are reported with the original value instead of
+// disappearing.
+func TestSecondsAreReportedNotDroppedSilently(t *testing.T) {
+	cases := []struct {
+		name, format, source, due, losses string
+	}{
+		{"ics with seconds", FormatICS, string(icsOf("UID:s\r\nSUMMARY:S\r\nDUE:20270101T090045\r\n")),
+			"2027-01-01 09:00", "DUE=20270101T090045 (changed)"},
+		{"ics on the minute", FormatICS, string(icsOf("UID:s\r\nSUMMARY:S\r\nDUE:20270101T090000Z\r\n")),
+			"2027-01-01 09:00 UTC", ""},
+		{"ics seconds not digits", FormatICS, string(icsOf("UID:s\r\nSUMMARY:S\r\nDUE:20270101T0900xx\r\n")),
+			"", "DUE=20270101T0900xx (dropped)"},
+		{"csv with seconds", FormatCSV, "title,due\nS,2027-01-01T09:00:45\n", "2027-01-01 09:00", "due=2027-01-01T09:00:45 (changed)"},
+		{"csv on the minute", FormatCSV, "title,due\nS,2027-01-01T09:00:00.000Z\n", "2027-01-01 09:00 UTC", ""},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			item := mustPreview(t, []byte(test.source), Options{Format: test.format}, Library{}).Proposal.Items[0]
+			if when(item.Deadline) != test.due || lossLines(item.Losses) != test.losses {
+				t.Fatalf("due %q losses %q", when(item.Deadline), lossLines(item.Losses))
+			}
+		})
+	}
+}

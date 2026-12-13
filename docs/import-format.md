@@ -147,6 +147,8 @@ the last day of a shorter month and returns to the 31st afterwards.
 - A time with a zone keeps that zone. `Z` is stored as `UTC`.
 - A time with no zone stays floating: it means that clock reading wherever
   it is read.
+- Times are kept to the minute. A time with seconds is imported without them
+  and reported as changed.
 - A zone the engine does not know leaves the time floating, with a warning.
 - A UTC offset such as `+02:00` is not a zone; the instant is stored in UTC
   and reported as changed.

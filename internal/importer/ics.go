@@ -421,6 +421,12 @@ func (p *parser) icsDate(item *node, property icsProperty) *When {
 	if !temporal.ValidLocal(when.Time) {
 		return fail()
 	}
+	if seconds := value[13:15]; seconds != "00" {
+		if _, err := strconv.Atoi(seconds); err != nil {
+			return fail()
+		}
+		dropSeconds(item, property.name, value)
+	}
 	switch {
 	case strings.HasSuffix(value, "Z"):
 		when.Timezone = "UTC"

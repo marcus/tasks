@@ -18,7 +18,7 @@ var (
 	fourDigitYear  = regexp.MustCompile(`\d{4}`)
 	numericDate    = regexp.MustCompile(`\A(\d{1,2})[-/](\d{1,2})(?:[-/](?:\d{2}|\d{4}))?(?:\s|\z)`)
 	dottedDate     = regexp.MustCompile(`\A\d{1,2}\.\d{1,2}(?:\.(?:\d{2}|\d{4}))?`)
-	isoDateTime    = regexp.MustCompile(`\A(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?\z`)
+	isoDateTime    = regexp.MustCompile(`\A(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}(?:\.\d+)?))?(Z|[+-]\d{2}:?\d{2})?)?\z`)
 	collapseSpaces = regexp.MustCompile(`\s+`)
 )
 
@@ -90,7 +90,10 @@ func (p *parser) readISO(item *node, field, text string) (*When, bool) {
 	if !temporal.ValidLocal(when.Time) {
 		return nil, false
 	}
-	switch offset := match[6]; {
+	if strings.Trim(match[6], "0.") != "" {
+		dropSeconds(item, field, text)
+	}
+	switch offset := match[7]; {
 	case offset == "":
 	case offset == "Z" || strings.Trim(offset, "+-:0") == "":
 		when.Timezone = "UTC"
@@ -105,6 +108,12 @@ func (p *parser) readISO(item *node, field, text string) (*When, bool) {
 			"a UTC offset is not a time zone; the same instant is stored in UTC")
 	}
 	return when, true
+}
+
+// dropSeconds reports a time stored without its seconds: Tasks keeps times to
+// the minute.
+func dropSeconds(item *node, field, original string) {
+	item.lose(field, original, LossChanged, "Tasks keeps times to the minute; the seconds are not kept")
 }
 
 func normalOffset(offset string) string {
