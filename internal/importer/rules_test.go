@@ -234,7 +234,7 @@ func TestInterchangeIsValidatedStrictly(t *testing.T) {
 		{"bad alarm", item(`{"title":"A","alarms":[{"offset_seconds":-60,"at":"2027-01-01T00:00:00Z"}]}`), "alarms[0]: give exactly one"},
 		{"list below the top", item(`{"title":"A","children":[{"title":"B","list":"X"}]}`), "items[0].children[0]: list is only valid"},
 		{"project under a task", item(`{"title":"A","children":[{"title":"B","kind":"project"}]}`), "a project cannot be nested under a task"},
-		{"project with task fields", item(`{"title":"A","kind":"project","priority":1}`), "a project carries only"},
+		{"project with task fields", item(`{"title":"A","kind":"project","priority":1}`), "a project or heading carries only"},
 		{"nested problem names its path", item(`{"title":"A","kind":"project","children":[{"title":"B","children":[{"title":"C","kind":"folder"}]}]}`), "items[0].children[0].children[0]: kind must be"},
 		{"link without url", item(`{"title":"A","links":[{"label":"x"}]}`), "links[0].url is required"},
 		{"trailing content", item(`{"title":"A"}`) + ` {}`, "unexpected content"},
@@ -439,5 +439,22 @@ func TestInterchangeUnfiledGoesToTheRoot(t *testing.T) {
 	}
 	if _, refusal := Preview([]byte(`{"format":"tasks-import/1","items":[{"title":"P","children":[{"title":"c","unfiled":true}]}]}`), Options{}, testEnv, Library{}); refusal == nil {
 		t.Error("a nested unfiled item was accepted")
+	}
+}
+
+// daymark GH #6: a project's headings become sections inside it.
+func TestInterchangeHeadingsInsideAProject(t *testing.T) {
+	source := []byte(`{"format":"tasks-import/1","items":[{"kind":"project","title":"Move","children":[
+		{"title":"Book van"},{"kind":"heading","title":"Packing","children":[{"title":"Buy boxes"}]}]}]}`)
+	plan := mustPreview(t, source, Options{}, Library{})
+	_, written := built(t, plan, Library{}, Selection{})
+	move, packing, boxes := titled(t, written, "Move"), titled(t, written, "Packing"), titled(t, written, "Buy boxes")
+	if packing.String("type") != "section" || packing.String("parent") != move.String("id") || boxes.String("parent") != packing.String("id") {
+		t.Fatalf("heading: %s", written)
+	}
+	for _, bad := range []string{`{"kind":"heading","title":"Top"}`, `{"title":"Task","children":[{"kind":"heading","title":"H"}]}`} {
+		if _, refusal := Preview([]byte(`{"format":"tasks-import/1","items":[`+bad+`]}`), Options{}, testEnv, Library{}); refusal == nil {
+			t.Errorf("%s accepted", bad)
+		}
 	}
 }
