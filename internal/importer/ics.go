@@ -45,7 +45,6 @@ func (p *parser) parseICS(source []byte) (*document, *Refusal) {
 	skipped := map[string]int{}
 	var current *icsTodo
 	var rules []rule
-	var ruleTexts []string
 	depth := []string{}
 	alarms := 0
 	for _, property := range properties {
@@ -54,9 +53,18 @@ func (p *parser) parseICS(source []byte) (*document, *Refusal) {
 			component := strings.ToUpper(property.value)
 			depth = append(depth, component)
 			switch {
-			case component == "VTODO" && current == nil:
+			case component == "VTODO" && current != nil:
+				// RFC 5545 does not nest components of the same kind. Reading
+				// on would let the inner to-do overwrite the outer one's
+				// fields without a word, so the file is refused instead.
+				return nil, refuseAt(property.line, RefusalMalformed,
+					"line %d opens a VTODO inside another VTODO; iCalendar does not nest to-dos", property.line)
+			case component == "VTODO":
+				if len(todos) >= MaxItems {
+					return nil, tooManyItems()
+				}
 				current = &icsTodo{item: &node{line: property.line}}
-				rules, ruleTexts, alarms = nil, nil, 0
+				rules, alarms = nil, 0
 			case component == "VALARM" && current != nil:
 				alarms++
 			case current == nil && component != "VCALENDAR" && component != "VTIMEZONE" &&
@@ -81,11 +89,9 @@ func (p *parser) parseICS(source []byte) (*document, *Refusal) {
 				if (item.completed || item.cancelled) && item.closedOn == "" {
 					item.warn(WarnCompletionDate, "COMPLETED", "", "the file does not say when this was finished; it is closed as of today")
 				}
-				if len(rules) > 0 {
-					p.applyRules(item, "RRULE", rules)
-				} else if len(ruleTexts) > 0 {
-					item.lose("RRULE", strings.Join(ruleTexts, " + "), LossDropped, "Tasks could not read the rule")
-				}
+				// A rule that could not be read was reported where it was
+				// read; only the readable ones are left to map.
+				p.applyRules(item, "RRULE", rules)
 				todos = append(todos, current)
 				current = nil
 			}
@@ -114,7 +120,6 @@ func (p *parser) parseICS(source []byte) (*document, *Refusal) {
 				item.start = when
 			}
 		case "RRULE":
-			ruleTexts = append(ruleTexts, property.value)
 			parsed, err := parseRRule(property.value)
 			if err != nil {
 				item.lose("RRULE", property.value, LossDropped, "Tasks could not read the rule: "+err.Error())
@@ -199,19 +204,23 @@ func (p *parser) parseICS(source []byte) (*document, *Refusal) {
 			}
 		}
 	}
+	breaks := icsLoopBreaks(todos, byID)
 	for _, entry := range todos {
 		parent, found := byID[entry.parent]
 		switch {
 		case entry.parent == "":
 			doc.roots = append(doc.roots, entry.item)
-		case !found || parent == entry:
+		case parent == entry:
+			entry.item.warn(WarnStructure, "RELATED-TO", entry.parent,
+				"the to-do names itself as its parent; the task is imported at the top level")
+			doc.roots = append(doc.roots, entry.item)
+		case !found:
 			entry.item.warn(WarnStructure, "RELATED-TO", entry.parent,
 				"the parent to-do is not in this file; the task is imported at the top level")
 			doc.roots = append(doc.roots, entry.item)
-		case icsLoops(byID, parent, entry):
+		case breaks[entry]:
 			entry.item.warn(WarnStructure, "RELATED-TO", entry.parent,
 				"the parent chain loops back to this to-do; the task is imported at the top level")
-			entry.parent = ""
 			doc.roots = append(doc.roots, entry.item)
 		default:
 			parent.item.children = append(parent.item.children, entry.item)
@@ -226,20 +235,53 @@ type icsTodo struct {
 	parent string
 }
 
-// icsLoops reports whether following parents from start reaches target.
-func icsLoops(byID map[string]*icsTodo, start, target *icsTodo) bool {
-	current := start
-	for hops := 0; hops <= len(byID); hops++ {
-		if current == target {
-			return true
-		}
-		next, found := byID[current.parent]
-		if !found {
-			return false
-		}
-		current = next
+// icsLoopBreaks finds every parent chain that loops and names the to-do it is
+// broken at: the member of the loop that comes first in the file, which then
+// sits at the top level while the rest of the loop nests under it. Each to-do
+// is visited once, so a file of long chains costs no more than a flat one.
+func icsLoopBreaks(todos []*icsTodo, byID map[string]*icsTodo) map[*icsTodo]bool {
+	const (
+		unseen = iota
+		walking
+		settled
+	)
+	state := make(map[*icsTodo]int, len(todos))
+	order := make(map[*icsTodo]int, len(todos))
+	for index, entry := range todos {
+		order[entry] = index
 	}
-	return true
+	breaks := map[*icsTodo]bool{}
+	for _, start := range todos {
+		path := []*icsTodo{}
+		current := start
+		for state[current] == unseen {
+			state[current] = walking
+			path = append(path, current)
+			next, found := byID[current.parent]
+			if !found || next == current {
+				// The chain ends at the top level, at a parent that is not
+				// in the file, or at a to-do naming itself: no loop.
+				current = nil
+				break
+			}
+			current = next
+		}
+		if current != nil && state[current] == walking {
+			// The walk came back to a to-do on its own path: from there to
+			// the end of the path is one loop.
+			first := current
+			for index := len(path) - 1; index >= 0 && path[index] != current; index-- {
+				if order[path[index]] < order[first] {
+					first = path[index]
+				}
+			}
+			breaks[first] = true
+		}
+		for _, entry := range path {
+			state[entry] = settled
+		}
+	}
+	return breaks
 }
 
 // icsLines unfolds the file and splits each content line into its name,
@@ -249,14 +291,27 @@ func icsLines(source []byte) ([]icsProperty, *Refusal) {
 	properties := []icsProperty{}
 	unfolded := []string{}
 	lines := []int{}
+	// A content line may be folded over any number of physical lines. The
+	// pieces are gathered and joined once: appending to a string per
+	// continuation copies the whole value each time, which is quadratic in
+	// the length of one folded property.
+	var pieces []string
+	flush := func() {
+		if len(pieces) > 0 {
+			unfolded = append(unfolded, strings.Join(pieces, ""))
+			pieces = pieces[:0]
+		}
+	}
 	for index, line := range strings.Split(text, "\n") {
-		if (strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t")) && len(unfolded) > 0 {
-			unfolded[len(unfolded)-1] += line[1:]
+		if (strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t")) && len(pieces) > 0 {
+			pieces = append(pieces, line[1:])
 			continue
 		}
-		unfolded = append(unfolded, line)
+		flush()
+		pieces = append(pieces, line)
 		lines = append(lines, index+1)
 	}
+	flush()
 	for index, line := range unfolded {
 		if strings.TrimSpace(line) == "" {
 			continue

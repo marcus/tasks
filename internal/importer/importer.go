@@ -84,6 +84,11 @@ func refuse(code, format string, args ...any) *Refusal {
 	return &Refusal{Code: code, Message: fmt.Sprintf(format, args...)}
 }
 
+func tooManyItems() *Refusal {
+	return refuse(RefusalTooManyItems,
+		"the file has more than %d tasks and projects, the largest import. Split it and import the parts.", MaxItems)
+}
+
 func refuseAt(line int, code, format string, args ...any) *Refusal {
 	return &Refusal{Code: code, Message: fmt.Sprintf(format, args...), Line: line}
 }
@@ -292,8 +297,7 @@ func parse(source []byte, options Options, env Environment) (*document, bool, *R
 		for _, item := range nodes {
 			count++
 			if count > MaxItems {
-				return refuse(RefusalTooManyItems,
-					"the file has more than %d tasks and projects, the largest import. Split it and import the parts.", MaxItems)
+				return tooManyItems()
 			}
 			if refusal := walk(item.children); refusal != nil {
 				return refusal

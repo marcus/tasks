@@ -1,0 +1,130 @@
+package importer
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+// icsOf wraps VTODO bodies in a calendar.
+func icsOf(todos ...string) []byte {
+	var source strings.Builder
+	source.WriteString("BEGIN:VCALENDAR\r\n")
+	for _, todo := range todos {
+		source.WriteString("BEGIN:VTODO\r\n" + todo + "END:VTODO\r\n")
+	}
+	source.WriteString("END:VCALENDAR\r\n")
+	return []byte(source.String())
+}
+
+// One property folded over millions of physical lines once took minutes,
+// because each continuation copied the whole value so far. The bound is far
+// above the linear cost and far below the old one.
+func TestAPropertyFoldedOverManyLinesPreviewsQuickly(t *testing.T) {
+	head := "BEGIN:VCALENDAR\r\nBEGIN:VTODO\r\nUID:fold\r\nSUMMARY:folded\r\nDESCRIPTION:a\r\n"
+	tail := "END:VTODO\r\nEND:VCALENDAR\r\n"
+	folds := (MaxSourceBytes - len(head) - len(tail)) / 4
+	source := head + strings.Repeat(" x\r\n", folds) + tail
+	started := time.Now()
+	plan := mustPreview(t, []byte(source), Options{}, Library{})
+	took := time.Since(started)
+	if notes := plan.Proposal.Items[0].Notes; len(notes) != folds+1 {
+		t.Fatalf("notes are %d bytes, want %d", len(notes), folds+1)
+	}
+	t.Logf("a property folded over %d lines previewed in %s", folds, took.Round(time.Millisecond))
+	if took > 20*time.Second {
+		t.Fatalf("preview took %s", took)
+	}
+}
+
+// Parent chains are resolved in one pass: a file of long RELATED-TO chains or
+// loops is refused or placed without walking every chain from every to-do.
+// A file with more to-dos than an import allows is refused as it is read.
+func TestLongParentChainsAndLoopsAreCheap(t *testing.T) {
+	chain := func(count int, loop bool) []byte {
+		todos := make([]string, count)
+		for index := range todos {
+			parent := index + 1
+			if loop {
+				parent %= count
+			}
+			todos[index] = "UID:" + strconv.Itoa(index) + "\r\nRELATED-TO:" + strconv.Itoa(parent) + "\r\n"
+		}
+		return icsOf(todos...)
+	}
+	cases := []struct {
+		name   string
+		source []byte
+		code   string
+	}{
+		{"chain", chain(MaxItems, false), RefusalTooDeep},
+		{"loop", chain(MaxItems, true), RefusalTooDeep},
+		{"more to-dos than an import allows", chain(150000, false), RefusalTooManyItems},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			started := time.Now()
+			_, refusal := Preview(test.source, Options{}, testEnv, Library{})
+			took := time.Since(started)
+			if refusal == nil || refusal.Code != test.code {
+				t.Fatalf("refusal %+v, want %s", refusal, test.code)
+			}
+			t.Logf("%s refused in %s", test.name, took.Round(time.Millisecond))
+			if took > 5*time.Second {
+				t.Fatalf("refusal took %s", took)
+			}
+		})
+	}
+}
+
+// A loop is broken at the to-do that comes first in the file; the rest of
+// the loop nests under it. A to-do naming itself, or a parent the file does
+// not have, is placed at the top level with a warning that says which.
+func TestParentLoopsBreakAtTheFirstToDoInTheFile(t *testing.T) {
+	plan := mustPreview(t, icsOf(
+		"UID:b\r\nSUMMARY:B\r\nRELATED-TO:c\r\n",
+		"UID:a\r\nSUMMARY:A\r\nRELATED-TO:b\r\n",
+		"UID:c\r\nSUMMARY:C\r\nRELATED-TO:a\r\n",
+		"UID:self\r\nSUMMARY:Self\r\nRELATED-TO:self\r\n",
+		"UID:orphan\r\nSUMMARY:Orphan\r\nRELATED-TO:missing\r\n",
+	), Options{}, Library{})
+	got := []string{}
+	for _, item := range plan.Proposal.Items {
+		warning := ""
+		if len(item.Warnings) > 0 {
+			warning = " ? " + item.Warnings[0].Message
+		}
+		got = append(got, strings.Repeat("  ", item.Depth-1)+item.Title+warning)
+	}
+	want := []string{
+		"B ? the parent chain loops back to this to-do; the task is imported at the top level",
+		"  A",
+		"    C",
+		"Self ? the to-do names itself as its parent; the task is imported at the top level",
+		"Orphan ? the parent to-do is not in this file; the task is imported at the top level",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// A VTODO opened inside another would overwrite the outer one's title, id
+// and notes as it was read. iCalendar does not nest to-dos, so it is refused.
+func TestANestedToDoIsRefused(t *testing.T) {
+	source := "BEGIN:VCALENDAR\r\nBEGIN:VTODO\r\nUID:outer\r\nSUMMARY:Outer\r\n" +
+		"BEGIN:VTODO\r\nUID:inner\r\nSUMMARY:Inner\r\nEND:VTODO\r\nDESCRIPTION:outer notes\r\nEND:VTODO\r\nEND:VCALENDAR\r\n"
+	_, refusal := Preview([]byte(source), Options{}, testEnv, Library{})
+	if refusal == nil || refusal.Code != RefusalMalformed || refusal.Line != 5 {
+		t.Fatalf("refusal %+v", refusal)
+	}
+}
+
+// An unreadable rule is one loss, quoting the rule and saying why.
+func TestAnUnreadableRuleIsReportedOnce(t *testing.T) {
+	item := mustPreview(t, icsOf("UID:r\r\nSUMMARY:R\r\nDUE;VALUE=DATE:20270101\r\nRRULE:FREQ=DAILY;INTERVAL=99999999999999999999\r\n"),
+		Options{}, Library{}).Proposal.Items[0]
+	if lossLines(item.Losses) != "RRULE=FREQ=DAILY;INTERVAL=99999999999999999999 (dropped)" {
+		t.Fatalf("losses %s", lossLines(item.Losses))
+	}
+}
