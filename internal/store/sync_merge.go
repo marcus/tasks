@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"github.com/marcus/tasks/internal/checklist"
 	"maps"
 	"slices"
 	"strings"
@@ -172,6 +173,11 @@ func preservesSyncEdits(base, local, remote, merged []record.Record) bool {
 		if old.Has("flow") && here.String("state") == "DONE" && there.String("state") == "DONE" {
 			return false
 		}
+		// A valid checklist compares in its canonical form (ADR 0018): the
+		// merged file is canonical even where a side's spelling wasn't.
+		for _, fields := range []map[string]string{before, left, right, got} {
+			canonicalChecklistField(fields)
+		}
 		keys := maps.Clone(before)
 		maps.Copy(keys, left)
 		maps.Copy(keys, right)
@@ -184,6 +190,10 @@ func preservesSyncEdits(base, local, remote, merged []record.Record) bool {
 			switch {
 			case left[key] == right[key], right[key] == before[key]:
 			case left[key] == before[key]:
+				want = right[key]
+			case key == "checklist" && merge.RolledFields(before, left) && !merge.RolledFields(before, right):
+				// The rolled side's next occurrence keeps its own checklist.
+			case key == "checklist" && merge.RolledFields(before, right) && !merge.RolledFields(before, left):
 				want = right[key]
 			case key == "checklist":
 				// Independent ticks on two devices merge item by item (ADR
@@ -376,4 +386,24 @@ func unifyStarterHeadings(base, local, remote syncLibrary) bool {
 		}
 	}
 	return true
+}
+
+// canonicalChecklistField rewrites a field map's valid checklist in the form
+// record emission writes, so spelling alone never looks like an edit.
+func canonicalChecklistField(fields map[string]string) {
+	raw, present := fields["checklist"]
+	if !present {
+		return
+	}
+	items, problems := checklist.Parse(json.RawMessage(raw))
+	if len(problems.Errors) > 0 {
+		return
+	}
+	if encoded := checklist.Encode(items); encoded != nil {
+		if form, err := canonical(encoded); err == nil {
+			fields["checklist"] = string(form)
+		}
+	} else {
+		delete(fields, "checklist")
+	}
 }

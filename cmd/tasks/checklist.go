@@ -182,17 +182,22 @@ func (s *surfaceContext) migrate(args []string) int {
 	if status := mutationResultFailed(outcome.MutationResult, args, "migrate", "failed to migrate checklists"); status != 0 {
 		return status
 	}
-	ids := outcome.TouchedIDs
+	ids, skipped := outcome.TouchedIDs, outcome.Summary.SkippedIDs
 	if flags["--json"] {
 		raw, _ := json.Marshal(nonNilStrings(ids))
-		out(`{"migrated_ids":` + string(raw) + `}`)
+		left, _ := json.Marshal(nonNilStrings(skipped))
+		out(`{"migrated_ids":` + string(raw) + `,"skipped_ids":` + string(left) + `}`)
 		return 0
 	}
 	if len(ids) == 0 {
 		out("no checklists to migrate")
-		return 0
+	} else {
+		out(fmt.Sprintf("moved the checklists of %s into their checklist field (undo restores them)", pluralize(len(ids), "task")))
 	}
-	out(fmt.Sprintf("moved the checklists of %s into their checklist field (undo restores them)", pluralize(len(ids), "task")))
+	if len(skipped) > 0 {
+		out(fmt.Sprintf("left %s as they were: a checklist line is too long or there are more than %d (%s); shorten them and run this again",
+			pluralize(len(skipped), "task"), checklist.MaxItems, strings.Join(skipped, ", ")))
+	}
 	return 0
 }
 

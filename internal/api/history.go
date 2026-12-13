@@ -336,6 +336,9 @@ func (s *Server) migrateChecklists(request *http.Request, requestID string) (res
 		w.BeginObject()
 		w.Key("migrated_ids")
 		w.Strings(nonNil(outcome.TouchedIDs))
+		// Tasks whose lines can't all be entries are left as they were.
+		w.Key("skipped_ids")
+		w.Strings(nonNil(outcome.Summary.SkippedIDs))
 		w.EndObject()
 	}, revision, outcome.Status == store.MutationOK, application.Effects{})
 	return response{status: 200, headers: map[string]string{"etag": etag(revision)}, body: w.Bytes()}, nil

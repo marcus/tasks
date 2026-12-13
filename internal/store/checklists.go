@@ -6,23 +6,14 @@ import (
 	"github.com/marcus/tasks/internal/record"
 )
 
-// ChecklistsMigratedKey marks, on the meta line, a library whose legacy
-// Markdown checklists have been moved into each task's field (ADR 0018).
-// After it, "- [ ]" in a note is only text: no later run, and no recurrence
-// roll, reads it as a checklist.
-const ChecklistsMigratedKey = "checklists"
-
-func checklistsMigrated(records []record.Record) bool {
-	return len(records) > 0 && records[0].String("type") == "meta" && records[0].Truthy(ChecklistsMigratedKey)
-}
-
 // MigrateChecklists moves legacy Markdown checklist lines ("- [ ] " and
-// "- [x] " at the start of a body line) of every live and archived task into
-// the task's `checklist` field and marks the library migrated, in one
-// checked, journaled write. It runs once per library: a marked library is
-// a no-change result. A task whose lines can't all be stored as entries is
-// left as it was and named in Summary.SkippedIDs. The write needs an undo
-// step: if the journal can't record one, both files are restored.
+// "- [x] " at the start of a body line) of every task without a checklist
+// field, live and archived, into that field, in one checked, journaled write.
+// It keeps no state in the library: with nothing to move it writes nothing,
+// so it is safe to run again (clients run it once per device). A task whose
+// lines can't all be stored as entries is left as it was and named in
+// Summary.SkippedIDs. The write needs an undo step: if the journal can't
+// record one, both files are restored.
 func (s *Store) MigrateChecklists() MutationResult {
 	var result MutationResult
 	err := s.withLock(func() error {
@@ -50,19 +41,17 @@ func (s *Store) MigrateChecklists() MutationResult {
 			before.Archive = &value
 		}
 		liveRecords := record.CloneAll(live.records)
-		if len(liveRecords) == 0 || liveRecords[0].String("type") != "meta" || checklistsMigrated(liveRecords) {
-			result = MutationResult{Status: MutationNoChange, StoreRevision: revisionOfSnapshot(before)}
-			return nil
-		}
 		touched, skipped := migrateRecords(liveRecords)
-		liveRecords[0].Set(ChecklistsMigratedKey, []byte("1"))
-		s.stampChangedTasks(live.records, liveRecords)
-		liveText, err := record.Dump(liveRecords)
-		if err != nil {
-			result = MutationResult{Status: MutationInvalid, Errors: []string{err.Error()}}
-			return nil
+		after := journal.Snapshot{Org: before.Org, Archive: before.Archive}
+		if len(touched) > 0 {
+			s.stampChangedTasks(live.records, liveRecords)
+			liveText, err := record.Dump(liveRecords)
+			if err != nil {
+				result = MutationResult{Status: MutationInvalid, Errors: []string{err.Error()}}
+				return nil
+			}
+			after.Org = &liveText
 		}
-		after := journal.Snapshot{Org: &liveText, Archive: before.Archive}
 		if archive.raw != nil {
 			archived := record.CloneAll(archive.records)
 			moved, left := migrateRecords(archived)
@@ -77,11 +66,19 @@ func (s *Store) MigrateChecklists() MutationResult {
 				after.Archive = &archiveText
 			}
 		}
-		if !s.installChecked(before, after, "migrate checklists") {
-			result = MutationResult{Status: MutationStoreInvalid, RolledBack: true, RollbackStage: RollbackWrite,
-				Errors: []string{"the migration could not be written with an undo step; nothing changed"}}
-			if !s.restoredExactly(before) {
-				result.Errors = []string{"the migration failed and the files could not be put back exactly — run `tasks check`"}
+		if len(touched) == 0 {
+			result = MutationResult{Status: MutationNoChange, StoreRevision: revisionOfSnapshot(before),
+				Summary: MutationSummary{SkippedIDs: skipped}}
+			return nil
+		}
+		if restored, ok := s.installChecked(before, after, "migrate checklists"); !ok {
+			if restored {
+				result = MutationResult{Status: MutationStoreInvalid, RolledBack: true, RollbackStage: RollbackWrite,
+					Errors: []string{"the migration could not be written with an undo step; the files are as they were"}}
+			} else {
+				// Never claim a rollback that didn't happen.
+				result = MutationResult{Status: MutationUnavailable,
+					Errors: []string{"the migration failed and the files could not be put back exactly — run `tasks check` and restore from a backup if needed"}}
 			}
 			return nil
 		}
@@ -98,8 +95,9 @@ func (s *Store) MigrateChecklists() MutationResult {
 
 // installChecked writes both files of `after` (the archive first when it
 // changes, as archive and restore do), validates them, and requires a journal
-// entry. On any failure it restores `before` and reports false.
-func (s *Store) installChecked(before, after journal.Snapshot, label string) bool {
+// entry. On any failure it restores `before` and reports ok false, with
+// restored saying whether both files now hold `before` exactly.
+func (s *Store) installChecked(before, after journal.Snapshot, label string) (restored, ok bool) {
 	type step struct {
 		path     string
 		from, to *string
@@ -109,15 +107,13 @@ func (s *Store) installChecked(before, after journal.Snapshot, label string) boo
 			continue
 		}
 		if err := restoreFile(write.path, write.to); err != nil || !verifiedSyncFile(write.path, write.to) {
-			s.restoredExactly(before)
-			return false
+			return s.restoredExactly(before), false
 		}
 	}
 	if s.postWriteFailure() != "" || !s.journal().Record(label, before, after, "", false) {
-		s.restoredExactly(before)
-		return false
+		return s.restoredExactly(before), false
 	}
-	return true
+	return true, true
 }
 
 // restoredExactly puts both files back to `before`, trying twice, and

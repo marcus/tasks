@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"github.com/marcus/tasks/internal/checklist"
 	"io"
 	"regexp"
 	"strings"
@@ -101,17 +99,9 @@ func ParseFlow(raw []byte) (Flow, error) {
 		if step.Checklist == nil {
 			step.Checklist = []string{}
 		}
-		// The same limits a task's own checklist has (ADR 0018), since each
-		// copy the step creates gets these entries.
-		if len(step.Checklist) > checklist.MaxItems {
-			return Flow{}, fmt.Errorf("a checklist holds at most %d items", checklist.MaxItems)
-		}
 		for _, line := range step.Checklist {
 			if strings.TrimSpace(line) == "" || strings.ContainsAny(line, "\r\n") {
 				return Flow{}, errors.New("checklist items must each contain one nonblank line")
-			}
-			if len(line) > checklist.MaxTitleBytes {
-				return Flow{}, fmt.Errorf("a checklist item is at most %d bytes", checklist.MaxTitleBytes)
 			}
 		}
 		index[step.ID] = true

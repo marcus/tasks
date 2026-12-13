@@ -35,22 +35,32 @@ kinds:
   write. They keep working on a library that has checklists; they only don't
   show them.
 
-**Notes are never read as a checklist again.** Once a library is migrated,
-`- [ ]` in the body is ordinary text.
+**Notes stop being read as a checklist.** Once a task has the field, and once
+each device has run the migration, `- [ ]` in the body is ordinary text.
 
 ### Migration
 
 `tasks migrate checklists` and `POST /api/v1/migrations/checklists` move the
-checklist lines of every live and archived task into the field in one
-journaled, undoable write: each top-level body line beginning `- [ ] `,
-`- [x] ` or `- [X] ` becomes an entry in order, and is removed from the body.
-A task that already has a `checklist` field is left alone. With nothing to
-move it is a no-change result and writes nothing, so clients run it at launch.
+checklist lines of every live and archived task that has no `checklist` field
+into it, in one journaled, undoable write: each body line beginning `- [ ] `,
+`- [x] ` or `- [X] ` becomes an entry in order and leaves the body. A task
+whose lines can't all be entries (too long, or more than 500) is left as it
+was and reported, so nothing is half moved; fix it and run again.
+
+The migration keeps no state in the library. A first design marked the meta
+line, but sync and the merge driver could drop or refuse that mark, and a
+mark-only write cost every library an undo step. Instead the migration is
+stateless and writes nothing when there is nothing to move, and each client
+runs it **once per device** (remembered on the device). A `- [ ]` line
+written in notes after that is text. A task not yet migrated keeps the old
+behaviour on a repeat: its `- [x]` lines are unchecked.
 
 ### Behaviour that follows the field
 
-- Completing a recurring task unchecks every entry (and, for a library not
-  yet migrated, still unchecks body lines, as e6ba4d8 does).
+- Completing a recurring task unchecks every entry (and, for a task without
+  the field yet, still unchecks body lines, as e6ba4d8 does). In sync, the
+  side that rolled to the next occurrence keeps its checklist; a tick made on
+  the old occurrence elsewhere doesn't carry over.
 - A follow-up template's `checklist` strings become entries on the task it
   creates.
 - `tasks-import/1` maps `checklist` entries to the field instead of subtasks,
@@ -60,7 +70,9 @@ move it is a no-change result and writes nothing, so clients run it at launch.
   revision. CLI: `tasks checklist <ref>` lists it; `add`, `check`, `uncheck`,
   `remove` and `heading` change it; `--set-json` replaces it, for parity with
   PATCH.
-- Sync merges `checklist` as one field, like `links`.
+- Sync merges ticks and notes item by item when both sides keep the same
+  entries; any other concurrent change is one conflict, decided by the newer
+  side.
 
 ## Consequences
 

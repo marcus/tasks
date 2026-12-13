@@ -65,7 +65,7 @@ func TestMigrationRunsOncePerLibraryAndUndoesBothFiles(t *testing.T) {
 		t.Fatalf("migrate: %+v", result)
 	}
 	migrated := readStore(t, s)
-	if !strings.Contains(migrated, `{"type":"meta","version":2,"checklists":1}`) ||
+	if !strings.Contains(migrated, `{"type":"meta","version":2}`) ||
 		!strings.Contains(migrated, `"checklist":[{"title":"one","done":true},{"title":"two"}],"body":"Note"`) ||
 		!strings.Contains(migrated, `"title":"Long","body":"- [ ] xxx`) {
 		t.Fatalf("live after migration: %s", migrated)
@@ -73,8 +73,8 @@ func TestMigrationRunsOncePerLibraryAndUndoesBothFiles(t *testing.T) {
 	if !check.CheckStore(s.org, s.archive).OK() {
 		t.Fatal("migrated library invalid")
 	}
-	// Once migrated, a literal "- [ ]" in a note stays text.
-	if again := s.MigrateChecklists(); again.Status != MutationNoChange {
+	// A second run moves nothing and writes nothing; the long one is still reported.
+	if again := s.MigrateChecklists(); again.Status != MutationNoChange || strings.Join(again.Summary.SkippedIDs, ",") != "aaaa0003" {
 		t.Fatalf("second run: %+v", again)
 	}
 	if status, _ := s.HistoryStep(-1); status != HistoryOK || readStore(t, s) != live || readArchiveForTest(t, s) != archive {
@@ -93,4 +93,44 @@ func readArchiveForTest(t *testing.T, s *Store) string {
 		t.Fatal(err)
 	}
 	return string(raw)
+}
+
+// Review: a repeat that rolled on one device keeps its fresh checklist when
+// another device ticked an entry of the old occurrence.
+func TestSyncRollWinsOverATickOnTheOldOccurrence(t *testing.T) {
+	task := func(scheduled, items string) string {
+		return `{"type":"task","id":"aaaa0002","parent":"aaaa0001","state":"TODO","title":"A","scheduled":"` + scheduled +
+			`","recur":"++1d","checklist":[` + items + `]}` + "\n"
+	}
+	base := syncTestPair(syncHead + task("2026-07-15", `{"title":"one","done":true},{"title":"two"}`))
+	remote := syncTestPair(syncHead + task("2026-07-15", `{"title":"one","done":true},{"title":"two","done":true}`))
+	s, _ := writerFixture(t, syncHead+task("2026-07-16", `{"title":"one"},{"title":"two"}`))
+	start := s.SyncLibrary(nil)
+	// The merge is the local file as it stands, so nothing needs writing.
+	result := s.SyncLibrary(&SyncMerge{ExpectedRevision: start.Pair.Revision, Base: &base, Remote: remote})
+	live := readStore(t, s)
+	if (result.Status != MutationOK && result.Status != MutationNoChange) || !strings.Contains(live, `"scheduled":"2026-07-16"`) ||
+		!strings.Contains(live, `"checklist":[{"title":"one"},{"title":"two"}]`) {
+		t.Fatalf("roll vs tick: %+v %s", result.Status, live)
+	}
+	// And the other way round: the remote rolled, the local ticked.
+	s2, _ := writerFixture(t, syncHead+task("2026-07-15", `{"title":"one","done":true},{"title":"two","done":true}`))
+	rolledRemote := syncTestPair(syncHead + task("2026-07-16", `{"title":"one"},{"title":"two"}`))
+	start2 := s2.SyncLibrary(nil)
+	merged := s2.SyncLibrary(&SyncMerge{ExpectedRevision: start2.Pair.Revision, Base: &base, Remote: rolledRemote})
+	if merged.Status != MutationOK || !strings.Contains(readStore(t, s2), `"checklist":[{"title":"one"},{"title":"two"}]`) {
+		t.Fatalf("remote roll: %+v %s", merged.Status, readStore(t, s2))
+	}
+}
+
+// Review: an untouched checklist spelled with done:false is not an edit.
+func TestSyncIgnoresChecklistSpelling(t *testing.T) {
+	spelled := `{"type":"task","id":"aaaa0002","parent":"aaaa0001","state":"TODO","title":"A","checklist":[{"title":"one","done":false}]}` + "\n"
+	base := syncTestPair(syncHead + spelled)
+	remote := syncTestPair(syncHead + strings.Replace(spelled, `"title":"A"`, `"title":"A","priority":"B"`, 1))
+	s, _ := writerFixture(t, syncHead+strings.Replace(spelled, `"title":"A"`, `"title":"Renamed"`, 1))
+	start := s.SyncLibrary(nil)
+	if result := s.SyncLibrary(&SyncMerge{ExpectedRevision: start.Pair.Revision, Base: &base, Remote: remote}); result.Status != MutationOK {
+		t.Fatalf("spelling looked like an edit: %+v", result.Status)
+	}
 }

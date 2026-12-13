@@ -139,7 +139,8 @@ type id parent state priority title tags scheduled scheduled_time deadline deadl
   optional) or a heading `{"heading": "..."}` that groups the entries after
   it. Absent when empty; never on a section. Unknown keys inside an item are
   warnings and kept on write. `tasks migrate checklists` moves legacy
-  `- [ ]`/`- [x]` body lines here once; after that the body is only prose.
+  `- [ ]`/`- [x]` body lines here (clients run it once per device); after
+  that the body is only prose.
 - **`body`** — free-text notes as a single `\n`-joined string; omitted when
   empty. Notes, links, and context live here. A task brought in by `tasks
   import` starts with `Imported [YYYY-MM-DD] from <format> (source <id>).`,

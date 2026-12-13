@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"fmt"
 	"github.com/marcus/tasks/internal/checklist"
 
 	"github.com/marcus/tasks/internal/check"
@@ -24,6 +25,19 @@ func patchFlow(target *record.Record, value PatchValue, context patchContext) pa
 	graph, err := record.ParseFlow([]byte(value.Text()))
 	if err != nil {
 		return patchInvalid(err.Error())
+	}
+	// A template saved now keeps within a task checklist's limits (ADR 0018),
+	// since every copy it creates gets these entries. Templates saved before
+	// the limits stay valid; their copies are clamped (see FromTitles).
+	for _, step := range graph.Steps {
+		if len(step.Checklist) > checklist.MaxItems {
+			return patchInvalid(fmt.Sprintf("a checklist holds at most %d items", checklist.MaxItems))
+		}
+		for _, line := range step.Checklist {
+			if len(line) > checklist.MaxTitleBytes {
+				return patchInvalid(fmt.Sprintf("a checklist item is at most %d bytes", checklist.MaxTitleBytes))
+			}
+		}
 	}
 	for _, step := range graph.Steps {
 		for _, edge := range step.Next {

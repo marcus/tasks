@@ -246,17 +246,27 @@ func FromBody(body string) (items []Item, rest string, ok bool) {
 	if _, problems := Parse(Encode(items)); len(problems.Errors) > 0 {
 		return nil, body, false
 	}
-	return items, strings.Join(kept, "\n"), true
+	rest = strings.Join(kept, "\n")
+	// Removing a CRLF body's last line leaves its predecessor's "\r" behind.
+	if !strings.HasSuffix(body, "\r") {
+		rest = strings.TrimSuffix(rest, "\r")
+	}
+	return items, rest, true
 }
 
 // FromTitles builds open entries from plain strings, as a follow-up template
-// stores them.
+// stores them. A template saved before the limits existed may exceed them;
+// its copies keep the first MaxItems entries, each cut to MaxTitleBytes.
 func FromTitles(titles []string) []Item {
 	items := make([]Item, 0, len(titles))
 	for _, title := range titles {
-		if strings.TrimSpace(title) != "" {
-			items = append(items, Item{Title: title})
+		if strings.TrimSpace(title) == "" || len(items) == MaxItems {
+			continue
 		}
+		if len(title) > MaxTitleBytes {
+			title = strings.ToValidUTF8(title[:MaxTitleBytes], "")
+		}
+		items = append(items, Item{Title: title})
 	}
 	return items
 }

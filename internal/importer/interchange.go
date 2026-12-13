@@ -430,11 +430,12 @@ func (x *xReader) item(path string, top bool, depth int) (*node, string, *Refusa
 			if refusal = opened; refusal != nil || !found {
 				break
 			}
-			// Checklist entries become items, so they are counted as items
-			// and may be as many as an import allows.
+			// Checklist entries are the task's own checklist (ADR 0018), not
+			// items. One item may hold no more than a file may hold items,
+			// wherever it stands in the file; past 500 they are reported.
 			for x.decoder.More() && refusal == nil {
 				raw.Checklist = append(raw.Checklist, xCheck{})
-				if refusal = x.value(what, &raw.Checklist[len(raw.Checklist)-1]); refusal == nil && len(raw.Checklist)+x.p.counts.items > MaxItems {
+				if refusal = x.value(what, &raw.Checklist[len(raw.Checklist)-1]); refusal == nil && len(raw.Checklist) > MaxItems {
 					refusal = tooManyItems()
 				}
 			}

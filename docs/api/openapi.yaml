@@ -3804,9 +3804,10 @@ paths:
         Moves every live and archived task's checklist lines (`- [ ] `,
         `- [x] `, `- [X] ` at the start of a body line) into its structured
         `checklist` field (ADR 0018), in order, in one undoable write. A task
-        that already has the field is left alone. Idempotent: with nothing to
-        move it writes nothing and answers `changed: false`, so clients may
-        call it whenever they open a library. The body must be empty.
+        that already has the field is left alone. It keeps no state in the
+        library: with nothing to move it writes nothing and answers
+        `changed: false`. Clients run it once per device; a "- [ ]" note line
+        written after that is text. The body must be empty.
       responses:
         "200":
           description: What moved.
@@ -3822,10 +3823,14 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [migrated_ids]
+                    required: [migrated_ids, skipped_ids]
                     additionalProperties: false
                     properties:
                       migrated_ids: { type: array, items: { type: string } }
+                      skipped_ids:
+                        type: array
+                        description: Tasks left as they were because a line can't be an entry (too long, or more than 500). Fix and run again.
+                        items: { type: string }
                   meta: { $ref: "#/components/schemas/ResponseMeta" }
         "400":
           $ref: "#/components/responses/MalformedRequest"

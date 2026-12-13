@@ -352,8 +352,18 @@ func mergeRecord(id string, base, ours, theirs *entry, events *eventLog, decisio
 			valueOf(theirs, "body"), ours, theirs, event))
 	}
 	if present["checklist"] {
-		merged.assign("checklist", mergeChecklist(valueOf(base, "checklist"), valueOf(ours, "checklist"),
-			valueOf(theirs, "checklist"), ours, theirs, event))
+		// A repeat that rolled to its next occurrence on one side starts that
+		// occurrence with its own checklist; a tick the other side made on
+		// the old occurrence doesn't carry over.
+		switch rolledOurs, rolledTheirs := rolled(base, ours), rolled(base, theirs); {
+		case rolledOurs && !rolledTheirs:
+			merged.assign("checklist", valueOf(ours, "checklist"))
+		case rolledTheirs && !rolledOurs:
+			merged.assign("checklist", valueOf(theirs, "checklist"))
+		default:
+			merged.assign("checklist", mergeChecklist(valueOf(base, "checklist"), valueOf(ours, "checklist"),
+				valueOf(theirs, "checklist"), ours, theirs, event))
+		}
 	}
 	if present[delegationField] {
 		mergeDelegation(merged, base, ours, theirs, event)
@@ -710,4 +720,22 @@ func ChecklistItemwise(baseValue, oursValue, theirsValue json.RawMessage) (json.
 		merged[index] = item
 	}
 	return checklist.Encode(merged), true
+}
+
+// rolled reports whether a side advanced a repeating task to its next
+// occurrence: it repeats, and its start or deadline moved from the base.
+func rolled(base, side *entry) bool {
+	if base == nil || side == nil || (len(valueOf(base, "recur")) == 0 && len(valueOf(side, "recur")) == 0) {
+		return false
+	}
+	return !sameValue(valueOf(base, "scheduled"), valueOf(side, "scheduled")) ||
+		!sameValue(valueOf(base, "deadline"), valueOf(side, "deadline"))
+}
+
+// RolledFields is rolled for callers holding canonical field maps.
+func RolledFields(base, side map[string]string) bool {
+	if base["recur"] == "" && side["recur"] == "" {
+		return false
+	}
+	return base["scheduled"] != side["scheduled"] || base["deadline"] != side["deadline"]
 }

@@ -886,10 +886,10 @@ func advanceRecurrence(records []record.Record, index int, context patchContext)
 	// The roll moved the anchor, so any occurrence released early is history
 	// and the lead window re-arms against the new one.
 	target.Delete("lead_skip")
-	// Before a library's checklists are migrated (ADR 0018), "- [x]" note
-	// lines are its checklist; after, they are only text.
+	// A task not yet migrated (ADR 0018) keeps its checklist as "- [x]" note
+	// lines; once it has the field, its notes are only text.
 	body := target.String("body")
-	if !checklistsMigrated(records) {
+	if !target.Has("checklist") {
 		body = uncheckChecklist(body)
 	}
 	target.SetOptional("body", record.RawString(appendBodyLine(body, "- Did ["+context.today.ISO()+"].")))

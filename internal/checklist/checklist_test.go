@@ -59,6 +59,9 @@ func TestFromBodyMovesOnlyChecklistLines(t *testing.T) {
 	if !ok || string(Encode(items)) != `[{"title":"milk"}]` || body != "Note\r\nEnd" {
 		t.Fatalf("crlf: %s %q %v", Encode(items), body, ok)
 	}
+	if _, body, _ := FromBody("Note\r\n- [x] milk"); body != "Note" {
+		t.Fatalf("crlf tail: %q", body)
+	}
 	// A line that can't be an entry leaves the whole body as it was.
 	long := "- [ ] " + strings.Repeat("x", MaxTitleBytes+1)
 	if items, body, ok := FromBody("- [ ] fine\n" + long); ok || items != nil || body != "- [ ] fine\n"+long {
