@@ -535,6 +535,13 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 				recordKind = "section"
 			}
 			key := recordKind + "\x00" + title
+			// Siblings are the items under one project, and a project that
+			// repeats an earlier one of the file is that project: what is
+			// under either is under the same one.
+			family := parent
+			for family != nil && family.twin != nil {
+				family = family.twin
+			}
 
 			if !item.project {
 				if item.nativeID != "" {
@@ -604,11 +611,11 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 				current.twin = nativeSeen[item.nativeID]
 				current.host = current.twin.host
 				view.Duplicate = &Duplicate{Of: "file", Reason: "source_id", MatchedRef: &current.twin.ref}
-			case item.project && siblings[parent][key] != nil:
+			case item.project && siblings[family][key] != nil:
 				// Two projects of one name under one parent are one project.
 				// Two tasks of one title are usually two tasks, so a task
 				// is a copy only of a library task or of its own source id.
-				current.twin = siblings[parent][key]
+				current.twin = siblings[family][key]
 				current.host = current.twin.host
 				view.Duplicate = &Duplicate{Of: "file", Reason: "title", MatchedRef: &current.twin.ref}
 			}
@@ -622,11 +629,11 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 			if !item.project && item.nativeID != "" && nativeSeen[item.nativeID] == nil {
 				nativeSeen[item.nativeID] = current
 			}
-			if siblings[parent] == nil {
-				siblings[parent] = map[string]*entry{}
+			if siblings[family] == nil {
+				siblings[family] = map[string]*entry{}
 			}
-			if siblings[parent][key] == nil {
-				siblings[parent][key] = current
+			if siblings[family][key] == nil {
+				siblings[family][key] = current
 			}
 			proposal.Items = append(proposal.Items, view)
 			walk(item.children, current, here, taskDepth)

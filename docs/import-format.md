@@ -81,7 +81,9 @@ person reads as the same are the same.
 Two tasks with the same title in one file are **not** duplicates of each
 other. "Call Sam" on Monday's list and again on Friday's are usually two
 tasks, and each gets its own source identifier. Two *projects* with the same
-name under the same parent are one project: the second joins the first.
+name under the same parent are one project: the second joins the first, and
+a project inside the second joins the project of the same name inside the
+first.
 
 Applying skips duplicate tasks unless the selection keeps them. A project
 that matches an existing open project is never duplicated: the new tasks are

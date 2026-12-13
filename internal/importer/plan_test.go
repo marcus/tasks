@@ -383,3 +383,23 @@ func TestPreviewIsDeterministic(t *testing.T) {
 		}
 	}
 }
+
+// Two projects of one name under one parent are one project, and that holds
+// one level down as well: when the second project joins the first, a project
+// inside it joins the project of the same name inside the first, instead of
+// standing beside it as a second project with the same name. The fuzz run
+// found this by importing a part of such a file and then the whole, which
+// gave one project where importing it at once gave two.
+func TestProjectsInsideProjectsThatAreOneProjectAreOneProject(t *testing.T) {
+	source := []byte("# House\n## Garden\n- Mow\n# House\n## Garden\n- Rake\n## Shed\n- Sweep\n")
+	lib := libraryOf(t, libraryFixture)
+	plan := mustPreview(t, source, Options{Format: FormatText}, lib)
+	if got := duplicates(plan.Proposal); got != "4:file/title=1 5:file/title=2" {
+		t.Fatalf("duplicates: %q", got)
+	}
+	_, text := built(t, plan, lib, Selection{})
+	want := "bbbb0001<aaaa0004 House\nbbbb0002<bbbb0001 Garden\nbbbb0003<bbbb0002 Mow\nbbbb0004<bbbb0002 Rake\nbbbb0005<bbbb0001 Shed\nbbbb0006<bbbb0005 Sweep"
+	if got := outline(text); !strings.HasSuffix(got, want) {
+		t.Fatalf("outline:\n%s\nwant it to end:\n%s", got, want)
+	}
+}
