@@ -17,13 +17,15 @@ import (
 // possible is the same one a user sets to choose their own browser.
 
 // fakeLauncher writes a script that records its argv, and returns its path and
-// the file it records into.
+// the file it records into. The record appears whole, by a rename: the shell
+// may write one argument at a time, and a test that read the file as soon as
+// it had bytes in it saw only the first ("-a") on a busy machine.
 func fakeLauncher(t *testing.T) (string, string) {
 	t.Helper()
 	dir := t.TempDir()
 	record := filepath.Join(dir, "opened.txt")
 	script := filepath.Join(dir, "launcher")
-	body := "#!/bin/sh\nprintf '%s\\n' \"$@\" >> " + record + "\n"
+	body := "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + record + ".part && mv " + record + ".part " + record + "\n"
 	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
