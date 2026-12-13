@@ -613,6 +613,19 @@ func TestStatePatchAdvancesRecurrenceWithoutClosing(t *testing.T) {
 	}
 }
 
+// GH daymark#1: each occurrence of a routine starts with its checklist open.
+func TestRecurrenceRollUnchecksTheChecklist(t *testing.T) {
+	fixture := strings.Replace(patchFixture, `"recur":".+1w"}`,
+		`"recur":".+1w","body":"Steps:\n- [x] first\n- [ ] second\n- [X] third\n  - [x] indented stays\n- Did [2026-06-01]."}`, 1)
+	store, _ := writerFixture(t, fixture)
+	mustOK(t, patch(t, store, "aa000013", FieldState, TextValue("DONE")))
+	stored := line(t, store, "aa000013")
+	want := `"body":"Steps:\n- [ ] first\n- [ ] second\n- [ ] third\n  - [x] indented stays\n- Did [2026-06-01].\n- Did [2026-06-10]."`
+	if !strings.Contains(stored, want) {
+		t.Errorf("stored = %s\nwant body %s", stored, want)
+	}
+}
+
 // The roll keeps the paired date's offset, so a task with both dates stays the
 // same length rather than collapsing onto one day.
 func TestRecurrenceRollKeepsThePairedDateOffset(t *testing.T) {

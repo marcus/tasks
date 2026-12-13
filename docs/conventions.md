@@ -228,7 +228,8 @@ materialized ahead of time. One scalar field holds two stored shapes:
 Values are stored canonical, so two inputs meaning the same schedule store
 identically; writes accept friendly intervals and natural calendar phrases too.
 Completing a recurring task rolls its date forward and **leaves it open** (no
-`closed`), appending a `- Did [date].` line to the body. See `docs/cli-spec.md`
+`closed`), appending a `- Did [date].` line to the body and unchecking its
+checklist lines (`- [x] ` becomes `- [ ] `); subtasks keep their own state. See `docs/cli-spec.md`
 for the full grammar, input forms, and edge-date rules.
 
 ## Lead time

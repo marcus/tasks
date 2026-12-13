@@ -1164,7 +1164,11 @@ scheduled date shifts by the same offset, preserving lead time.
 
 Completing a recurring task (`done`, or `state … DONE`) rolls its date forward
 and **leaves it open** instead of setting `closed`; it logs a `- Did [date]` line
-to the body since the task never closes. `cancel` still truly closes it
+to the body since the task never closes, and unchecks every checklist line
+(`- [x] ` at the start of a body line becomes `- [ ] `) so the next occurrence
+starts fresh. Subtasks are not reopened: a subtask closed during one occurrence
+keeps its own completion. Steps that repeat with the task belong in its
+checklist. `cancel` still truly closes it
 (stopping the recurrence). `recur <ref> <schedule>` sets/replaces the schedule
 (`--from schedule` switches a bare *interval* to `+`; it does not apply to
 calendar schedules); `recur <ref> off` clears it; `recur <ref>` with no schedule

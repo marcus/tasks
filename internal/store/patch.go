@@ -857,7 +857,7 @@ func advanceRecurrence(records []record.Record, index int, context patchContext)
 	// and the lead window re-arms against the new one.
 	target.Delete("lead_skip")
 	target.SetOptional("body", record.RawString(
-		appendBodyLine(target.String("body"), "- Did ["+context.today.ISO()+"].")))
+		appendBodyLine(uncheckChecklist(target.String("body")), "- Did ["+context.today.ISO()+"].")))
 	rollDelegationForward(target, context)
 	return patchOK(*target)
 }
@@ -876,6 +876,22 @@ func temporalCandidateValid(parsed record.Record, field string, date temporal.Da
 		return false
 	}
 	return true
+}
+
+// uncheckChecklist starts a new occurrence with every checklist entry open,
+// as a fresh copy of a routine would. A checklist entry is a body line that
+// begins "- [x] " or "- [X] "; nothing else in the body changes.
+func uncheckChecklist(body string) string {
+	if !strings.Contains(body, "- [x] ") && !strings.Contains(body, "- [X] ") {
+		return body
+	}
+	lines := strings.Split(body, "\n")
+	for i, text := range lines {
+		if strings.HasPrefix(text, "- [x] ") || strings.HasPrefix(text, "- [X] ") {
+			lines[i] = "- [ ] " + text[len("- [x] "):]
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 func appendBodyLine(body, line string) string {
