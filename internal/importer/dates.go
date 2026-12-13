@@ -90,6 +90,9 @@ func (p *parser) readISO(item *node, field, text string) (*When, bool) {
 	if !temporal.ValidLocal(when.Time) {
 		return nil, false
 	}
+	if len(match[6]) >= 2 && match[6][:2] > "60" {
+		return nil, false
+	}
 	if strings.Trim(match[6], "0.") != "" {
 		dropSeconds(item, field, text)
 	}

@@ -180,3 +180,83 @@ func TestSecondsAreReportedNotDroppedSilently(t *testing.T) {
 		})
 	}
 }
+
+// An iCalendar date-time is exactly YYYYMMDDTHHMMSS with an optional Z. A
+// value whose seconds are a sign and a digit, are past 60, or are followed by
+// anything else is not a time, and must not be imported as one with a note
+// that only its seconds were dropped.
+func TestICalendarTimesAreReadStrictly(t *testing.T) {
+	cases := []struct{ value, due, losses string }{
+		{"20270101T0900+5", "", "DUE=20270101T0900+5 (dropped)"},
+		{"20270101T0900-5", "", "DUE=20270101T0900-5 (dropped)"},
+		{"20270101T090099", "", "DUE=20270101T090099 (dropped)"},
+		{"20270101T090000junk", "", "DUE=20270101T090000junk (dropped)"},
+		{"20270101T090000ZZ", "", "DUE=20270101T090000ZZ (dropped)"},
+		{"20270101X", "", "DUE=20270101X (dropped)"},
+		{"20270101T090060Z", "2027-01-01 09:00 UTC", "DUE=20270101T090060Z (changed)"},
+		{"20270101T090000", "2027-01-01 09:00", ""},
+		{"20270101", "2027-01-01", ""},
+	}
+	for _, test := range cases {
+		item := mustPreview(t, icsOf("UID:s\r\nSUMMARY:S\r\nDUE:"+test.value+"\r\n"), Options{}, Library{}).Proposal.Items[0]
+		if when(item.Deadline) != test.due || lossLines(item.Losses) != test.losses {
+			t.Errorf("%s: due %q losses %q", test.value, when(item.Deadline), lossLines(item.Losses))
+		}
+	}
+	// The ISO spelling other formats use holds to the same clock.
+	item := mustPreview(t, []byte("title,due\nS,2027-01-01T09:00:99\n"), Options{Format: FormatCSV}, Library{}).Proposal.Items[0]
+	if when(item.Deadline) != "" || lossLines(item.Losses) != "due=2027-01-01T09:00:99 (dropped)" {
+		t.Errorf("iso seconds past 60: due %q losses %q", when(item.Deadline), lossLines(item.Losses))
+	}
+}
+
+// Components that are not to-dos are counted by kind. A file of hundreds of
+// thousands of kinds once sorted them with an insertion sort and reported
+// each one; it is read in linear time and names a bounded number of kinds.
+func TestManyKindsOfSkippedComponentsAreCheap(t *testing.T) {
+	var source strings.Builder
+	source.WriteString("BEGIN:VCALENDAR\r\nBEGIN:VTODO\r\nSUMMARY:x\r\nEND:VTODO\r\n")
+	kinds := 0
+	for ; source.Len() < MaxSourceBytes-64; kinds++ {
+		name := "K" + strconv.Itoa(kinds)
+		source.WriteString("BEGIN:" + name + "\r\nEND:" + name + "\r\n")
+	}
+	source.WriteString("END:VCALENDAR\r\n")
+	started := time.Now()
+	plan := mustPreview(t, []byte(source.String()), Options{}, Library{})
+	took := time.Since(started)
+	t.Logf("%d kinds previewed in %s with %d warnings", kinds, took.Round(time.Millisecond), len(plan.Proposal.Warnings))
+	if took > 10*time.Second {
+		t.Fatalf("preview took %s", took)
+	}
+	if len(plan.Proposal.Warnings) != icsKindsNamed+1 {
+		t.Fatalf("%d warnings, want %d kinds named and one line for the rest", len(plan.Proposal.Warnings), icsKindsNamed)
+	}
+	last := plan.Proposal.Warnings[len(plan.Proposal.Warnings)-1]
+	if want := strconv.Itoa(kinds-icsKindsNamed) + " more component(s) of other kinds"; !strings.HasPrefix(last.Message, want) {
+		t.Fatalf("last warning %q, want it to start %q", last.Message, want)
+	}
+	// A handful of kinds is still reported kind by kind, in name order.
+	few := mustPreview(t, []byte("BEGIN:VCALENDAR\nBEGIN:VJOURNAL\nEND:VJOURNAL\nBEGIN:VEVENT\nEND:VEVENT\nBEGIN:VEVENT\nEND:VEVENT\nBEGIN:VTODO\nSUMMARY:x\nEND:VTODO\nEND:VCALENDAR\n"), Options{}, Library{})
+	got := []string{}
+	for _, warning := range few.Proposal.Warnings {
+		got = append(got, warning.Field+"="+warning.Value)
+	}
+	if strings.Join(got, " ") != "VEVENT=2 VJOURNAL=1" {
+		t.Fatalf("warnings %v", got)
+	}
+}
+
+// A to-do has one SUMMARY, one UID and one of each date. A second one used to
+// replace the first without a word, which is the silent overwrite a nested
+// VTODO is refused for; the value that is not used is reported.
+func TestARepeatedSingleValuedPropertyIsReported(t *testing.T) {
+	item := mustPreview(t, icsOf("UID:one\r\nSUMMARY:First\r\nSUMMARY:Second\r\nUID:two\r\nDUE;VALUE=DATE:20270101\r\nDUE;VALUE=DATE:20270202\r\nDESCRIPTION:a\r\nDESCRIPTION:b\r\n"),
+		Options{}, Library{}).Proposal.Items[0]
+	if item.Title != "First" || when(item.Deadline) != "2027-01-01" || item.Notes != "a\nb" || *item.SourceID != FormatICS+":"+hashKey(FormatICS, "id", "one") {
+		t.Fatalf("item %+v", item)
+	}
+	if lossLines(item.Losses) != "SUMMARY=Second (dropped); UID=two (dropped); DUE=20270202 (dropped)" {
+		t.Fatalf("losses %s", lossLines(item.Losses))
+	}
+}

@@ -142,7 +142,7 @@ func (s *surfaceContext) importTasks(args []string) int {
 			}
 			raw, _ := json.Marshal(document)
 			out(string(raw))
-			fmt.Fprintln(os.Stderr, message)
+			fmt.Fprintln(os.Stderr, importVisible(message))
 			return 1
 		}
 		return mutationResultFailed(result.MutationResult, args, "import", importVisible(message))
@@ -246,9 +246,9 @@ func printImportPreview(proposal importer.Proposal, applyArgs []string) {
 		pluralize(counts.Tasks, "task"), pluralize(counts.Projects, "project")))
 	place := func(target importer.Place) string {
 		if target.Exists {
-			return rubyInspectQuote(importVisible(target.Title))
+			return importQuoted(target.Title)
 		}
-		return rubyInspectQuote(importVisible(target.Title)) + " (created on apply)"
+		return importQuoted(target.Title) + " (created on apply)"
 	}
 	if proposal.Destination.Default {
 		out("Into: tasks to " + place(proposal.Destination.Tasks) + ", lists and projects under " + place(proposal.Destination.Projects))
@@ -308,7 +308,7 @@ func printImportPreview(proposal importer.Proposal, applyArgs []string) {
 				verb = "changed"
 			}
 			out(fmt.Sprintf("       %s  ! %s %s (%s): %s", strings.Repeat("  ", indent), importVisible(loss.Field),
-				rubyInspectQuote(importVisible(loss.Value)), verb, importVisible(loss.Reason)))
+				importQuoted(loss.Value), verb, importVisible(loss.Reason)))
 		}
 		for _, warning := range item.Warnings {
 			out(fmt.Sprintf("       %s  ? %s", strings.Repeat("  ", indent), importVisible(warning.Message)))
@@ -323,7 +323,7 @@ func printImportPreview(proposal importer.Proposal, applyArgs []string) {
 				verb = "changed"
 			}
 			out(fmt.Sprintf("  %-14s %4d× %s — %s (for example %s)", importVisible(loss.Field), loss.Count, verb,
-				importVisible(loss.Reason), rubyInspectQuote(importVisible(loss.Example))))
+				importVisible(loss.Reason), importQuoted(loss.Example)))
 		}
 	}
 	if len(proposal.Warnings) > 0 {
@@ -386,23 +386,49 @@ func printImportApplied(result store.ImportResult) {
 }
 
 // importVisible makes text from someone else's file safe to print on a
-// terminal. The engine already removes control characters from what it
-// stores, but a loss quotes the original value, and a title may still hold
-// characters that reorder or hide text. Each of those is shown as an escape
-// such as \u{202e}; joiners that emoji and many scripts need are left alone.
+// terminal, on one line. The engine already removes control characters from
+// what it stores, but a loss quotes the original value, and a title may still
+// hold characters that reorder or hide text. Each of those is shown as an
+// escape such as \u{202e}, and a line break or a tab as \n or \t: a value
+// that could start a line of its own could pass for the preview's own words.
+// Joiners that emoji and many scripts need are left alone.
 func importVisible(text string) string {
 	var out strings.Builder
 	for _, char := range text {
-		switch {
-		case char == '\n' || char == '\t':
-			out.WriteRune(char)
-		case unicode.IsControl(char), importHidden(char):
-			fmt.Fprintf(&out, "\\u{%x}", char)
-		default:
-			out.WriteRune(char)
-		}
+		importEscape(&out, char)
 	}
 	return out.String()
+}
+
+// importQuoted is importVisible inside double quotes, for a value shown as
+// the file spelled it.
+func importQuoted(text string) string {
+	var out strings.Builder
+	out.WriteByte('"')
+	for _, char := range text {
+		switch char {
+		case '"', '\\':
+			out.WriteByte('\\')
+			out.WriteRune(char)
+		default:
+			importEscape(&out, char)
+		}
+	}
+	out.WriteByte('"')
+	return out.String()
+}
+
+func importEscape(out *strings.Builder, char rune) {
+	switch {
+	case char == '\n':
+		out.WriteString(`\n`)
+	case char == '\t':
+		out.WriteString(`\t`)
+	case unicode.IsControl(char), importHidden(char):
+		fmt.Fprintf(out, "\\u{%x}", char)
+	default:
+		out.WriteRune(char)
+	}
 }
 
 // importHidden is a character that changes how the text around it is shown

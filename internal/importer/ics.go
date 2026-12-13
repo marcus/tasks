@@ -1,6 +1,8 @@
 package importer
 
 import (
+	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +18,18 @@ type icsProperty struct {
 	params map[string]string
 	value  string
 	line   int
+}
+
+// icsKindsNamed is how many kinds of component that are not to-dos a proposal
+// names one by one. A file may invent any number of kinds, so the rest are
+// counted together.
+const icsKindsNamed = 20
+
+var icsDateTime = regexp.MustCompile(`\A(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z?))?\z`)
+
+// icsSingle is the properties a to-do may hold only once.
+var icsSingle = map[string]bool{
+	"UID": true, "SUMMARY": true, "DUE": true, "DTSTART": true, "PRIORITY": true, "STATUS": true, "COMPLETED": true,
 }
 
 // icsBookkeeping is protocol housekeeping that says nothing about the task.
@@ -43,7 +57,10 @@ func (p *parser) parseICS(source []byte) (*document, *Refusal) {
 
 	todos := []*icsTodo{}
 	skipped := map[string]int{}
+	skippedOthers := 0
 	var current *icsTodo
+	// The properties a to-do holds once, and which of them it already has.
+	var held map[string]bool
 	var rules []rule
 	depth := []string{}
 	alarms := 0
@@ -64,12 +81,18 @@ func (p *parser) parseICS(source []byte) (*document, *Refusal) {
 					return nil, tooManyItems()
 				}
 				current = &icsTodo{item: &node{line: property.line}}
-				rules, alarms = nil, 0
+				rules, alarms, held = nil, 0, map[string]bool{}
 			case component == "VALARM" && current != nil:
 				alarms++
 			case current == nil && component != "VCALENDAR" && component != "VTIMEZONE" &&
 				component != "STANDARD" && component != "DAYLIGHT" && component != "VALARM":
-				skipped[component]++
+				// Only so many kinds are named: a file can invent a new
+				// one on every line.
+				if _, named := skipped[component]; named || len(skipped) < icsKindsNamed {
+					skipped[component]++
+				} else {
+					skippedOthers++
+				}
 			}
 			continue
 		case "END":
@@ -101,6 +124,16 @@ func (p *parser) parseICS(source []byte) (*document, *Refusal) {
 			continue
 		}
 		item := current.item
+		if icsSingle[property.name] {
+			// RFC 5545 allows these once. The first is kept; reading on
+			// would let a later one replace it without a word.
+			if held[property.name] {
+				item.lose(property.name, property.value, LossDropped,
+					"the to-do already has a "+property.name+"; this one is not used")
+				continue
+			}
+			held[property.name] = true
+		}
 		value := icsText(property.value)
 		switch property.name {
 		case "UID":
@@ -190,11 +223,21 @@ func (p *parser) parseICS(source []byte) (*document, *Refusal) {
 	if len(depth) > 0 {
 		return nil, refuse(RefusalMalformed, "the file ends inside %s; it looks cut off", depth[len(depth)-1])
 	}
-	for component, count := range skipped {
-		doc.warn(WarnSkippedComponents, component, strconv.Itoa(count),
-			strconv.Itoa(count)+" "+component+" component(s) are not to-dos and are not imported", 0)
+	kinds := make([]string, 0, len(skipped))
+	for component := range skipped {
+		kinds = append(kinds, component)
 	}
-	sortWarnings(doc.warnings)
+	sort.Strings(kinds)
+	for _, component := range kinds {
+		count := strconv.Itoa(skipped[component])
+		doc.warn(WarnSkippedComponents, component, count,
+			count+" "+component+" component(s) are not to-dos and are not imported", 0)
+	}
+	if skippedOthers > 0 {
+		count := strconv.Itoa(skippedOthers)
+		doc.warn(WarnSkippedComponents, "", count,
+			count+" more component(s) of other kinds are not to-dos and are not imported", 0)
+	}
 
 	byID := map[string]*icsTodo{}
 	for _, entry := range todos {
@@ -403,43 +446,33 @@ func (p *parser) icsDate(item *node, property icsProperty) *When {
 		item.lose(property.name, value, LossDropped, "it is not an iCalendar date Tasks can read")
 		return nil
 	}
-	if len(value) < 8 {
+	// Exactly YYYYMMDD, or YYYYMMDDTHHMMSS with an optional Z. Anything else
+	// is not a date: reading the part that fits would import a damaged value
+	// as if it were whole.
+	match := icsDateTime.FindStringSubmatch(value)
+	if match == nil {
 		return fail()
 	}
-	date, ok := temporal.ParseDate(value[0:4] + "-" + value[4:6] + "-" + value[6:8])
+	date, ok := temporal.ParseDate(match[1] + "-" + match[2] + "-" + match[3])
 	if !ok {
 		return fail()
 	}
 	when := &When{Date: date.ISO()}
-	if len(value) == 8 {
+	if match[4] == "" {
 		return when
 	}
-	if len(value) < 15 || value[8] != 'T' {
+	when.Time = match[4] + ":" + match[5]
+	if !temporal.ValidLocal(when.Time) || match[6] > "60" {
 		return fail()
 	}
-	when.Time = value[9:11] + ":" + value[11:13]
-	if !temporal.ValidLocal(when.Time) {
-		return fail()
-	}
-	if seconds := value[13:15]; seconds != "00" {
-		if _, err := strconv.Atoi(seconds); err != nil {
-			return fail()
-		}
+	if match[6] != "00" {
 		dropSeconds(item, property.name, value)
 	}
 	switch {
-	case strings.HasSuffix(value, "Z"):
+	case match[7] == "Z":
 		when.Timezone = "UTC"
 	case property.params["TZID"] != "":
 		p.zone(item, property.name+" TZID", when, property.params["TZID"])
 	}
 	return p.settle(item, property.name, value, when)
-}
-
-func sortWarnings(warnings []Warning) {
-	for index := 1; index < len(warnings); index++ {
-		for position := index; position > 0 && warnings[position].Field < warnings[position-1].Field; position-- {
-			warnings[position], warnings[position-1] = warnings[position-1], warnings[position]
-		}
-	}
 }

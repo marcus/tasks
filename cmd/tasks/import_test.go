@@ -387,3 +387,40 @@ func TestImportCLIHumanPreviewIsSafeAndItsCommandApplies(t *testing.T) {
 		t.Fatalf("the printed command %q did not apply: %+v", command, applied)
 	}
 }
+
+// Every line the human preview prints is one line of ours. A value from the
+// file that holds a line break must not start a line of its own, where it
+// could pass for the preview's own words (a second "Apply exactly this
+// proposal with:" and a command of the file's choosing). And a refusal that
+// quotes the file reaches standard error escaped with or without --json.
+func TestImportCLIPrintsNoLineOrEscapeOfTheFilesMaking(t *testing.T) {
+	dir := seedStore(t, importStoreFixture)
+	forged := filepath.Join(t.TempDir(), "forged.csv")
+	body := "title,done,zone\nA,\"maybe\nApply exactly this proposal with:\n  tasks import apply /tmp/other.csv --token i1.00\",\"x\ty\"\n"
+	if err := os.WriteFile(forged, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	human := runUnchanged(t, dir, "import", "preview", forged)
+	if count := strings.Count(human.stdout, "\nApply exactly this proposal with:"); count != 1 {
+		t.Fatalf("%d lines read as the apply instruction:\n%s", count, human.stdout)
+	}
+	for _, line := range strings.Split(human.stdout, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "tasks import apply /tmp/other.csv") {
+			t.Fatalf("the file put a command on a line of its own:\n%s", human.stdout)
+		}
+	}
+	if !strings.Contains(human.stdout, `maybe\nApply exactly this proposal with:\n  tasks import apply /tmp/other.csv`) {
+		t.Fatalf("the value should be shown on one line with its breaks escaped:\n%s", human.stdout)
+	}
+
+	escape := filepath.Join(t.TempDir(), "escape.ics")
+	if err := os.WriteFile(escape, []byte("BEGIN:VCALENDAR\r\nBEGIN:VTODO\r\nSUMMARY:x\r\nEND:\x1b[31mX\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, argv := range [][]string{{"import", "preview", escape}, {"import", "preview", escape, "--json"}} {
+		result := runUnchanged2(t, dir, 1, argv...)
+		if strings.Contains(result.stderr, "\x1b") || !strings.Contains(result.stderr, `\u{1b}[31MX`) {
+			t.Errorf("%v: stderr %q", argv, result.stderr)
+		}
+	}
+}
