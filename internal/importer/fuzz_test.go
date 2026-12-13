@@ -26,10 +26,46 @@ func sound(t testing.TB, source []byte, options Options) {
 	if plan.Proposal.Counts.Items == 0 || plan.Proposal.Token == "" {
 		t.Fatalf("an accepted file with nothing in it: %+v", plan.Proposal.Counts)
 	}
-	for _, selection := range []Selection{{}, {Duplicates: "keep"}, {Completed: "exclude"}} {
+	// Every selection builds, the last item alone included: chosen without
+	// its parents it either brings them or lands flat, and both are stores
+	// the checker accepts.
+	last := []string{plan.Proposal.Items[len(plan.Proposal.Items)-1].Ref}
+	for index, selection := range []Selection{{}, {Duplicates: "keep"}, {Completed: "exclude"}, {Ancestors: "flat"},
+		{Refs: last}, {Refs: last, Ancestors: "flat"}, {Refs: last, Completed: "exclude", Duplicates: "keep"}} {
 		build, refusal := plan.Build(selection, nil, minter())
 		if refusal != nil {
 			t.Fatalf("preview accepted what build refuses: %+v", refusal)
+		}
+		if index == 0 && len(build.Created) != plan.Proposal.Counts.WillCreate {
+			t.Fatalf("the preview promised %d records and the build made %d", plan.Proposal.Counts.WillCreate, len(build.Created))
+		}
+		// What a preview of the selection says is what the build does.
+		previewed, refusal := Read(source, options, testEnv)
+		if refusal != nil {
+			t.Fatalf("a second read refused: %+v", refusal)
+		}
+		stated, refusal := previewed.Plan(Library{}, selection)
+		if refusal != nil || stated.Proposal.Token != plan.Proposal.Token {
+			t.Fatalf("a selection changed the plan or its token: %+v", refusal)
+		}
+		made := map[string]Created{}
+		for _, created := range build.Created {
+			made[created.Ref] = created
+		}
+		for _, item := range stated.Proposal.Items {
+			created, wrote := made[item.Ref]
+			switch item.Outcome.Action {
+			case ActionSkip:
+				if wrote {
+					t.Fatalf("item %s was previewed as skipped and written", item.Ref)
+				}
+			case ActionCreate, ActionCarry:
+				if !wrote || created.Carried != (item.Outcome.Action == ActionCarry) || created.Detached != item.Outcome.Detached || item.Outcome.Under == nil {
+					t.Fatalf("item %s: previewed %+v, built %+v", item.Ref, item.Outcome, created)
+				}
+			default:
+				t.Fatalf("item %s has no outcome", item.Ref)
+			}
 		}
 		text, err := record.Dump(build.Records)
 		if err != nil {
@@ -44,10 +80,13 @@ func sound(t testing.TB, source []byte, options Options) {
 					if unicode.IsControl(char) && !(key == "body" && char == '\n') {
 						t.Fatalf("a control character reached the %s: %q", key, row.String(key))
 					}
+					if key == "title" && (Hidden(char) || lineBreak(char)) {
+						t.Fatalf("a character that cannot be seen reached the title: %q", row.String(key))
+					}
 				}
 			}
 			for _, tag := range record.DecodeStrings(mustGet(row, "tags")) {
-				if strings.IndexFunc(tag, func(char rune) bool { return unicode.IsControl(char) || unicode.IsSpace(char) }) >= 0 || tag == "" || tag == deferTag {
+				if strings.IndexFunc(tag, func(char rune) bool { return unicode.IsControl(char) || unicode.IsSpace(char) || Hidden(char) }) >= 0 || tag == "" || tag == deferTag {
 					t.Fatalf("a bad tag was stored: %q", tag)
 				}
 			}
