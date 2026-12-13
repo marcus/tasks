@@ -340,3 +340,50 @@ func TestImportPreviewMatchesTheHTTPRouteAndItsTokenAppliesThere(t *testing.T) {
 		t.Fatalf("the CLI could not undo an import applied over HTTP: %+v", undo)
 	}
 }
+
+// The human preview prints text from someone else's file. A terminal escape
+// or a bidirectional override in a title must reach the screen as a visible
+// escape, never as a control sequence, including where a loss quotes the
+// original value. The apply command it prints carries the preview's options
+// and a quoted path, so running it as printed applies this proposal.
+func TestImportCLIHumanPreviewIsSafeAndItsCommandApplies(t *testing.T) {
+	dir := seedStore(t, importStoreFixture)
+	file := filepath.Join(t.TempDir(), "my list.md")
+	if err := os.WriteFile(file, []byte("- [ ] \x1b[31mRed\x1b[0m \u202egnp.exe\n- [ ] Plain\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	human := runUnchanged(t, dir, "import", "preview", file, "--format", "text", "--into", "House")
+	for _, raw := range []string{"\x1b", "\u202e"} {
+		if strings.Contains(human.stdout, raw) {
+			t.Fatalf("raw %q reached the terminal:\n%s", raw, human.stdout)
+		}
+	}
+	for _, want := range []string{`\u{1b}[31mRed`, `\u{202e}gnp.exe`} {
+		if !strings.Contains(human.stdout, want) {
+			t.Errorf("preview lacks %q:\n%s", want, human.stdout)
+		}
+	}
+
+	lines := strings.Split(strings.TrimSpace(human.stdout), "\n")
+	command := strings.TrimSpace(lines[len(lines)-1])
+	if !strings.Contains(command, "'"+file+"'") {
+		t.Fatalf("the path is not quoted: %s", command)
+	}
+	words := []string{}
+	for _, part := range strings.SplitAfter(command, " ") {
+		switch {
+		case len(words) > 0 && strings.Count(words[len(words)-1], "'")%2 == 1:
+			words[len(words)-1] += part
+		default:
+			words = append(words, part)
+		}
+	}
+	argv := []string{}
+	for _, word := range words[1:] {
+		argv = append(argv, strings.Trim(strings.TrimSpace(word), "'"))
+	}
+	applied := runCLI(t, dir, argv...)
+	if applied.status != 0 || !strings.Contains(applied.stdout, "imported 2 tasks from text checklist.") {
+		t.Fatalf("the printed command %q did not apply: %+v", command, applied)
+	}
+}

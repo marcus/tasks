@@ -7,6 +7,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"unicode"
 
 	"github.com/marcus/tasks/internal/importer"
 	"github.com/marcus/tasks/internal/store"
@@ -73,6 +74,17 @@ func (s *surfaceContext) importTasks(args []string) int {
 	}
 
 	options := importer.Options{Format: values["--format"], DateOrder: defaultText(values["--date-order"], s.paths.DateOrder)}
+	// The options exactly as given, in a stable order, so the apply command
+	// a preview prints is the one that applies this proposal.
+	given := []string{}
+	for _, flag := range []string{"--format", "--into", "--date-order"} {
+		if value, present := values[flag]; present {
+			given = append(given, flag, value)
+		}
+	}
+	for _, pair := range columns {
+		given = append(given, "--column", pair)
+	}
 	for _, pair := range columns {
 		field, header, found := strings.Cut(pair, "=")
 		if !found || strings.TrimSpace(field) == "" {
@@ -133,13 +145,13 @@ func (s *surfaceContext) importTasks(args []string) int {
 			fmt.Fprintln(os.Stderr, message)
 			return 1
 		}
-		return mutationResultFailed(result.MutationResult, args, "import", message)
+		return mutationResultFailed(result.MutationResult, args, "import", importVisible(message))
 	}
 	if !apply {
 		if flags["--json"] {
 			return restoreJSON(result.Proposal, result.StoreRevision)
 		}
-		printImportPreview(*result.Proposal, rest[0])
+		printImportPreview(*result.Proposal, append([]string{rest[0]}, given...))
 		return 0
 	}
 	if flags["--json"] {
@@ -224,7 +236,7 @@ func importWhen(label string, value *importer.When) string {
 // printImportPreview is the human proposal: the items as an outline, then
 // everything that would be lost, the warnings, the duplicates and the command
 // that applies exactly this proposal.
-func printImportPreview(proposal importer.Proposal, path string) {
+func printImportPreview(proposal importer.Proposal, applyArgs []string) {
 	detected := ""
 	if proposal.FormatDetected {
 		detected = " (detected)"
@@ -234,9 +246,9 @@ func printImportPreview(proposal importer.Proposal, path string) {
 		pluralize(counts.Tasks, "task"), pluralize(counts.Projects, "project")))
 	place := func(target importer.Place) string {
 		if target.Exists {
-			return rubyInspectQuote(target.Title)
+			return rubyInspectQuote(importVisible(target.Title))
 		}
-		return rubyInspectQuote(target.Title) + " (created on apply)"
+		return rubyInspectQuote(importVisible(target.Title)) + " (created on apply)"
 	}
 	if proposal.Destination.Default {
 		out("Into: tasks to " + place(proposal.Destination.Tasks) + ", lists and projects under " + place(proposal.Destination.Projects))
@@ -261,9 +273,9 @@ func printImportPreview(proposal importer.Proposal, path string) {
 		indents[item.Ref] = indent
 		line := fmt.Sprintf("%5s  %s", item.Ref, strings.Repeat("  ", indent))
 		if item.Kind == "project" {
-			line += item.Title + "/"
+			line += importVisible(item.Title) + "/"
 		} else {
-			line += *item.State + " " + item.Title
+			line += *item.State + " " + importVisible(item.Title)
 			if item.Priority != nil {
 				line += "  [" + *item.Priority + "]"
 			}
@@ -273,7 +285,7 @@ func printImportPreview(proposal importer.Proposal, path string) {
 					"; next " + strings.Join(item.Recurrence.Next, ", ") + ")"
 			}
 			for _, tag := range item.Tags {
-				line += " +" + strings.TrimPrefix(tag, "+")
+				line += " +" + importVisible(strings.TrimPrefix(tag, "+"))
 			}
 		}
 		if item.Duplicate != nil {
@@ -295,10 +307,11 @@ func printImportPreview(proposal importer.Proposal, path string) {
 			if loss.Kind == importer.LossChanged {
 				verb = "changed"
 			}
-			out(fmt.Sprintf("       %s  ! %s %s (%s): %s", strings.Repeat("  ", indent), loss.Field, rubyInspectQuote(loss.Value), verb, loss.Reason))
+			out(fmt.Sprintf("       %s  ! %s %s (%s): %s", strings.Repeat("  ", indent), importVisible(loss.Field),
+				rubyInspectQuote(importVisible(loss.Value)), verb, importVisible(loss.Reason)))
 		}
 		for _, warning := range item.Warnings {
-			out(fmt.Sprintf("       %s  ? %s", strings.Repeat("  ", indent), warning.Message))
+			out(fmt.Sprintf("       %s  ? %s", strings.Repeat("  ", indent), importVisible(warning.Message)))
 		}
 	}
 	if len(proposal.Losses) > 0 {
@@ -309,14 +322,15 @@ func printImportPreview(proposal importer.Proposal, path string) {
 			if loss.Kind == importer.LossChanged {
 				verb = "changed"
 			}
-			out(fmt.Sprintf("  %-14s %4d× %s — %s (for example %s)", loss.Field, loss.Count, verb, loss.Reason, rubyInspectQuote(loss.Example)))
+			out(fmt.Sprintf("  %-14s %4d× %s — %s (for example %s)", importVisible(loss.Field), loss.Count, verb,
+				importVisible(loss.Reason), rubyInspectQuote(importVisible(loss.Example))))
 		}
 	}
 	if len(proposal.Warnings) > 0 {
 		out("")
 		out("About the file:")
 		for _, warning := range proposal.Warnings {
-			out("  ? " + warning.Message)
+			out("  ? " + importVisible(warning.Message))
 		}
 	}
 	out("")
@@ -326,8 +340,12 @@ func printImportPreview(proposal importer.Proposal, path string) {
 	}
 	out(fmt.Sprintf("Applying creates %d of %s. Nothing has been written.", counts.WillCreate, pluralize(counts.Items, "item")))
 	out("")
-	out("Apply exactly this proposal with the same options and:")
-	out("  tasks import apply " + path + " --token " + proposal.Token)
+	words := []string{"tasks", "import", "apply"}
+	for _, word := range applyArgs {
+		words = append(words, importShellWord(word))
+	}
+	out("Apply exactly this proposal with:")
+	out("  " + strings.Join(append(words, "--token", proposal.Token), " "))
 }
 
 func printImportApplied(result store.ImportResult) {
@@ -359,6 +377,51 @@ func printImportApplied(result store.ImportResult) {
 		out("nothing to import" + skipped)
 		return
 	}
-	out(fmt.Sprintf("imported %s and %s from %s%s. `tasks undo` reverts all of it.",
-		pluralize(tasks, "task"), pluralize(projects, "project"), importer.FormatLabel(result.Proposal.Format), skipped))
+	created := pluralize(tasks, "task")
+	if projects > 0 {
+		created += " and " + pluralize(projects, "project")
+	}
+	out(fmt.Sprintf("imported %s from %s%s. `tasks undo` reverts all of it.",
+		created, importer.FormatLabel(result.Proposal.Format), skipped))
+}
+
+// importVisible makes text from someone else's file safe to print on a
+// terminal. The engine already removes control characters from what it
+// stores, but a loss quotes the original value, and a title may still hold
+// characters that reorder or hide text. Each of those is shown as an escape
+// such as \u{202e}; joiners that emoji and many scripts need are left alone.
+func importVisible(text string) string {
+	var out strings.Builder
+	for _, char := range text {
+		switch {
+		case char == '\n' || char == '\t':
+			out.WriteRune(char)
+		case unicode.IsControl(char), importHidden(char):
+			fmt.Fprintf(&out, "\\u{%x}", char)
+		default:
+			out.WriteRune(char)
+		}
+	}
+	return out.String()
+}
+
+// importHidden is a character that changes how the text around it is shown
+// without being visible itself: the bidirectional controls, invisible
+// separators and the byte order mark.
+func importHidden(char rune) bool {
+	switch {
+	case char == 0x061c, char == 0x200b, char == 0x200e, char == 0x200f, char == 0x2060, char == 0xfeff:
+		return true
+	case char >= 0x202a && char <= 0x202e, char >= 0x2066 && char <= 0x2069:
+		return true
+	}
+	return false
+}
+
+// importShellWord quotes one word of a printed command for a POSIX shell.
+func importShellWord(word string) string {
+	if word != "" && strings.Trim(word, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./:@%+=,-") == "" {
+		return word
+	}
+	return "'" + strings.ReplaceAll(word, "'", `'\''`) + "'"
 }

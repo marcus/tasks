@@ -907,8 +907,12 @@ false and no undo step is recorded.
 
 Without `--json`, `preview` prints the proposal as an outline with each
 item's losses and warnings beneath it, the losses counted by field, and the
-exact `apply` command. A loss that affects most of the file is listed once in
-the summary. `apply` prints one line with what was created and skipped.
+exact `apply` command, with the preview's options and the path quoted for a
+shell. A loss that affects most of the file is listed once in the summary.
+Control characters and characters that reorder or hide text (bidirectional
+controls, zero-width spaces) are printed as escapes such as `\u{202e}`,
+because a loss quotes the file's original value. `--json` carries the text
+unchanged. `apply` prints one line with what was created and skipped.
 
 The token covers the file's bytes, the options, the day and time zone the
 dates were read in, the nesting limit and the revision of both library files.
