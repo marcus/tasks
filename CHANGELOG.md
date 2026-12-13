@@ -8,6 +8,7 @@
 - **Import part of a file and see where it lands.** Pass `--select` to `tasks import preview` and each item says what applying that choice does with it. A subtask chosen without its parent brings the parent along as an open container, with its title only, so it keeps its place; `--ancestors flat` leaves the parents out. The apply reports the same.
 - **Imports say what they assume.** A Todoist time is pinned to the account's time zone and says so. A repeat that Tasks counts from the deadline and the source counted from the start date is reported with both sets of dates. A repeat on the 29th to 31st is reported as changed, because Tasks uses the last day of a shorter month and iCalendar skips it. Dates of a repeat counted from completion say they assume on-time completion. The summary of what is lost lists every reason for a field.
 - **Large and hostile files cost little memory.** An import is refused the moment it passes a limit, while it is being read. An 8 MiB file over the item limit used to allocate up to several gigabytes first and now allocates at most about 50 MB. The file is read before the library is locked, so other writers do not wait, and the HTTP API reads two import requests at once.
+- CSV files are read with any of the three line endings a spreadsheet offers, including a carriage return alone.
 - Two tasks with the same title in one file are imported as two tasks. Zero-width and text-direction characters are removed from imported titles and tags, reported, and ignored when titles are compared.
 
 ### Bug fixes

@@ -179,7 +179,7 @@ Each limit refuses the whole import. Nothing is truncated.
 | Losses and warnings in one proposal | 100,000 | `too_many_losses` |
 | Nesting of tasks | the library's `max_depth` (default 4) | `too_deep` |
 | Columns in a row of a delimited file | 1,000 | `malformed_source` |
-| Length of a row of a delimited file | 1 MiB | `malformed_source` |
+| Length of a row of a delimited file, without its line ending | 1 MiB | `malformed_source` |
 | Entries in one list of a JSON item (`tags`, `links`, `alarms`, `recurrence`) | 1,000 | `malformed_source` |
 
 The limits are applied while the file is read, not after. Every format is
@@ -193,8 +193,13 @@ example), which is why losses and warnings have a limit of their own.
 
 A file that is not valid UTF-8, cannot be parsed, or is in no format the
 engine can tell is refused with `malformed_source` or `unsupported_format`.
+A file whose first row is too wide or too long to be a header is refused
+for that limit, by name, whether its format was declared or detected.
 Delimited files are read with strict quoting: a stray quote is refused with
-its line, because reading past one can merge rows without a sign.
+its line, because reading past one can merge rows without a sign. A row
+ends at a line feed, a carriage return and line feed, or a carriage return
+alone (the three line endings a spreadsheet offers for CSV), and a line
+break of any of the three inside a quoted cell is a line break of the cell.
 
 ### Recurrence
 

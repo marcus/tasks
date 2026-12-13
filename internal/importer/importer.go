@@ -429,8 +429,12 @@ func Read(source []byte, options Options, env Environment) (*Source, *Refusal) {
 	}
 	format := options.Format
 	if format == "" {
-		format = detect(source)
+		var unreadable *Refusal
+		format, unreadable = detect(source)
 		read.detected = true
+		if unreadable != nil {
+			return nil, unreadable
+		}
 		if format == "" {
 			return nil, refuse(RefusalUnsupportedFormat,
 				"could not tell which format this file is in. Declare one of: %s.", strings.Join(Formats, ", "))
@@ -480,14 +484,17 @@ func (s *Source) Token(revision string) string {
 	return tokenFor(s.digest, s.options, s.env, revision)
 }
 
-// detect names a format from the file's structure, or "" when none fits.
-func detect(source []byte) string {
+// detect names a format from the file's structure, or "" when none fits. A
+// file that opens with a delimited row too wide or too long to be a header,
+// and is nothing else either, is refused for that: "could not tell the
+// format" would send a person looking for the wrong problem.
+func detect(source []byte) (string, *Refusal) {
 	trimmed := bytes.TrimSpace(source)
 	if len(trimmed) == 0 {
-		return ""
+		return "", nil
 	}
 	if trimmed[0] == '{' {
-		return FormatJSON
+		return FormatJSON, nil
 	}
 	// Only the opening is compared: folding the case of a whole file to read
 	// its first word would copy all of it.
@@ -497,34 +504,33 @@ func detect(source []byte) string {
 	}
 	upper := bytes.ToUpper(opening)
 	if bytes.HasPrefix(upper, []byte("BEGIN:VCALENDAR")) || bytes.HasPrefix(upper, []byte("BEGIN:VTODO")) {
-		return FormatICS
+		return FormatICS, nil
 	}
-	first := trimmed
-	if index := bytes.IndexByte(trimmed, '\n'); index >= 0 {
-		first = trimmed[:index]
-	}
+	first := string(firstLine(trimmed))
 	// A Todoist export names its columns exactly; a header that merely
 	// contains those words is some other CSV.
-	if delimiter := csvDelimiter(string(first)); delimiter != 0 {
-		headers := splitHeader(string(first), delimiter)
+	var overLimit *Refusal
+	if delimiter := csvDelimiter(first); delimiter != 0 {
+		headers, refusal := splitHeader(first, delimiter)
+		overLimit = refusal
 		names := map[string]bool{}
 		for _, header := range headers {
 			names[strings.ToUpper(strings.TrimSpace(header))] = true
 		}
 		if delimiter == ',' && names["TYPE"] && names["CONTENT"] {
-			return FormatTodoist
+			return FormatTodoist, nil
 		}
 		// CSV is tried before text: a cell may hold lines that look like a
 		// checklist, and a checklist never opens with a header row that
 		// names a title column.
 		if _, found := suggestColumn(headers, "title"); found {
-			return FormatCSV
+			return FormatCSV, nil
 		}
 	}
 	if textStructured(string(trimmed)) {
-		return FormatText
+		return FormatText, nil
 	}
-	return ""
+	return "", overLimit
 }
 
 // Token binds a proposal to the exact source bytes, the options, the reader's

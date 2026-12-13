@@ -155,7 +155,7 @@ func TestDetect(t *testing.T) {
 		{"   \n", ""},
 	}
 	for _, test := range cases {
-		if got := detect([]byte(test.source)); got != test.format {
+		if got, refusal := detect([]byte(test.source)); got != test.format || refusal != nil {
 			t.Errorf("%q detected as %q, want %q", test.source, got, test.format)
 		}
 	}

@@ -58,13 +58,15 @@ func csvDelimiter(header string) rune {
 	return best
 }
 
-func splitHeader(header string, delimiter rune) []string {
+// splitHeader reads the header row. A header wider or longer than an import
+// allows is refused here as it is anywhere else, so detection can say so.
+func splitHeader(header string, delimiter rune) ([]string, *Refusal) {
 	rows, refusal := newRows([]byte(header), delimiter)
 	if refusal != nil {
-		return nil
+		return nil, refusal
 	}
 	row, _, _, _ := rows.next()
-	return row
+	return row, nil
 }
 
 // suggestColumn finds the header a field is usually called by.
@@ -84,11 +86,7 @@ func suggestColumn(headers []string, field string, taken ...int) (int, bool) {
 }
 
 func (p *parser) parseCSV(source []byte) (*document, *Refusal) {
-	first := string(source)
-	if index := strings.IndexByte(first, '\n'); index >= 0 {
-		first = first[:index]
-	}
-	delimiter := csvDelimiter(first)
+	delimiter := csvDelimiter(string(firstLine(source)))
 	if delimiter == 0 {
 		delimiter = ','
 	}

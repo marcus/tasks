@@ -260,16 +260,56 @@ func newRows(source []byte, delimiter rune) (*rowReader, *Refusal) {
 	if refusal := rowLimits(source, byte(delimiter)); refusal != nil {
 		return nil, refusal
 	}
-	reader := csv.NewReader(bytes.NewReader(source))
+	reader := csv.NewReader(&lineEndings{source: source})
 	reader.Comma = delimiter
 	reader.FieldsPerRecord = -1
 	return &rowReader{reader: reader}, nil
 }
 
+// lineEndings hands a delimited file to the row reader with every carriage
+// return that stands alone turned into a line feed. The row reader ends a row
+// at a line feed, with or without a carriage return before it, and takes a
+// lone carriage return for text; a file saved with the old Macintosh line
+// ending (one of the CSV choices a spreadsheet offers) would otherwise be one
+// long header row and no tasks. Nothing is copied: the bytes are translated
+// as they are read.
+type lineEndings struct {
+	source []byte
+	offset int
+}
+
+func (l *lineEndings) Read(into []byte) (int, error) {
+	if l.offset >= len(l.source) {
+		return 0, io.EOF
+	}
+	count := copy(into, l.source[l.offset:])
+	for index := 0; index < count; index++ {
+		if into[index] == '\r' && !followedByLineFeed(l.source, l.offset+index) {
+			into[index] = '\n'
+		}
+	}
+	l.offset += count
+	return count, nil
+}
+
+func followedByLineFeed(source []byte, index int) bool {
+	return index+1 < len(source) && source[index+1] == '\n'
+}
+
+// firstLine is the text before the first line ending of any of the three kinds.
+func firstLine(text []byte) []byte {
+	if index := bytes.IndexAny(text, "\r\n"); index >= 0 {
+		return text[:index]
+	}
+	return text
+}
+
 // rowLimits refuses the first row with more than MaxColumns cells or more
 // than MaxRowBytes bytes. A delimiter or a line break inside quotes is text.
 // Quotes are matched by parity, which agrees with the strict reader wherever
-// the reader accepts the row at all.
+// the reader accepts the row at all. A row ends at a line feed, a carriage
+// return and line feed, or a lone carriage return, and its length is counted
+// without that ending.
 func rowLimits(source []byte, delimiter byte) *Refusal {
 	cells, line, start, begun, quoted := 1, 1, 1, 0, false
 	long := func() *Refusal {
@@ -280,10 +320,14 @@ func rowLimits(source []byte, delimiter byte) *Refusal {
 		switch {
 		case char == '"':
 			quoted = !quoted
-		case char == '\n':
+		case char == '\n' || (char == '\r' && !followedByLineFeed(source, index)):
 			line++
 			if !quoted {
-				if index-begun > MaxRowBytes {
+				length := index - begun
+				if char == '\n' && index > begun && source[index-1] == '\r' {
+					length--
+				}
+				if length > MaxRowBytes {
 					return long()
 				}
 				cells, start, begun = 1, line, index+1
