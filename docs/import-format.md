@@ -79,6 +79,16 @@ to this check, and title matching is what is left.
 There is no schema field for this. It lives in the notes so that existing
 files, older binaries and the merge driver see nothing new.
 
+### Text hygiene
+
+A title is one line: line breaks and tabs in a source title become spaces.
+Control characters are removed from titles, notes and tags, and the item
+reports that as a change. An imported file is someone else's bytes, and an
+escape sequence in a title would reach every terminal that lists the task. A
+tag is one word, so whitespace inside a source label becomes a hyphen
+(reported), and a label named `defer` is not imported because that tag means
+on hold in Tasks.
+
 ### Limits
 
 Each limit refuses the whole import. Nothing is truncated.
@@ -120,8 +130,14 @@ counted back from the end of the month other than the last, "last weekday"
 style positions among several days, weeks that start on a day other than
 Monday for a multi-week repeat on several days, and a calendar repeat counted
 from completion. A repeat on a completed task is dropped because a finished
-task does not repeat. A monthly or yearly interval anchored on day 29, 30 or
-31 is kept with a warning that Tasks uses the last day of a shorter month.
+task does not repeat.
+
+A plain "every N months" whose date falls on day 29, 30 or 31 is stored as the
+day-of-month schedule (`m:31`, `2m:30`), and a yearly repeat on 29 February as
+`y:02-29`, each with a `recurrence_month_end` warning. A plain interval rolls
+from the date it last landed on, so from the 31st it would land on 28
+February and then stay on the 28th for good. The day-of-month schedule uses
+the last day of a shorter month and returns to the 31st afterwards.
 
 ### Dates and time zones
 
@@ -134,6 +150,9 @@ task does not repeat. A monthly or yearly interval anchored on day 29, 30 or
   and reported as changed.
 - A time that does not exist in its zone (a daylight-saving gap) keeps the
   date and loses the time, reported.
+- A date before 1900 is reported as a loss and the task is imported without
+  it. Such a date in a task export is a placeholder or damage, and a repeat
+  anchored on one has nothing sensible to repeat from.
 - A numeric date whose day and month could be swapped (`03/04/2027`) is read
   in the configured date order with an `ambiguous_date` warning. A date with
   no year is read relative to today with a `relative_date` warning.

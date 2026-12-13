@@ -179,6 +179,8 @@ type ColumnMapping struct {
 type recurrence struct {
 	source string
 	cookie string
+	// next is the dates the engine rolls the stored date to, worked out once.
+	next []string
 }
 
 // node is one task or project in the neutral tree every format parses into.
@@ -325,17 +327,26 @@ func detect(source []byte) string {
 	if index := bytes.IndexByte(trimmed, '\n'); index >= 0 {
 		first = trimmed[:index]
 	}
-	header := strings.ToUpper(string(first))
-	if strings.Contains(header, "TYPE") && strings.Contains(header, "CONTENT") && strings.Contains(header, ",") {
-		return FormatTodoist
+	// A Todoist export names its columns exactly; a header that merely
+	// contains those words is some other CSV.
+	if delimiter := csvDelimiter(string(first)); delimiter != 0 {
+		headers := splitHeader(string(first), delimiter)
+		names := map[string]bool{}
+		for _, header := range headers {
+			names[strings.ToUpper(strings.TrimSpace(header))] = true
+		}
+		if delimiter == ',' && names["TYPE"] && names["CONTENT"] {
+			return FormatTodoist
+		}
+		// CSV is tried before text: a cell may hold lines that look like a
+		// checklist, and a checklist never opens with a header row that
+		// names a title column.
+		if _, found := suggestColumn(headers, "title"); found {
+			return FormatCSV
+		}
 	}
 	if textStructured(trimmed) {
 		return FormatText
-	}
-	if delimiter := csvDelimiter(string(first)); delimiter != 0 {
-		if _, found := suggestColumn(splitHeader(string(first), delimiter), "title"); found {
-			return FormatCSV
-		}
 	}
 	return ""
 }

@@ -157,7 +157,6 @@ func (p *Plan) Build(selection Selection, live []record.Record, mint func() stri
 
 	for position, current := range p.entries {
 		if reasons[position] != "" {
-			build.Skipped = append(build.Skipped, Skipped{Ref: current.ref, Reason: reasons[position]})
 			continue
 		}
 		item := current.node
@@ -209,11 +208,42 @@ func (p *Plan) Build(selection Selection, live []record.Record, mint func() stri
 		ids[position], parents[position] = id, parentID
 		newDepth[id] = depth
 		rows[position] = p.record(current, id, parentID)
+	}
+
+	// A project whose new tasks were all filed elsewhere — under the existing
+	// tasks they belong to — would be left empty, and so would a heading made
+	// only for it. Neither is created. Walking backwards settles an inner
+	// project before the one that holds it.
+	filed := map[string]int{}
+	for position := range p.entries {
+		if ids[position] != "" {
+			filed[parents[position]]++
+		}
+	}
+	for position := len(p.entries) - 1; position >= 0; position-- {
+		if ids[position] == "" || !p.entries[position].node.project || !hadChildren[position] || filed[ids[position]] > 0 {
+			continue
+		}
+		filed[parents[position]]--
+		ids[position], reasons[position] = "", SkipEmpty
+	}
+	kept := build.Headings[:0]
+	for _, made := range build.Headings {
+		if filed[made.ID] > 0 {
+			kept = append(kept, made)
+		}
+	}
+	build.Headings = kept
+	for position, current := range p.entries {
+		if ids[position] == "" {
+			build.Skipped = append(build.Skipped, Skipped{Ref: current.ref, Reason: reasons[position]})
+			continue
+		}
 		kind := "task"
-		if item.project {
+		if current.node.project {
 			kind = "project"
 		}
-		build.Created = append(build.Created, Created{Ref: current.ref, ID: id, Kind: kind, ParentID: parentID})
+		build.Created = append(build.Created, Created{Ref: current.ref, ID: ids[position], Kind: kind, ParentID: parents[position]})
 	}
 
 	// Group the new records by the id they are filed under, in proposal

@@ -1,10 +1,13 @@
 package importer
 
 import (
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/marcus/tasks/internal/recur"
+	"github.com/marcus/tasks/internal/temporal"
 )
 
 func TestRuleMapsOnlyExactEquivalents(t *testing.T) {
@@ -146,6 +149,9 @@ func TestDetect(t *testing.T) {
 		{"Name;Notes\nA;B", FormatCSV},
 		{"just a line\nand another", ""},
 		{"Colour,Weight\nred,4", ""},
+		{"Content Type,Size\ntext,4", ""},
+		{"Task,Notes\nShop,\"- milk\n- eggs\"\n", FormatCSV},
+		{"Title\nOnly one column\n", ""},
 		{"   \n", ""},
 	}
 	for _, test := range cases {
@@ -253,5 +259,92 @@ func TestGenericCSVColumnMapping(t *testing.T) {
 	dmy := mustPreview(t, []byte("Title,Due\nA,03/04/2027\n"), Options{DateOrder: "dmy"}, Library{}).Proposal.Items[0]
 	if when(dmy.Deadline) != "2027-04-03" || len(dmy.Warnings) != 1 {
 		t.Fatalf("day-first read %+v", dmy)
+	}
+}
+
+// A repeat anchored on day 29, 30 or 31 uses the day-of-month schedule, not
+// the plain interval: the interval rolls from wherever it last landed, so it
+// would slide to the 28th after one February and never return.
+func TestMonthEndRepeatsStayOnTheirDay(t *testing.T) {
+	cases := []struct{ due, rule, cookie, next string }{
+		{"2027-01-31", "FREQ=MONTHLY", "m:31", "2027-02-28,2027-03-31,2027-04-30"},
+		{"2027-01-30", "FREQ=MONTHLY;INTERVAL=2", "2m:30", "2027-03-30,2027-05-30,2027-07-30"},
+		{"2027-01-28", "FREQ=MONTHLY", "++1m", "2027-02-28,2027-03-28,2027-04-28"},
+		{"2028-02-29", "FREQ=YEARLY", "y:02-29", "2029-02-28,2030-02-28,2031-02-28"},
+		{"2028-02-28", "FREQ=YEARLY", "++1y", "2029-02-28,2030-02-28,2031-02-28"},
+		{"2027-01-31", "FREQ=WEEKLY", "++1w", "2027-02-07,2027-02-14,2027-02-21"},
+	}
+	for _, test := range cases {
+		source := "- [ ] a @due(" + test.due + ") @repeat-rule(" + test.rule + ")\n"
+		item := mustPreview(t, []byte(source), Options{}, Library{}).Proposal.Items[0]
+		if item.Recurrence == nil || item.Recurrence.Rule != test.cookie || strings.Join(item.Recurrence.Next, ",") != test.next {
+			t.Errorf("%s %s: %+v", test.due, test.rule, item.Recurrence)
+			continue
+		}
+		warned := len(item.Warnings) == 1 && item.Warnings[0].Code == WarnRecurrenceClamp
+		if steady := !strings.HasPrefix(test.cookie, "++"); warned != steady {
+			t.Errorf("%s %s: warnings %+v", test.due, test.rule, item.Warnings)
+		}
+	}
+}
+
+// The preview projects from an anchor moved forward along the repeat's grid.
+// That must name exactly the dates the engine reaches by stepping from the
+// original anchor, for every unit and for anchors years behind.
+func TestFastForwardMatchesTheEngine(t *testing.T) {
+	today := testEnv.Today
+	anchors := []string{"1999-12-31", "2019-02-28", "2024-02-29", "2026-01-31", "2026-11-12", "2026-12-11", "2026-12-12", "2026-12-13", "2031-05-05"}
+	checked := 0
+	for _, text := range anchors {
+		anchor, _ := temporal.ParseDate(text)
+		for _, unit := range []string{"d", "w", "m", "y"} {
+			for _, count := range []int{1, 2, 3, 7, 13, 400} {
+				cookie := "++" + strconv.Itoa(count) + unit
+				direct, err := recur.Occurrences(cookie, civil(anchor), civil(today), 3)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := []string{}
+				for _, date := range direct {
+					want = append(want, date.String())
+				}
+				got, err := nextDates(cookie, anchor, today, 3)
+				if err != nil || strings.Join(got, ",") != strings.Join(want, ",") {
+					t.Errorf("%s from %s: %v, engine %v (%v)", cookie, text, got, want, err)
+				}
+				checked++
+			}
+		}
+	}
+	if checked != len(anchors)*24 {
+		t.Fatalf("checked %d", checked)
+	}
+}
+
+// A file of long-overdue repeating tasks must not make a preview crawl. The
+// engine steps a catch-up repeat one interval at a time; without the fast
+// forward this file took minutes. The bound is loose enough for a busy machine.
+func TestLongOverdueRepeatsPreviewQuickly(t *testing.T) {
+	var source strings.Builder
+	for index := 0; index < 3000; index++ {
+		source.WriteString("- [ ] Task " + strconv.Itoa(index) + " @due(1900-01-0" + strconv.Itoa(index%9+1) + ") @repeat-rule(FREQ=DAILY)\n")
+	}
+	started := time.Now()
+	plan := mustPreview(t, []byte(source.String()), Options{}, Library{})
+	took := time.Since(started)
+	if item := plan.Proposal.Items[0]; item.Recurrence == nil || item.Recurrence.Next[0] != "2026-12-12" {
+		t.Fatalf("item %+v", item.Recurrence)
+	}
+	t.Logf("3,000 daily repeats anchored in 1900 previewed in %s", took.Round(time.Millisecond))
+	if took > 30*time.Second {
+		t.Fatalf("preview took %s", took)
+	}
+}
+
+func TestDatesBeforeNineteenHundredAreReportedNotImported(t *testing.T) {
+	item := mustPreview(t, []byte("- [ ] a @due(0001-01-01) @defer(1899-12-31) @repeat-rule(FREQ=DAILY)\n"), Options{}, Library{}).Proposal.Items[0]
+	if item.Deadline != nil || item.Scheduled != nil || item.Recurrence != nil ||
+		lossLines(item.Losses) != "@due=0001-01-01 (dropped); @defer=1899-12-31 (dropped); @repeat-rule=FREQ=DAILY (dropped)" {
+		t.Fatalf("item %+v\nlosses %s", item, lossLines(item.Losses))
 	}
 }

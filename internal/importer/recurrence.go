@@ -2,8 +2,10 @@ package importer
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/marcus/tasks/internal/recur"
 	"github.com/marcus/tasks/internal/temporal"
@@ -341,14 +343,6 @@ func (p *parser) applyRules(item *node, field string, rules []rule) {
 		item.lose(field+" end", "until "+only.until, LossDropped,
 			"Tasks repeats have no end; this one keeps repeating until you stop it")
 	}
-	if strings.HasPrefix(cookie, "++") && (strings.HasSuffix(cookie, "m") || strings.HasSuffix(cookie, "y")) {
-		if anchor := item.anchor(); anchor != nil {
-			if date, ok := temporal.ParseDate(anchor.Date); ok && date.Day > 28 {
-				item.warn(WarnRecurrenceClamp, field, source,
-					"in a month without day "+strconv.Itoa(date.Day)+" Tasks uses the last day of that month")
-			}
-		}
-	}
 }
 
 // anchor is the date a repeat rolls: the deadline when there is one, else the
@@ -380,12 +374,97 @@ func (p *parser) setRecurrence(item *node, field, source, cookie string) bool {
 		return false
 	}
 	date, _ := temporal.ParseDate(anchor.Date)
-	if _, err := nextDates(cookie, date, p.env.Today, 1); err != nil {
+	if steady, day := steadyCookie(cookie, date); steady != cookie {
+		cookie = steady
+		item.warn(WarnRecurrenceClamp, field, source,
+			"in a year or month without day "+day+" Tasks uses the last day of that month")
+	}
+	next, err := nextDates(cookie, date, p.env.Today, 3)
+	if err != nil {
 		item.lose(field, source, LossDropped, "Tasks cannot reach a next date for it: "+err.Error())
 		return false
 	}
-	item.recur = &recurrence{source: source, cookie: cookie}
+	item.recur = &recurrence{source: source, cookie: cookie, next: next}
 	return true
+}
+
+var catchUpCookie = regexp.MustCompile(`\A\+\+(\d{1,6})([dwmy])\z`)
+
+// steadyCookie keeps a monthly or yearly repeat on its day. A plain interval
+// rolls from the date it last landed on, so "every month" from the 31st
+// would land on the 28th in February and then stay on the 28th for good. The
+// day-of-month schedule returns to the 31st, which is what the source means.
+// It reports the day so the caller can say what happens in a shorter month.
+func steadyCookie(cookie string, anchor temporal.Date) (string, string) {
+	match := catchUpCookie.FindStringSubmatch(cookie)
+	if match == nil {
+		return cookie, ""
+	}
+	interval := ""
+	if match[1] != "1" {
+		interval = match[1]
+	}
+	switch {
+	case match[2] == "m" && anchor.Day > 28:
+		return interval + "m:" + strconv.Itoa(anchor.Day), strconv.Itoa(anchor.Day)
+	case match[2] == "y" && anchor.Month == 2 && anchor.Day == 29:
+		return interval + "y:02-29", "29"
+	}
+	return cookie, ""
+}
+
+// forward moves a catch-up repeat's anchor along its own grid to the last
+// point before today. The engine reaches today by stepping one interval at a
+// time, which is right for one completion and far too slow for thousands of
+// long-overdue items in one file; from this anchor it takes a single step and
+// lands on exactly the same date.
+func forward(cookie string, anchor, today temporal.Date) temporal.Date {
+	match := catchUpCookie.FindStringSubmatch(cookie)
+	if match == nil || !anchor.Before(today) {
+		return anchor
+	}
+	count, _ := strconv.Atoi(match[1])
+	unit := match[2]
+	if (unit == "m" || unit == "y") && anchor.Day > 28 {
+		return anchor
+	}
+	step := func(steps int) temporal.Date {
+		switch unit {
+		case "d":
+			return anchor.AddDays(steps * count)
+		case "w":
+			return anchor.AddDays(steps * count * 7)
+		case "m":
+			return anchor.AddMonths(steps * count)
+		default:
+			return anchor.AddMonths(steps * count * 12)
+		}
+	}
+	steps := 0
+	switch unit {
+	case "d", "w":
+		days := int(time.Date(today.Year, today.Month, today.Day, 0, 0, 0, 0, time.UTC).Unix()/86400 -
+			time.Date(anchor.Year, anchor.Month, anchor.Day, 0, 0, 0, 0, time.UTC).Unix()/86400)
+		size := count
+		if unit == "w" {
+			size *= 7
+		}
+		steps = (days - 1) / size
+	default:
+		months := (today.Year-anchor.Year)*12 + int(today.Month) - int(anchor.Month)
+		size := count
+		if unit == "y" {
+			size *= 12
+		}
+		steps = months/size - 1
+	}
+	if steps < 0 {
+		steps = 0
+	}
+	for step(steps + 1).Before(today) {
+		steps++
+	}
+	return step(steps)
 }
 
 func civil(date temporal.Date) recur.CivilDate {
@@ -395,7 +474,7 @@ func civil(date temporal.Date) recur.CivilDate {
 // nextDates is the dates the engine itself would roll the stored date to,
 // which is what a preview shows so a person can check the mapping.
 func nextDates(cookie string, anchor, today temporal.Date, count int) ([]string, error) {
-	dates, err := recur.Occurrences(cookie, civil(anchor), civil(today), count)
+	dates, err := recur.Occurrences(cookie, civil(forward(cookie, anchor, today)), civil(today), count)
 	if err != nil {
 		return nil, err
 	}

@@ -927,6 +927,11 @@ were renamed or moved. HTTP offers the same two operations as `POST
 `data` documents are identical and a token from one surface applies on the
 other.
 
+The TUI has no import screen. That is deliberate for now: an import needs a
+file picker and a long scrolling review, which the CLI preview and the apps'
+own screens serve better. Nothing in the engine is CLI-only, so a TUI screen
+can be added over the same operation.
+
 #### Follow-up tasks
 
 ```sh

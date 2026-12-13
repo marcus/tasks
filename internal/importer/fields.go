@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"unicode"
 
 	"github.com/marcus/tasks/internal/links"
 )
@@ -14,15 +15,40 @@ import (
 // that name must not quietly put a task on hold.
 const deferTag = "defer"
 
+// stripControl removes control characters, which no task field should carry:
+// an imported file is someone else's bytes, and an escape sequence in a title
+// would reach every terminal that lists it. Tabs become spaces; newlines are
+// kept only where the caller allows them.
+func stripControl(text string, keepNewlines bool) (string, bool) {
+	changed := false
+	cleaned := strings.Map(func(char rune) rune {
+		switch {
+		case char == '\n' && keepNewlines:
+			return char
+		case char == '\t' || char == '\n' || char == '\r':
+			return ' '
+		case unicode.IsControl(char):
+			changed = true
+			return -1
+		}
+		return char
+	}, text)
+	return cleaned, changed
+}
+
 // cleanTitle makes a source title one trimmed line, which is what a record's
 // title is.
 func cleanTitle(text string) string {
+	text, _ = stripControl(text, false)
 	return strings.TrimSpace(collapseSpaces.ReplaceAllString(text, " "))
 }
 
 // setTitle stores the title, naming the item when the source left it blank:
 // a task needs a title, and inventing one silently would hide that.
 func (n *node) setTitle(text string) {
+	if _, stripped := stripControl(text, false); stripped {
+		n.lose("title", strings.ToValidUTF8(strings.TrimSpace(text), ""), LossChanged, "control characters were removed from the title")
+	}
 	n.title = cleanTitle(text)
 	if n.title == "" {
 		n.title = "Untitled"
@@ -33,6 +59,11 @@ func (n *node) setTitle(text string) {
 // addNotes appends free text to the item's notes, one line per source line.
 func (n *node) addNotes(text string) {
 	text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
+	text = strings.ReplaceAll(text, "\t", "    ")
+	text, stripped := stripControl(text, true)
+	if stripped {
+		n.lose("notes", "control characters", LossChanged, "control characters were removed from the notes")
+	}
 	text = strings.Trim(text, "\n")
 	if strings.TrimSpace(text) == "" {
 		return
@@ -46,9 +77,9 @@ func (n *node) addNotes(text string) {
 func (n *node) addTags(field string, labels ...string) {
 	for _, label := range labels {
 		original := label
-		tag := strings.TrimSpace(label)
-		tag = strings.TrimPrefix(tag, "#")
-		tag = collapseSpaces.ReplaceAllString(tag, "-")
+		tag, _ := stripControl(label, false)
+		tag = strings.TrimPrefix(strings.TrimSpace(tag), "#")
+		tag = strings.Join(strings.FieldsFunc(tag, unicode.IsSpace), "-")
 		if tag == "" || tag == "@" {
 			continue
 		}

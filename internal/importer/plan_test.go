@@ -194,6 +194,28 @@ func TestSelection(t *testing.T) {
 	}
 }
 
+// A new project whose only new task belongs under a task that already exists
+// elsewhere is not created empty, and neither is a heading made only for it.
+func TestAProjectLeftWithNothingIsNotCreated(t *testing.T) {
+	lib := libraryOf(t, `{"type":"meta","version":2}
+{"type":"section","id":"aaaa0001","title":"Inbox"}
+{"type":"task","id":"aaaa0002","parent":"aaaa0001","state":"TODO","title":"Plan the trip","body":"`+SourceLine("2026-12-01", FormatJSON, hashKey(FormatJSON, "id", "trip"))+`"}
+`)
+	source := []byte(`{"format":"tasks-import/1","items":[{"kind":"project","title":"Travel","children":[{"id":"trip","title":"Plan the trip","children":[{"id":"bags","title":"Pack the bags"}]}]}]}`)
+	plan := mustPreview(t, source, Options{}, lib)
+	build, text := built(t, plan, lib, Selection{})
+	if len(build.Created) != 1 || build.Created[0].ParentID != "aaaa0002" || len(build.Headings) != 0 || strings.Contains(text, "Travel") {
+		t.Fatalf("created %+v headings %+v\n%s", build.Created, build.Headings, text)
+	}
+	reasons := []string{}
+	for _, skipped := range build.Skipped {
+		reasons = append(reasons, skipped.Ref+":"+skipped.Reason)
+	}
+	if strings.Join(reasons, " ") != "1:empty_project 2:duplicate" || plan.Proposal.Counts.WillCreate != 1 {
+		t.Fatalf("skipped %v, will create %d", reasons, plan.Proposal.Counts.WillCreate)
+	}
+}
+
 func TestDestination(t *testing.T) {
 	lib := libraryOf(t, libraryFixture)
 	source := fixture(t, "checklist.md")

@@ -10,7 +10,6 @@ import (
 	"github.com/marcus/tasks/internal/links"
 	"github.com/marcus/tasks/internal/record"
 	"github.com/marcus/tasks/internal/recur"
-	"github.com/marcus/tasks/internal/temporal"
 )
 
 // Library is the part of the store a plan is made against: both files'
@@ -524,16 +523,9 @@ func (p *Plan) view(current *entry, kind string) Item {
 		view.Closed = &closed
 	}
 	if item.recur != nil {
-		recurrence := &RecurrenceView{Source: item.recur.source, Rule: item.recur.cookie, Next: []string{}}
+		recurrence := &RecurrenceView{Source: item.recur.source, Rule: item.recur.cookie, Next: item.recur.next}
 		if human := recur.Humanize(item.recur.cookie); human != nil {
 			recurrence.Description = *human
-		}
-		if anchor := item.anchor(); anchor != nil {
-			if date, ok := temporal.ParseDate(anchor.Date); ok {
-				if next, err := nextDates(item.recur.cookie, date, p.env.Today, 3); err == nil {
-					recurrence.Next = next
-				}
-			}
 		}
 		view.Recurrence = recurrence
 	}

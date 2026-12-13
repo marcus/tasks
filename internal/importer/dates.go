@@ -10,6 +10,10 @@ import (
 	"github.com/marcus/tasks/internal/timezones"
 )
 
+// earliestYear is the first year a source date is taken at its word. Earlier
+// dates in a task export are placeholders or damage, never a real deadline.
+const earliestYear = 1900
+
 var (
 	fourDigitYear  = regexp.MustCompile(`\d{4}`)
 	numericDate    = regexp.MustCompile(`\A(\d{1,2})[-/](\d{1,2})(?:[-/](?:\d{2}|\d{4}))?(?:\s|\z)`)
@@ -137,6 +141,10 @@ func (p *parser) settle(item *node, field, original string, when *When) *When {
 	date, ok := temporal.ParseDate(when.Date)
 	if !ok {
 		item.lose(field, original, LossDropped, "it is not a date Tasks can store")
+		return nil
+	}
+	if date.Year < earliestYear {
+		item.lose(field, original, LossDropped, "a date before "+strconv.Itoa(earliestYear)+" is not a task date; the task is imported without it")
 		return nil
 	}
 	if when.Time == "" {
