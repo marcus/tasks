@@ -265,7 +265,7 @@ func (p *parser) textItem(item *node, content string) {
 			done = true
 			if value != "" {
 				if when, ok := p.readDate(item, field, value); ok {
-					item.closedOn = when.Date
+					p.closeOn(item, field, value, when.Date)
 				} else {
 					item.lose(field, value, LossChanged, "Tasks could not read the completion date; the task is closed as of today")
 				}
@@ -325,7 +325,7 @@ func (p *parser) textItem(item *node, content string) {
 			}
 		}
 	}
-	if item.completed && item.closedOn == "" && !item.project {
+	if item.completed && item.closedOn == "" && !item.closedLost && !item.project {
 		field := "[x]"
 		if done {
 			field = "@done"

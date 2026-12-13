@@ -1,0 +1,3 @@
+go test fuzz v1
+[]byte("BEGIN:VTODO\nCOMPLETED:00000101T000000Z\nEND:VTODO")
+byte('P')

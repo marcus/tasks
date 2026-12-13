@@ -283,7 +283,9 @@ the repeat has no equivalent; both are stated, not only the first.
   date and loses the time, reported.
 - A date before 1900 is reported as a loss and the task is imported without
   it. Such a date in a task export is a placeholder or damage, and a repeat
-  anchored on one has nothing sensible to repeat from.
+  anchored on one has nothing sensible to repeat from. A completion date
+  before 1900 is reported as changed, and the task is closed on the day of
+  the import.
 - A numeric date whose day and month could be swapped (`03/04/2027`) is read
   in the configured date order with an `ambiguous_date` warning. A date with
   no year is read relative to today with a `relative_date` warning.

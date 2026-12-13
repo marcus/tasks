@@ -260,3 +260,39 @@ func TestARepeatedSingleValuedPropertyIsReported(t *testing.T) {
 		t.Fatalf("losses %s", lossLines(item.Losses))
 	}
 }
+
+// A completion date the store cannot hold — before 1900, or a year-zero
+// instant that lands on day -001-12-31 in the reader's zone — once reached
+// the built record as its closed day, so the checker refused a store the
+// preview said it would write. Such a date is reported with its original
+// value and the task is closed as of today, in every format that reads one.
+func TestACompletionDateTasksCannotStoreIsReported(t *testing.T) {
+	cases := []struct {
+		name, format, source, losses string
+	}{
+		{"ics instant in year zero", FormatICS, "BEGIN:VTODO\nCOMPLETED:00000101T000000Z\nEND:VTODO",
+			"COMPLETED=00000101T000000Z (changed)"},
+		{"ics date before 1900", FormatICS, string(icsOf("UID:c\r\nSUMMARY:C\r\nCOMPLETED:18991231\r\n")),
+			"COMPLETED=18991231 (changed)"},
+		{"interchange", FormatJSON, `{"format":"tasks-import/1","items":[{"title":"C","completed":true,"completed_at":"0001-01-01T00:00:00Z"}]}`,
+			"completed_at=0001-01-01T00:00:00Z (changed)"},
+		{"csv", FormatCSV, "title,completed\nC,1850-06-01\n", "completed=1850-06-01 (changed)"},
+		{"taskpaper", FormatText, "- C @done(1850-06-01)\n", "@done=1850-06-01 (changed)"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			lib := libraryOf(t, libraryFixture)
+			plan := mustPreview(t, []byte(test.source), Options{Format: test.format}, lib)
+			item := plan.Proposal.Items[0]
+			if text(item.Closed) != testEnv.Today.ISO() || lossLines(item.Losses) != test.losses {
+				t.Fatalf("closed %q losses %q warnings %+v", text(item.Closed), lossLines(item.Losses), item.Warnings)
+			}
+			for _, warning := range item.Warnings {
+				if warning.Code == WarnCompletionDate {
+					t.Fatalf("the loss already says when it is closed; warning %+v", warning)
+				}
+			}
+			built(t, plan, lib, Selection{})
+		})
+	}
+}

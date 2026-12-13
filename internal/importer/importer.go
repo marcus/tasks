@@ -228,11 +228,14 @@ type node struct {
 	completed bool
 	cancelled bool
 	closedOn  string
-	priority  string
-	tags      []string
-	start     *When
-	due       *When
-	recur     *recurrence
+	// closedLost is set when the source gave a completion date Tasks cannot
+	// store; that loss already says the task is closed as of today.
+	closedLost bool
+	priority   string
+	tags       []string
+	start      *When
+	due        *When
+	recur      *recurrence
 	// repeatsFrom is the source's name for its start date when the source
 	// counts a repeat from that date rather than from the deadline.
 	repeatsFrom string

@@ -116,7 +116,7 @@ func (p *parser) parseICS(text string) (*document, *Refusal) {
 				if alarms > 0 {
 					item.lose("VALARM", strconv.Itoa(alarms)+" alarm(s)", LossDropped, "Tasks does not send reminders or notifications")
 				}
-				if (item.completed || item.cancelled) && item.closedOn == "" {
+				if (item.completed || item.cancelled) && item.closedOn == "" && !item.closedLost {
 					item.warn(WarnCompletionDate, "COMPLETED", "", "the file does not say when this was finished; it is closed as of today")
 				}
 				if item.start != nil && item.due != nil {
@@ -204,10 +204,10 @@ func (p *parser) parseICS(text string) (*document, *Refusal) {
 		case "COMPLETED":
 			item.completed = true
 			if instant, ok := icsInstant(property.value); ok {
-				item.closedOn = p.instantDate(instant)
+				p.closeOn(item, "COMPLETED", property.value, p.instantDate(instant))
 			} else if len(property.value) >= 8 {
 				if date, ok := temporal.ParseDate(property.value[0:4] + "-" + property.value[4:6] + "-" + property.value[6:8]); ok {
-					item.closedOn = date.ISO()
+					p.closeOn(item, "COMPLETED", property.value, date.ISO())
 				}
 			}
 		case "RELATED-TO":

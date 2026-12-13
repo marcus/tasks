@@ -303,7 +303,7 @@ func (p *parser) csvCompleted(item *node, field, text string) {
 	if when, ok := p.readDate(probe, field, text); ok {
 		if _, valid := temporal.ParseDate(when.Date); valid {
 			item.completed = true
-			item.closedOn = when.Date
+			p.closeOn(item, field, text, when.Date)
 			item.warnings = append(item.warnings, probe.warnings...)
 			return
 		}

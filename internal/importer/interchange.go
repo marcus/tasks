@@ -579,9 +579,9 @@ func (p *parser) interchangeFields(item *node, raw xItem, path string) *Refusal 
 			return fail("completed_at needs completed to be true")
 		}
 		if date, ok := temporal.ParseDate(raw.CompletedAt); ok {
-			item.closedOn = date.ISO()
+			p.closeOn(item, "completed_at", raw.CompletedAt, date.ISO())
 		} else if instant, err := time.Parse(time.RFC3339, raw.CompletedAt); err == nil {
-			item.closedOn = p.instantDate(instant)
+			p.closeOn(item, "completed_at", raw.CompletedAt, p.instantDate(instant))
 		} else {
 			return fail("completed_at must be an RFC 3339 timestamp or a YYYY-MM-DD date")
 		}

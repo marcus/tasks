@@ -172,6 +172,23 @@ func (p *parser) settle(item *node, field, original string, when *When) *When {
 	return when
 }
 
+// closeOn records the day a finished item was closed, when Tasks can store
+// that day. A completion date before 1900, or one that is not a calendar date
+// at all (a year-zero instant can land on day -001-12-31 in the reader's
+// zone), is reported with the original value and the item is closed as of
+// today instead: a closed day the store's checker refuses would make the
+// apply fail after the preview said it would succeed.
+func (p *parser) closeOn(item *node, field, original, day string) {
+	date, ok := temporal.ParseDate(day)
+	if ok && date.Year >= earliestYear {
+		item.closedOn = date.ISO()
+		return
+	}
+	item.closedOn, item.closedLost = "", true
+	item.lose(field, original, LossChanged,
+		"it is not a completion date Tasks can store; the task is closed as of today")
+}
+
 // instantDate is the calendar day of a UTC instant where the reader is, used
 // for completion timestamps, which Tasks stores as a day.
 func (p *parser) instantDate(instant time.Time) string {
