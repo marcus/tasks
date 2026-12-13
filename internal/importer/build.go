@@ -3,6 +3,7 @@ package importer
 import (
 	"encoding/json"
 	"github.com/marcus/tasks/internal/checklist"
+	"strconv"
 	"strings"
 
 	"github.com/marcus/tasks/internal/record"
@@ -634,6 +635,18 @@ func (p *Plan) fillTask(current *entry, existing record.Record) *fill {
 			out.keep("links", strings.Join(addresses, " "), "the task was given links of its own "+sinceBroughtAlong)
 		}
 	}
+	// The checklist (ADR 0018) is filled in the same way: the file's, unless
+	// the task was given one of its own after it was brought along.
+	if wanted := checklist.Encode(item.checklist); wanted != nil {
+		held, _ := existing.Get("checklist")
+		switch {
+		case record.Absent(held):
+			row.Set("checklist", wanted)
+			out.set("checklist")
+		case string(checklist.Encode(mustItems(held))) != string(wanted):
+			out.keep("checklist", strconv.Itoa(len(item.checklist))+" entries", "the task was given a checklist of its own "+sinceBroughtAlong)
+		}
+	}
 
 	// The state follows the file only from the two states a container is
 	// created in. Any other state is one a person chose, and a task a
@@ -710,4 +723,10 @@ func writeWhen(row *record.Record, key string, when *When) {
 		text += `,"timezone":` + string(record.RawString(when.Timezone))
 	}
 	row.Set(key+"_time", json.RawMessage(text+"}"))
+}
+
+// mustItems is a stored checklist's items, or none when it doesn't parse.
+func mustItems(raw json.RawMessage) []checklist.Item {
+	items, _ := checklist.Parse(raw)
+	return items
 }

@@ -640,11 +640,9 @@ func dumpFor(side *entry) string {
 	return line
 }
 
-// mergeChecklist resolves a task's checklist (ADR 0018). When both sides keep
-// the same items in the same order as the base, and only ticks or notes
-// differ, each item merges on its own, so two devices ticking different
-// entries both keep their tick. Any other concurrent change is one conflict
-// on the whole list, decided by the newer side.
+// mergeChecklist resolves a task's checklist (ADR 0018): an item-wise merge
+// when ChecklistItemwise finds one, else one conflict on the whole list,
+// decided by the newer side.
 func mergeChecklist(baseValue, oursValue, theirsValue json.RawMessage, ours, theirs *entry, event *Event) json.RawMessage {
 	if sameValue(oursValue, theirsValue) {
 		return oursValue
@@ -655,54 +653,61 @@ func mergeChecklist(baseValue, oursValue, theirsValue json.RawMessage, ours, the
 	if sameValue(theirsValue, baseValue) {
 		return oursValue
 	}
-	baseItems, _ := checklist.Parse(baseValue)
-	oursItems, _ := checklist.Parse(oursValue)
-	theirsItems, _ := checklist.Parse(theirsValue)
-	shape := func(items []checklist.Item) []string {
-		keys := make([]string, len(items))
-		for index, item := range items {
-			keys[index] = item.Heading + "\x00" + item.Title
-		}
-		return keys
-	}
-	sameShape := func(left, right []string) bool {
-		if len(left) != len(right) {
-			return false
-		}
-		for index := range left {
-			if left[index] != right[index] {
-				return false
-			}
-		}
-		return true
-	}
-	baseShape := shape(baseItems)
-	if len(baseItems) > 0 && sameShape(baseShape, shape(oursItems)) && sameShape(baseShape, shape(theirsItems)) {
-		merged := make([]checklist.Item, len(baseItems))
-		clean := true
-		for index := range baseItems {
-			item := oursItems[index]
-			if theirsItems[index].Done != baseItems[index].Done {
-				if oursItems[index].Done != baseItems[index].Done && oursItems[index].Done != theirsItems[index].Done {
-					clean = false
-				}
-				item.Done = theirsItems[index].Done
-			}
-			if theirsItems[index].Note != baseItems[index].Note {
-				if oursItems[index].Note != baseItems[index].Note && oursItems[index].Note != theirsItems[index].Note {
-					clean = false
-				}
-				item.Note = theirsItems[index].Note
-			}
-			merged[index] = item
-		}
-		if clean {
-			return checklist.Encode(merged)
-		}
+	if merged, ok := ChecklistItemwise(baseValue, oursValue, theirsValue); ok {
+		return merged
 	}
 	event.Conflicts = append(event.Conflicts, "checklist")
 	if lwwSide(ours, theirs, event, "checklist") == sideOurs {
 		return oursValue
 	}
 	return theirsValue
+}
+
+// ChecklistItemwise merges two concurrent edits of one checklist when both
+// keep the base's items in the same order, with the same titles, headings
+// and unknown members, and differ only in ticks or notes that don't collide:
+// each item takes whichever side changed it. Two devices ticking different
+// entries both keep their tick. It is symmetric in ours and theirs. ok is
+// false when the edits can't be combined item by item.
+func ChecklistItemwise(baseValue, oursValue, theirsValue json.RawMessage) (json.RawMessage, bool) {
+	baseItems, baseProblems := checklist.Parse(baseValue)
+	oursItems, oursProblems := checklist.Parse(oursValue)
+	theirsItems, theirsProblems := checklist.Parse(theirsValue)
+	if len(baseProblems.Errors)+len(oursProblems.Errors)+len(theirsProblems.Errors) > 0 || len(baseItems) == 0 ||
+		len(oursItems) != len(baseItems) || len(theirsItems) != len(baseItems) {
+		return nil, false
+	}
+	same := func(left, right checklist.Item) bool {
+		return left.Heading == right.Heading && left.Title == right.Title &&
+			string(checklist.Encode([]checklist.Item{{Title: "x", Extra: left.Extra}})) ==
+				string(checklist.Encode([]checklist.Item{{Title: "x", Extra: right.Extra}}))
+	}
+	merged := make([]checklist.Item, len(baseItems))
+	for index, base := range baseItems {
+		ours, theirs := oursItems[index], theirsItems[index]
+		if !same(base, ours) || !same(base, theirs) {
+			return nil, false
+		}
+		item := base
+		switch {
+		case ours.Done == theirs.Done:
+			item.Done = ours.Done
+		case ours.Done != base.Done:
+			item.Done = ours.Done
+		default:
+			item.Done = theirs.Done
+		}
+		switch {
+		case ours.Note == theirs.Note:
+			item.Note = ours.Note
+		case ours.Note == base.Note:
+			item.Note = theirs.Note
+		case theirs.Note == base.Note:
+			item.Note = ours.Note
+		default:
+			return nil, false
+		}
+		merged[index] = item
+	}
+	return checklist.Encode(merged), true
 }

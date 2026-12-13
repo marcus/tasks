@@ -210,37 +210,43 @@ func Unchecked(items []Item) ([]Item, bool) {
 }
 
 // lineEntry reads a legacy Markdown checklist line: "- [ ] title" or
-// "- [x] title" (either case) at the very start of a body line.
+// "- [x] title" (either case) at the very start of a body line. A trailing
+// carriage return from a CRLF body is not part of the title.
 func lineEntry(line string) (Item, bool) {
 	for _, prefix := range []string{"- [ ] ", "- [x] ", "- [X] "} {
 		if strings.HasPrefix(line, prefix) {
-			title := line[len(prefix):]
-			if strings.TrimSpace(title) == "" || len(title) > MaxTitleBytes {
-				return Item{}, false
-			}
-			return Item{Title: title, Done: prefix != "- [ ] "}, true
+			return Item{Title: strings.TrimSuffix(line[len(prefix):], "\r"), Done: prefix != "- [ ] "}, true
 		}
 	}
 	return Item{}, false
 }
 
 // FromBody moves legacy checklist lines out of a body: it returns the entries
-// in order and the body without them. Nothing else in the body changes.
-func FromBody(body string) ([]Item, string) {
+// in order and the body without them. Nothing else in the body changes. ok is
+// false, and the body is returned untouched, when any of those lines can't be
+// stored as an entry (a blank or too-long title, control characters, or more
+// than MaxItems), so a migration never strands part of a list.
+func FromBody(body string) (items []Item, rest string, ok bool) {
 	if !strings.Contains(body, "- [") {
-		return nil, body
+		return nil, body, true
 	}
 	lines := strings.Split(body, "\n")
 	kept := make([]string, 0, len(lines))
-	var items []Item
 	for _, line := range lines {
-		if item, ok := lineEntry(line); ok && len(items) < MaxItems {
-			items = append(items, item)
+		item, found := lineEntry(line)
+		if !found {
+			kept = append(kept, line)
 			continue
 		}
-		kept = append(kept, line)
+		items = append(items, item)
 	}
-	return items, strings.Join(kept, "\n")
+	if len(items) == 0 {
+		return nil, body, true
+	}
+	if _, problems := Parse(Encode(items)); len(problems.Errors) > 0 {
+		return nil, body, false
+	}
+	return items, strings.Join(kept, "\n"), true
 }
 
 // FromTitles builds open entries from plain strings, as a follow-up template

@@ -45,6 +45,7 @@ func TestCLIChecklistVerbsAndMigration(t *testing.T) {
 		{"checklist", "Trip", "check", "9"},
 		{"checklist", "Trip", "--set-json", `[{"title":"a","heading":"b"}]`},
 		{"checklist", "Trip", "bogus"},
+		{"checklist", "Trip", "--set-json", ""},
 	} {
 		if result := runCLI(t, dir, args...); result.status == 0 {
 			t.Errorf("%v succeeded", args)

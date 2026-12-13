@@ -66,3 +66,22 @@ func TestChecklistMigratesPatchesAndResetsOnARoll(t *testing.T) {
 		t.Fatalf("created %v", created.dig("data", "checklist"))
 	}
 }
+
+// Review: two clients replacing a checklist under one ETag can't both win.
+func TestChecklistEditsChangeTheTaskRevision(t *testing.T) {
+	h := newHarnessWith(t, checklistFixture, "", "")
+	tag := h.etagOf("cccc0003")
+	first := h.json("PATCH", "/api/v1/tasks/cccc0003", `{"checklist":[{"title":"a"}]}`, h.withIfMatch(tag))
+	assertStatus(t, first, 200)
+	second := h.json("PATCH", "/api/v1/tasks/cccc0003", `{"checklist":[{"title":"b"}]}`, h.withIfMatch(tag))
+	assertStatus(t, second, 412)
+	if !strings.Contains(string(h.storeBytes()), `"checklist":[{"title":"a"}]`) {
+		t.Fatalf("the first edit was lost: %s", h.storeBytes())
+	}
+	// Members a newer writer added survive a read-modify-write.
+	kept := h.json("PATCH", "/api/v1/tasks/cccc0003", `{"checklist":[{"title":"a","color":"red","done":true}]}`, h.withIfMatch(h.etagOf("cccc0003")))
+	assertStatus(t, kept, 200)
+	if !strings.Contains(string(h.storeBytes()), `"checklist":[{"title":"a","done":true,"color":"red"}]`) {
+		t.Fatalf("unknown member: %s", h.storeBytes())
+	}
+}

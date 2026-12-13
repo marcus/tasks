@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/marcus/tasks/internal/checklist"
 	"math"
 	"strconv"
 	"strings"
@@ -94,6 +95,13 @@ func DumpRecord(record Record) (string, error) {
 			value, err = nestedObjectArray(value, []string{"url", "label"})
 			if err != nil {
 				return "", err
+			}
+		}
+		// A valid checklist is always written in its canonical form (ADR
+		// 0018), whoever wrote it; an invalid one is left for check to name.
+		if key == "checklist" {
+			if items, problems := checklist.Parse(value); len(problems.Errors) == 0 {
+				value = checklist.Encode(items)
 			}
 		}
 		if omit(value) {

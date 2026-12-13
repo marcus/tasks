@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"github.com/marcus/tasks/internal/checklist"
 	"sort"
 
 	"github.com/marcus/tasks/internal/record"
@@ -118,6 +119,12 @@ func taskRevision(records []record.Record, index int, siblings map[string][]json
 		return "", err
 	}
 	pairs = append(pairs, jsonArray(jsonString("links"), links))
+	// The checklist is an own field (ADR 0018) for the same reason. Absent
+	// and empty are one value and leave the digest as it was before the field
+	// existed, so revisions of tasks without one don't change.
+	if items, _ := checklist.Parse(fieldRaw(parsed, "checklist")); len(items) > 0 {
+		pairs = append(pairs, jsonArray(jsonString("checklist"), checklist.Encode(items)))
+	}
 	for _, key := range []string{"flow", "flow_origin", "weather_hold"} {
 		if parsed.Has(key) {
 			pairs = append(pairs, jsonArray(jsonString(key), fieldRaw(parsed, key)))

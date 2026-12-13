@@ -41,15 +41,28 @@ func TestParseRefusesMalformedItems(t *testing.T) {
 }
 
 func TestFromBodyMovesOnlyChecklistLines(t *testing.T) {
-	items, body := FromBody("Captured [2026-12-01].\nSteps:\n- [x] first\n- [ ] second\n  - [ ] indented stays\n- [X] third\nDone note")
+	items, body, ok := FromBody("Captured [2026-12-01].\nSteps:\n- [x] first\n- [ ] second\n  - [ ] indented stays\n- [X] third\nDone note")
+	if !ok {
+		t.Fatal("refused a representable list")
+	}
 	if got := string(Encode(items)); got != `[{"title":"first","done":true},{"title":"second"},{"title":"third","done":true}]` {
 		t.Fatalf("items %s", got)
 	}
 	if body != "Captured [2026-12-01].\nSteps:\n  - [ ] indented stays\nDone note" {
 		t.Fatalf("body %q", body)
 	}
-	if items, body := FromBody("plain"); items != nil || body != "plain" {
+	if items, body, ok := FromBody("plain"); items != nil || body != "plain" || !ok {
 		t.Fatal("a body without a checklist must not change")
+	}
+	// CRLF bodies: the title has no carriage return, other lines keep theirs.
+	items, body, ok = FromBody("Note\r\n- [ ] milk\r\nEnd")
+	if !ok || string(Encode(items)) != `[{"title":"milk"}]` || body != "Note\r\nEnd" {
+		t.Fatalf("crlf: %s %q %v", Encode(items), body, ok)
+	}
+	// A line that can't be an entry leaves the whole body as it was.
+	long := "- [ ] " + strings.Repeat("x", MaxTitleBytes+1)
+	if items, body, ok := FromBody("- [ ] fine\n" + long); ok || items != nil || body != "- [ ] fine\n"+long {
+		t.Fatal("an unrepresentable line must refuse the whole body")
 	}
 }
 

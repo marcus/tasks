@@ -650,14 +650,12 @@ var isoDatePattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
 // checklistInput reads a task's checklist (ADR 0018): an array of entries
 // {title, done?, note?} and headings {heading}. Unknown keys inside an item
-// are refused here, at the API's front door, though the file keeps them.
+// are kept, so a client that writes back what it read loses nothing a newer
+// writer added.
 func checklistInput(raw json.RawMessage) ([]checklist.Item, error) {
 	items, problems := checklist.Parse(raw)
 	if len(problems.Errors) > 0 {
 		return nil, errors.New(problems.Errors[0])
-	}
-	if len(problems.Warnings) > 0 {
-		return nil, errors.New(problems.Warnings[0])
 	}
 	return items, nil
 }

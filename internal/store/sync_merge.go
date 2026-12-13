@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"maps"
 	"slices"
 	"strings"
@@ -184,6 +185,18 @@ func preservesSyncEdits(base, local, remote, merged []record.Record) bool {
 			case left[key] == right[key], right[key] == before[key]:
 			case left[key] == before[key]:
 				want = right[key]
+			case key == "checklist":
+				// Independent ticks on two devices merge item by item (ADR
+				// 0018); anything else is still a conflict here.
+				combined, ok := merge.ChecklistItemwise(json.RawMessage(before[key]), json.RawMessage(left[key]), json.RawMessage(right[key]))
+				if !ok {
+					return false
+				}
+				form, err := canonical(combined)
+				if err != nil {
+					return false
+				}
+				want = string(form)
 			default:
 				return false
 			}

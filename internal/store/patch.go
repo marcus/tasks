@@ -886,8 +886,13 @@ func advanceRecurrence(records []record.Record, index int, context patchContext)
 	// The roll moved the anchor, so any occurrence released early is history
 	// and the lead window re-arms against the new one.
 	target.Delete("lead_skip")
-	target.SetOptional("body", record.RawString(
-		appendBodyLine(uncheckChecklist(target.String("body")), "- Did ["+context.today.ISO()+"].")))
+	// Before a library's checklists are migrated (ADR 0018), "- [x]" note
+	// lines are its checklist; after, they are only text.
+	body := target.String("body")
+	if !checklistsMigrated(records) {
+		body = uncheckChecklist(body)
+	}
+	target.SetOptional("body", record.RawString(appendBodyLine(body, "- Did ["+context.today.ISO()+"].")))
 	// The next occurrence starts with every checklist entry open (ADR 0018).
 	if items, _ := checklist.Parse(fieldRaw(*target, "checklist")); len(items) > 0 {
 		if open, changed := checklist.Unchecked(items); changed {

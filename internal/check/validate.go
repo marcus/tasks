@@ -39,7 +39,8 @@ var sectionForbidden = []string{
 // knownKeys is every key the schema knows, plus the two out-of-band ones: the
 // parser's line stamp and meta's version.
 var knownKeys = func() map[string]bool {
-	keys := map[string]bool{"line": true, "version": true}
+	// "checklists" is the meta line's migration mark (ADR 0018).
+	keys := map[string]bool{"line": true, "version": true, "checklists": true}
 	for _, key := range record.KeyOrder {
 		keys[key] = true
 	}

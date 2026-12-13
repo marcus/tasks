@@ -542,12 +542,23 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 		case heading != "" && (title != "" || entry.Completed || entry.Note != ""):
 			return fail("checklist[%d] is a heading or an entry, not both", index)
 		case heading != "":
-			item.checklist = append(item.checklist, checklist.Item{Heading: singleLine(entry.Heading)})
+			next := checklist.Item{Heading: singleLine(entry.Heading)}
+			if _, problems := checklist.Parse(checklist.Encode([]checklist.Item{next})); len(problems.Errors) > 0 {
+				item.lose(LostChecklist, "checklist", entry.Heading, LossDropped,
+					"a checklist heading this long can't be kept; it is left out")
+				continue
+			}
+			item.checklist = append(item.checklist, next)
 		case title == "":
 			p.skipEmpty(at)
 		default:
-			item.checklist = append(item.checklist, checklist.Item{
-				Title: singleLine(entry.Title), Done: entry.Completed, Note: strings.TrimSpace(entry.Note)})
+			next := checklist.Item{Title: singleLine(entry.Title), Done: entry.Completed, Note: strings.TrimSpace(entry.Note)}
+			if _, problems := checklist.Parse(checklist.Encode([]checklist.Item{next})); len(problems.Errors) > 0 {
+				item.lose(LostChecklist, "checklist", entry.Title, LossDropped,
+					"a checklist entry this long can't be kept; it is left out")
+				continue
+			}
+			item.checklist = append(item.checklist, next)
 		}
 	}
 	if len(item.checklist) > checklist.MaxItems {

@@ -79,10 +79,13 @@ type MutationResult struct {
 // are few and naming them is what keeps a typo from silently reading nil.
 type MutationSummary struct {
 	SkippedSteps []string
-	Action       string
-	Holder       string
-	At           string
-	TaskID       string
+	// SkippedIDs are tasks a library-wide operation left as they were, such
+	// as a checklist migration whose lines can't be stored as entries.
+	SkippedIDs []string
+	Action     string
+	Holder     string
+	At         string
+	TaskID     string
 	// From and To are a state transition's endpoints, which a proposal decision
 	// reports and the CLI prints. A move reuses them for the old and the new
 	// parent id, which is the same question asked of a different axis.

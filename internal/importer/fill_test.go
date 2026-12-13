@@ -472,3 +472,24 @@ func TestAFileCannotMarkAProjectAsAContainer(t *testing.T) {
 		t.Fatalf("a project the file marked was taken for a container: %s", fills(got))
 	}
 }
+
+// ADR 0018, review: a parent first brought along as a container gets its
+// checklist when the whole file is imported later.
+func TestALaterImportFillsInTheChecklist(t *testing.T) {
+	source := []byte(`{"format":"tasks-import/1","items":[{"id":"p1","title":"Trip","checklist":[{"heading":"Bags"},{"title":"Passport","completed":true}],
+		"children":[{"id":"c1","title":"Book hotel"}]}]}`)
+	_, _, partly := applied(t, source, Options{}, libraryFixture, Selection{Refs: []string{"2"}})
+	if titled(t, partly, "Trip").Has("checklist") {
+		t.Fatalf("a carried parent holds its checklist already: %s", partly)
+	}
+	lib := libraryOf(t, partly)
+	plan := planned(t, source, Options{}, lib, Selection{})
+	if got := fills(plan.Proposal); !strings.Contains(got, "sets[checklist]") {
+		t.Fatalf("fills: %s", got)
+	}
+	_, whole := builtAgain(t, plan, lib, Selection{})
+	trip := titled(t, whole, "Trip")
+	if held, _ := trip.Get("checklist"); string(held) != `[{"heading":"Bags"},{"title":"Passport","done":true}]` {
+		t.Fatalf("the checklist was not filled in: %s", whole)
+	}
+}

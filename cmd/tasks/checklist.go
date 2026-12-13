@@ -44,14 +44,25 @@ func (s *surfaceContext) checklist(args []string) int {
 	if code != 0 {
 		return code
 	}
-	items, _ := checklist.Parse(item.Checklist)
 	verb := ""
 	if len(rest) > 1 {
 		verb = rest[1]
 	}
 	if verb == "" && !setting {
+		items, _ := checklist.Parse(item.Checklist)
 		return printChecklist(item, items, flags["--json"])
 	}
+	// The change is computed from the store's own baseline, and the write is
+	// pinned to it, so an edit made in between refuses rather than vanishing.
+	writer := s.writeStore()
+	expected, found := writer.ExpectedFor(item.ID, store.FieldChecklist)
+	if !found {
+		if message := writer.LastLockError(); message != "" {
+			return abort(message)
+		}
+		return abort("cannot change checklist: task is missing or the file is invalid — run `tasks check`")
+	}
+	items, _ := checklist.Parse(json.RawMessage(expected))
 
 	number := func() (int, bool) {
 		if len(rest) != 3 {
@@ -71,9 +82,12 @@ func (s *surfaceContext) checklist(args []string) int {
 		if verb != "" {
 			return abort(checklistUsage)
 		}
+		if trimmed := strings.TrimSpace(setJSON); !strings.HasPrefix(trimmed, "[") {
+			return abort("--set-json needs a JSON array; use '[]' to clear the checklist")
+		}
 		parsed, problems := checklist.Parse(json.RawMessage(setJSON))
-		if len(problems.Errors) > 0 || len(problems.Warnings) > 0 {
-			return abort("checklist: " + strings.Join(append(problems.Errors, problems.Warnings...), "; "))
+		if len(problems.Errors) > 0 {
+			return abort("checklist: " + strings.Join(problems.Errors, "; "))
 		}
 		next, describe = parsed, "replace checklist"
 	case verb == "add" && text != "":
@@ -111,14 +125,6 @@ func (s *surfaceContext) checklist(args []string) int {
 	context, status := s.temporalContext()
 	if status != 0 {
 		return status
-	}
-	writer := s.writeStore()
-	expected, found := writer.ExpectedFor(item.ID, store.FieldChecklist)
-	if !found {
-		if message := writer.LastLockError(); message != "" {
-			return abort(message)
-		}
-		return abort("cannot change checklist: task is missing or the file is invalid — run `tasks check`")
 	}
 	return s.finishPatch(writer.Patch(store.PatchRequest{
 		ID: item.ID, Field: store.FieldChecklist, Value: store.ChecklistValue(next),

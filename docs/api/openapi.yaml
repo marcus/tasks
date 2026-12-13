@@ -4871,18 +4871,19 @@ components:
     ChecklistItem:
       description: |
         One checklist item: an entry (`title`, optional `done` and `note`) or a
-        heading (`heading` only) that groups the entries after it.
+        heading (`heading` only) that groups the entries after it. Members a
+        newer writer added are kept: send back what you read.
       oneOf:
         - type: object
           required: [title]
-          additionalProperties: false
+          not: { required: [heading] }
           properties:
             title: { type: string, minLength: 1, maxLength: 1000 }
             done: { type: boolean }
             note: { type: string, minLength: 1, maxLength: 10000 }
         - type: object
           required: [heading]
-          additionalProperties: false
+          not: { anyOf: [{ required: [title] }, { required: [done] }, { required: [note] }] }
           properties:
             heading: { type: string, minLength: 1, maxLength: 1000 }
 
