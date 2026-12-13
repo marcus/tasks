@@ -221,7 +221,7 @@ materialized ahead of time. One scalar field holds two stored shapes:
   is measured from on completion: `+` fixed (one hop from the stored date), `++`
   catch-up (repeated until strictly future), `.+` from-completion.
 - **Calendar schedules** — `w:mon,wed`, `2w:mon`, `m:15`, `m:last`, `m:2tue`,
-  `y:07-04`, `y:11:3thu`. These advance to the next matching calendar date and
+  `y:07-04`, `y:11:3thu`, `y:02-01,03-01`. These advance to the next matching calendar date and
   take only two prefixes: bare (the default) means the next match after today,
   `+` means the next match after the stored date.
 

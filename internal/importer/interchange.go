@@ -676,7 +676,7 @@ func (p *parser) interchangeFields(item *node, raw xItem, path string) *Refusal 
 		rules = append(rules, converted)
 	}
 	kept := rules
-	if len(kept) > 2 {
+	if _, merged := mergedYearly(rules); len(kept) > 2 && !merged {
 		kept = kept[:2]
 	}
 	p.applyRules(item, "recurrence", kept, len(rules)-len(kept))

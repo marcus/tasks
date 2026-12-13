@@ -281,6 +281,9 @@ func naturalYearly(spec []string, interval int, echo string) Result {
 			positions = append(positions, index)
 		}
 	}
+	if len(positions) > 1 {
+		return naturalYearlySet(spec, positions, interval, echo)
+	}
 	if len(positions) != 1 {
 		return Result{Error: "unrecognized schedule: " + rubyInspect(echo)}
 	}
@@ -303,7 +306,7 @@ func naturalYearly(spec []string, interval int, echo string) Result {
 			if !validDate(2024, month, day) {
 				return Result{Error: fmt.Sprintf("%s has no day %d", monthFull[month-1], day)}
 			}
-			return built(schedule{prefix: "", interval: interval, kind: yearly, month: month, day: day})
+			return built(schedule{prefix: "", interval: interval, kind: yearly, years: []yearRule{{month: month, day: day}}})
 		}
 	}
 
@@ -316,7 +319,7 @@ func naturalYearly(spec []string, interval int, echo string) Result {
 				}
 				position := ordinalWeekdaySpec(ordinal, isLast, weekday)
 				return built(schedule{prefix: "", interval: interval, kind: yearly,
-					month: month, ordinal: &position})
+					years: []yearRule{{month: month, ordinal: &position}}})
 			}
 		}
 	}
@@ -347,4 +350,41 @@ func ordinalWeekdaySpec(ordinal int, isLast bool, weekday string) monthSpec {
 		return monthSpec{ordinal: lastOrdinal, weekday: weekday, ordinalY: true}
 	}
 	return monthSpec{ordinal: ordinal, weekday: weekday, ordinalY: true}
+}
+
+// naturalYearlySet reads several dates in a year, "feb 1, mar 1 and apr 1" or
+// "1 feb and 1 mar": each month name starts (or ends) one date, parsed alone.
+func naturalYearlySet(spec []string, positions []int, interval int, echo string) Result {
+	var segments [][]string
+	switch {
+	case positions[0] == 0:
+		for index, start := range positions {
+			end := len(spec)
+			if index+1 < len(positions) {
+				end = positions[index+1]
+			}
+			segments = append(segments, spec[start:end])
+		}
+	case positions[len(positions)-1] == len(spec)-1:
+		start := 0
+		for _, end := range positions {
+			segments = append(segments, spec[start:end+1])
+			start = end + 1
+		}
+	default:
+		return Result{Error: "unrecognized schedule: " + rubyInspect(echo)}
+	}
+	rules := []yearRule{}
+	for _, segment := range segments {
+		one := naturalYearly(segment, 1, echo)
+		if one.Error != "" {
+			return one
+		}
+		parsed, err := canonicalCalendar(one.Canonical, echo)
+		if err != nil {
+			return Result{Error: err.Error()}
+		}
+		rules = append(rules, parsed.years...)
+	}
+	return built(schedule{prefix: "", interval: interval, kind: yearly, years: uniqueSortedYears(rules)})
 }

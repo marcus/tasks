@@ -84,15 +84,24 @@ func yearlyAfter(parsed schedule, anchor, after CivilDate) (CivilDate, error) {
 
 	for attempt := 0; attempt < cycleLimit; attempt++ {
 		year := new(big.Int).Add(anchor.Year, new(big.Int).Mul(interval, cycle))
-		var date CivilDate
-		var ok bool
-		if parsed.ordinal != nil {
-			date, ok = nthWeekday(year, parsed.month, parsed.ordinal.ordinal, parsed.ordinal.weekday)
-		} else {
-			date, ok = clampedDay(year, parsed.month, parsed.day), true
+		// Rules are in calendar order except that an ordinal weekday may fall
+		// before a date in the same month, so take the earliest match.
+		var best *CivilDate
+		for _, rule := range parsed.years {
+			var date CivilDate
+			var ok bool
+			if rule.ordinal != nil {
+				date, ok = nthWeekday(year, rule.month, rule.ordinal.ordinal, rule.ordinal.weekday)
+			} else {
+				date, ok = clampedDay(year, rule.month, rule.day), true
+			}
+			if ok && after.Before(date) && (best == nil || date.Before(*best)) {
+				candidate := date
+				best = &candidate
+			}
 		}
-		if ok && after.Before(date) {
-			return date, nil
+		if best != nil {
+			return *best, nil
 		}
 		cycle = new(big.Int).Add(cycle, big.NewInt(1))
 	}

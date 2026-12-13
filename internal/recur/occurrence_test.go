@@ -564,3 +564,15 @@ func mustTemporalDate(t *testing.T, iso string) temporal.Date {
 	}
 	return parsed
 }
+
+// Several yearly dates roll to the next in the set, across the year end.
+func TestYearlyOnSeveralDatesRollsThroughTheSet(t *testing.T) {
+	assertOccurrences(t, "y:02-01,03-01,04-01", "2026-02-01", "2026-02-10",
+		dateList(t, "2026-03-01", "2026-04-01", "2027-02-01", "2027-03-01"))
+	assertNextDate(t, "y:02-01,03-01,04-01", "2026-04-01", "2026-04-01", "2027-02-01")
+	assertOccurrences(t, "2y:01-06,12-24", "2026-01-06", "2026-01-06",
+		dateList(t, "2026-12-24", "2028-01-06", "2028-12-24"))
+	// An ordinal weekday can fall before a date in the same month.
+	assertOccurrences(t, "y:11-28,11:1mon", "2026-01-01", "2026-01-01",
+		dateList(t, "2026-11-02", "2026-11-28", "2027-11-01"))
+}

@@ -43,7 +43,10 @@ func TestRuleMapsOnlyExactEquivalents(t *testing.T) {
 		{"FREQ=YEARLY;BYMONTH=7;BYMONTHDAY=4", false, "y:07-04", ""},
 		{"FREQ=YEARLY;BYMONTH=11;BYDAY=3TH", false, "y:11:3thu", ""},
 		{"FREQ=YEARLY;INTERVAL=2;BYMONTH=11;BYDAY=TH;BYSETPOS=-1", false, "2y:11:lastthu", ""},
-		{"FREQ=YEARLY;BYMONTH=1,7;BYMONTHDAY=1", false, "", "exactly one month"},
+		{"FREQ=YEARLY;BYMONTH=1,7;BYMONTHDAY=1", false, "y:01-01,07-01", ""},
+		{"FREQ=YEARLY;BYMONTH=4,2,3;BYMONTHDAY=1", false, "y:02-01,03-01,04-01", ""},
+		{"FREQ=YEARLY;BYMONTH=11;BYMONTHDAY=1;BYDAY=4TH", false, "y:11-01,11:4thu", ""},
+		{"FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1", false, "", "last day"},
 		{"FREQ=YEARLY;BYWEEKNO=20", false, "", "BYWEEKNO=20"},
 		{"FREQ=HOURLY", false, "", "not hourly"},
 		{"FREQ=DAILY;BYHOUR=9", false, "", "BYHOUR=9"},
@@ -360,5 +363,32 @@ func TestDatesBeforeNineteenHundredAreReportedNotImported(t *testing.T) {
 	if item.Deadline != nil || item.Scheduled != nil || item.Recurrence != nil ||
 		lossLines(item.Losses) != "@due=0001-01-01 (dropped); @defer=1899-12-31 (dropped); @repeat-rule=FREQ=DAILY (dropped)" {
 		t.Fatalf("item %+v\nlosses %s", item, lossLines(item.Losses))
+	}
+}
+
+// daymark GH #2: a yearly repeat on several dates, given as one rule with
+// several months or as one rule per date, is kept instead of reported lost.
+func TestSeveralYearlyDatesAreKept(t *testing.T) {
+	for name, recurrence := range map[string]string{
+		"months": `[{"frequency":"yearly","months_of_year":[2,3,4],"days_of_month":[1]}]`,
+		"rules":  `[{"frequency":"yearly","months_of_year":[4],"days_of_month":[1]},{"frequency":"yearly","months_of_year":[2],"days_of_month":[1]},{"frequency":"yearly","months_of_year":[3],"days_of_month":[1]}]`,
+	} {
+		source := `{"format":"tasks-import/1","items":[{"title":"Fertilize","due":{"date":"2027-02-01"},"recurrence":` + recurrence + `}]}`
+		plan := mustPreview(t, []byte(source), Options{}, Library{})
+		item := plan.Proposal.Items[0]
+		if item.Recurrence == nil || item.Recurrence.Rule != "y:02-01,03-01,04-01" ||
+			strings.Join(item.Recurrence.Next, ",") != "2027-03-01,2027-04-01,2028-02-01" {
+			t.Fatalf("%s: %+v", name, item.Recurrence)
+		}
+		for _, loss := range plan.Proposal.Losses {
+			if strings.Contains(loss.Field, "recurrence") {
+				t.Fatalf("%s: reported %+v", name, loss)
+			}
+		}
+	}
+	// Mixed rules still keep only one, as before.
+	mixed := `{"format":"tasks-import/1","items":[{"title":"A","due":{"date":"2027-02-01"},"recurrence":[{"frequency":"yearly","months_of_year":[2],"days_of_month":[1]},{"frequency":"monthly","days_of_month":[1]}]}]}`
+	if plan := mustPreview(t, []byte(mixed), Options{}, Library{}); plan.Proposal.Items[0].Recurrence != nil {
+		t.Fatal("a yearly and a monthly rule must not merge")
 	}
 }

@@ -18,6 +18,7 @@ import (
 //	m:last,2tue    the last day and the second Tuesday
 //	y:07-04        July 4th
 //	y:11:3thu      the third Thursday of November
+//	y:02-01,03-01  February 1st and March 1st
 //
 // A calendar schedule already advances to the next occurrence after today, so
 // the interval prefixes `.+` and `++` are refused on one; only `+` (advance ONE
@@ -89,6 +90,14 @@ type monthSpec struct {
 	ordinalY bool   // whether the ordinal fields are in use
 }
 
+// yearRule is one date in a yearly schedule: a month and either a day of
+// that month or an ordinal weekday in it.
+type yearRule struct {
+	month   int
+	day     int
+	ordinal *monthSpec
+}
+
 // schedule is a parsed calendar schedule.
 type schedule struct {
 	prefix   string
@@ -96,9 +105,40 @@ type schedule struct {
 	kind     scheduleKind
 	days     []string
 	specs    []monthSpec
-	month    int
-	day      int
-	ordinal  *monthSpec
+	years    []yearRule
+}
+
+// yearKey orders yearly rules: by month, then dates before ordinal weekdays.
+func yearKey(rule yearRule) [4]int {
+	if rule.ordinal != nil {
+		ordinal := rule.ordinal.ordinal
+		if ordinal == lastOrdinal {
+			ordinal = 6
+		}
+		return [4]int{rule.month, 1, ordinal, dayIndex[rule.ordinal.weekday]}
+	}
+	return [4]int{rule.month, 0, rule.day, 0}
+}
+
+func uniqueSortedYears(rules []yearRule) []yearRule {
+	sort.SliceStable(rules, func(left, right int) bool {
+		a, b := yearKey(rules[left]), yearKey(rules[right])
+		for index := range a {
+			if a[index] != b[index] {
+				return a[index] < b[index]
+			}
+		}
+		return false
+	})
+	seen := map[[4]int]bool{}
+	unique := []yearRule{}
+	for _, rule := range rules {
+		if key := yearKey(rule); !seen[key] {
+			seen[key] = true
+			unique = append(unique, rule)
+		}
+	}
+	return unique
 }
 
 // Calendar reports whether a value is a stored calendar schedule in its exact
@@ -275,35 +315,46 @@ func lessKey(left, right [3]int) bool {
 }
 
 func canonicalYearly(prefix string, interval int, body string) (schedule, error) {
+	rules := []yearRule{}
+	for _, part := range strings.Split(body, ",") {
+		rule, err := yearlyRule(part)
+		if err != nil {
+			return schedule{}, err
+		}
+		rules = append(rules, rule)
+	}
+	return schedule{prefix: prefix, interval: interval, kind: yearly, years: uniqueSortedYears(rules)}, nil
+}
+
+func yearlyRule(body string) (yearRule, error) {
 	if match := yearlyDate.FindStringSubmatch(body); match != nil {
 		month, _ := strconv.Atoi(match[1])
 		day, _ := strconv.Atoi(match[2])
 		if month < 1 || month > 12 || !validDate(2024, month, day) {
-			return schedule{}, fmt.Errorf("invalid yearly date: %s", rubyInspect(body))
+			return yearRule{}, fmt.Errorf("invalid yearly date: %s", rubyInspect(body))
 		}
-		return schedule{prefix: prefix, interval: interval, kind: yearly, month: month, day: day}, nil
+		return yearRule{month: month, day: day}, nil
 	}
 	if match := yearlyOrdinal.FindStringSubmatch(body); match != nil {
 		month, _ := strconv.Atoi(match[1])
 		if month < 1 || month > 12 {
-			return schedule{}, fmt.Errorf("invalid month: %s", rubyInspect(match[1]))
+			return yearRule{}, fmt.Errorf("invalid month: %s", rubyInspect(match[1]))
 		}
 		weekday, known := dayAliases[match[3]]
 		if !known {
-			return schedule{}, fmt.Errorf("unknown day of week: %s", rubyInspect(match[3]))
+			return yearRule{}, fmt.Errorf("unknown day of week: %s", rubyInspect(match[3]))
 		}
 		ordinal := lastOrdinal
 		if match[2] != "last" {
 			parsed, err := strconv.Atoi(match[2])
 			if err != nil || parsed < 1 || parsed > 5 {
-				return schedule{}, fmt.Errorf(`ordinal weekdays run from 1 to 5 or "last": %s`, rubyInspect(body))
+				return yearRule{}, fmt.Errorf(`ordinal weekdays run from 1 to 5 or "last": %s`, rubyInspect(body))
 			}
 			ordinal = parsed
 		}
-		return schedule{prefix: prefix, interval: interval, kind: yearly, month: month,
-			ordinal: &monthSpec{ordinal: ordinal, weekday: weekday, ordinalY: true}}, nil
+		return yearRule{month: month, ordinal: &monthSpec{ordinal: ordinal, weekday: weekday, ordinalY: true}}, nil
 	}
-	return schedule{}, fmt.Errorf(`unrecognized yearly rule: %s (use "y:07-04" or "y:11:3thu")`, rubyInspect(body))
+	return yearRule{}, fmt.Errorf(`unrecognized yearly rule: %s (use "y:07-04", "y:11:3thu" or "y:02-01,03-01")`, rubyInspect(body))
 }
 
 func validDate(year, month, day int) bool {
@@ -329,11 +380,14 @@ func canonicalString(parsed schedule) string {
 		}
 		return parsed.prefix + count + "m:" + strings.Join(rules, ",")
 	default:
-		body := fmt.Sprintf("%02d-%02d", parsed.month, parsed.day)
-		if parsed.ordinal != nil {
-			body = fmt.Sprintf("%02d:%s", parsed.month, specString(*parsed.ordinal))
+		rules := make([]string, len(parsed.years))
+		for index, rule := range parsed.years {
+			rules[index] = fmt.Sprintf("%02d-%02d", rule.month, rule.day)
+			if rule.ordinal != nil {
+				rules[index] = fmt.Sprintf("%02d:%s", rule.month, specString(*rule.ordinal))
+			}
 		}
-		return parsed.prefix + count + "y:" + body
+		return parsed.prefix + count + "y:" + strings.Join(rules, ",")
 	}
 }
 
@@ -427,12 +481,16 @@ func humanizeYearly(parsed schedule) string {
 	if parsed.interval != 1 {
 		lead = fmt.Sprintf("every %d years on", parsed.interval)
 	}
-	if parsed.ordinal != nil {
-		return fmt.Sprintf("%s the %s %s of %s", lead,
-			ordinalWord(parsed.ordinal.ordinal), dayFull[dayIndex[parsed.ordinal.weekday]],
-			monthFull[parsed.month-1])
+	words := make([]string, len(parsed.years))
+	for index, rule := range parsed.years {
+		if rule.ordinal != nil {
+			words[index] = fmt.Sprintf("the %s %s of %s", ordinalWord(rule.ordinal.ordinal),
+				dayFull[dayIndex[rule.ordinal.weekday]], monthFull[rule.month-1])
+		} else {
+			words[index] = fmt.Sprintf("%s %d", monthFull[rule.month-1], rule.day)
+		}
 	}
-	return fmt.Sprintf("%s %s %d", lead, monthFull[parsed.month-1], parsed.day)
+	return lead + " " + joinWords(words)
 }
 
 func joinWords(words []string) string {

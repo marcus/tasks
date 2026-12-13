@@ -342,10 +342,12 @@ once.
 | numbered weekday in the month | `m:2tue`, `m:lastfri` |
 | a date in the year | `y:07-04` |
 | numbered weekday in one month of the year | `y:11:3thu` |
+| several dates in the year: several months, or one yearly rule per date with the same interval | `y:02-01,03-01,04-01` |
 
 Not representable, and reported: an end to the repeat (after N times, or
 until a date; the repeat is kept and the end is the loss), several rules on
-one task, hourly or finer repeats, week-of-year and day-of-year rules, days
+one task other than yearly rules that merge as above, the last day of a month
+in a yearly rule, hourly or finer repeats, week-of-year and day-of-year rules, days
 counted back from the end of the month other than the last, "last weekday"
 style positions among several days, weeks that start on a day other than
 Monday for a multi-week repeat on several days, and a calendar repeat counted

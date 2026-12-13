@@ -313,3 +313,34 @@ func TestCalendarPredicateSeparatesTheTwoShapes(t *testing.T) {
 		t.Fatal("an interval cookie is not a calendar schedule")
 	}
 }
+
+// -- yearly schedules on several dates (daymark GH #2) -----------------------
+
+func TestYearlyScheduleOnSeveralDates(t *testing.T) {
+	parseTable(t, map[string]string{
+		"y:02-01,03-01,04-01": "y:02-01,03-01,04-01",
+		"y:04-01,02-01,03-01": "y:02-01,03-01,04-01",
+		"y:03-01,03-01":       "y:03-01",
+		"y:11:4thu,11-01":     "y:11-01,11:4thu",
+		"2y:12-24,01-06":      "2y:01-06,12-24",
+		"+y:01-01,07-01":      "+y:01-01,07-01",
+		// Natural phrases name each date.
+		"every year on feb 1, mar 1 and apr 1":    "y:02-01,03-01,04-01",
+		"yearly on 1 april and 1 february":        "y:02-01,04-01",
+		"every 2 years on july 4 and december 25": "2y:07-04,12-25",
+	})
+	for value, want := range map[string]string{
+		"y:02-01,03-01,04-01": "yearly on February 1, March 1 and April 1",
+		"y:11-01,11:4thu":     "yearly on November 1 and the 4th Thursday of November",
+	} {
+		if got := Humanize(value); got == nil || *got != want {
+			t.Fatalf("Humanize(%q) = %v, want %q", value, got, want)
+		}
+	}
+	if got := Parse("y:02-01,", ".+"); got.Error == "" {
+		t.Fatal("an empty rule must be refused")
+	}
+	if got := Parse("y:02-30,03-01", ".+"); got.Error == "" {
+		t.Fatal("an impossible date must be refused")
+	}
+}

@@ -202,22 +202,60 @@ func (r rule) cookie() (string, string) {
 		}
 		return interval + "m:" + strings.Join(specs, ","), ""
 	default:
-		if len(r.byMonth) != 1 {
-			return "", "a yearly repeat must name exactly one month"
+		if len(r.byMonth) == 0 {
+			return "", "a yearly repeat must name its month"
 		}
 		specs, reason := r.monthSpecs()
 		if reason != "" {
 			return "", reason
 		}
-		if len(specs) != 1 || specs[0] == "last" {
-			return "", "a yearly repeat must name one day or one numbered weekday"
+		if len(specs) == 0 {
+			return "", "a yearly repeat must name a day or a numbered weekday"
 		}
-		month := fmt.Sprintf("%02d", r.byMonth[0])
-		if day, err := strconv.Atoi(specs[0]); err == nil {
-			return interval + "y:" + month + "-" + fmt.Sprintf("%02d", day), ""
+		// Every named month on every named day: BYMONTH=2,3,4;BYMONTHDAY=1 is
+		// the 1st of February, March and April.
+		bodies := []string{}
+		for _, number := range r.byMonth {
+			month := fmt.Sprintf("%02d", number)
+			for _, spec := range specs {
+				if spec == "last" {
+					return "", "a yearly repeat on the last day of a month has no equivalent"
+				}
+				if day, err := strconv.Atoi(spec); err == nil {
+					bodies = append(bodies, month+"-"+fmt.Sprintf("%02d", day))
+				} else {
+					bodies = append(bodies, month+":"+spec)
+				}
+			}
 		}
-		return interval + "y:" + month + ":" + specs[0], ""
+		return interval + "y:" + strings.Join(bodies, ","), ""
 	}
+}
+
+// mergedYearly joins several plain yearly rules with one interval into one
+// schedule on all their dates, as Reminders and Things give one per date.
+func mergedYearly(rules []rule) (string, bool) {
+	if len(rules) < 2 {
+		return "", false
+	}
+	bodies := []string{}
+	for _, entry := range rules {
+		if entry.frequency != "yearly" || entry.interval != rules[0].interval || entry.fromCompletion ||
+			entry.until != "" || entry.count > 0 {
+			return "", false
+		}
+		cookie, reason := entry.cookie()
+		_, body, found := strings.Cut(cookie, "y:")
+		if reason != "" || !found || strings.HasPrefix(cookie, "++") {
+			return "", false
+		}
+		bodies = append(bodies, body)
+	}
+	interval := ""
+	if rules[0].interval != 1 {
+		interval = strconv.Itoa(rules[0].interval)
+	}
+	return interval + "y:" + strings.Join(bodies, ","), true
 }
 
 // monthSpecs is the day-of-month half shared by monthly and yearly rules: a
@@ -332,6 +370,10 @@ func (p *parser) applyRules(item *node, field string, rules []rule, more int) {
 		source += " + " + strconv.Itoa(more) + " more"
 	}
 	if len(rules) > 1 {
+		if cookie, ok := mergedYearly(rules); ok && more == 0 {
+			p.setRecurrence(item, field, source, cookie)
+			return
+		}
 		item.lose(LostRepeatMultiple, field, source, LossDropped, "one repeat is kept per task; this one has several")
 		return
 	}
