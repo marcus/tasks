@@ -344,3 +344,27 @@ func TestYearlyScheduleOnSeveralDates(t *testing.T) {
 		t.Fatal("an impossible date must be refused")
 	}
 }
+
+// daymark GH #31: a run of ordinals before one weekday is a weekday each.
+func TestOrdinalRunsBeforeOneWeekday(t *testing.T) {
+	parseTable(t, map[string]string{
+		"every month on the first and third monday":    "m:1mon,3mon",
+		"every 2nd and 4th tuesday":                    "m:2tue,4tue",
+		"every first and last friday":                  "m:1fri,lastfri",
+		"first and third monday of the month":          "m:1mon,3mon",
+		"the 2nd and 4th tuesday of every month":       "m:2tue,4tue",
+		"every month on the 1st monday and 3rd monday": "m:1mon,3mon",
+		"the 1st and 15th":                             "m:1,15",
+	})
+	for value, want := range map[string]string{
+		"m:1,3mon":      "monthly on day 1 and the 3rd Monday",
+		"m:1,last,2tue": "monthly on day 1, the last day and the 2nd Tuesday",
+		"m:last,2tue":   "monthly on the last day and 2nd Tuesday",
+		"m:1mon,3mon":   "monthly on the 1st Monday and 3rd Monday",
+		"m:1,15":        "monthly on the 1st and 15th",
+	} {
+		if got := Humanize(value); got == nil || *got != want {
+			t.Errorf("Humanize(%q) = %v, want %q", value, got, want)
+		}
+	}
+}

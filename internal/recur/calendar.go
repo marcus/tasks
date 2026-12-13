@@ -458,9 +458,31 @@ func humanizeMonthly(parsed schedule) string {
 	if parsed.interval != 1 {
 		lead = fmt.Sprintf("every %d months on", parsed.interval)
 	}
+	// Only a plain day number beside an ordinal weekday reads ambiguously.
+	days, weekdays := false, false
+	for _, spec := range parsed.specs {
+		days = days || (!spec.ordinalY && !spec.last)
+		weekdays = weekdays || spec.ordinalY
+	}
+	mixed := days && weekdays
 	words := make([]string, len(parsed.specs))
 	for index, spec := range parsed.specs {
 		words[index] = humanizeSpec(spec)
+		// Days of the month beside ordinal weekdays are named as days, so
+		// "m:1,3mon" can't read as the 1st and 3rd Monday.
+		if mixed {
+			switch {
+			case spec.ordinalY:
+				words[index] = "the " + words[index]
+			case spec.last:
+				words[index] = "the last day"
+			default:
+				words[index] = fmt.Sprintf("day %d", spec.day)
+			}
+		}
+	}
+	if mixed {
+		return lead + " " + joinWords(words)
 	}
 	return lead + " the " + joinWords(words)
 }

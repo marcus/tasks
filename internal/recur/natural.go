@@ -198,6 +198,13 @@ func naturalMonthly(spec []string, interval int, monthlyHint bool, echo string) 
 		}
 
 		if match := ordinalToken.FindStringSubmatch(token); match != nil {
+			// "first and third monday": a run of ordinals before one weekday
+			// applies that weekday to each of them, as people say it.
+			if run, _, ok := ordinalRunBeforeWeekday(spec, index); ok {
+				specs = append(specs, run...)
+				index += len(run) + 1
+				continue
+			}
 			ordinal, isLast := readOrdinal(match[1])
 			switch {
 			case next == "day":
@@ -387,4 +394,28 @@ func naturalYearlySet(spec []string, positions []int, interval int, echo string)
 		rules = append(rules, parsed.years...)
 	}
 	return built(schedule{prefix: "", interval: interval, kind: yearly, years: uniqueSortedYears(rules)})
+}
+
+// ordinalRunBeforeWeekday reads two or more ordinals starting at index and
+// followed by a weekday ("#1 #3 monday", "#2 #4 tuesday", "#1 last friday"),
+// returning one ordinal-weekday rule per ordinal. Every ordinal must be one a
+// weekday can take (1–5 or last); otherwise the run is not one.
+func ordinalRunBeforeWeekday(spec []string, index int) ([]monthSpec, string, bool) {
+	end := index
+	for end < len(spec) && ordinalToken.MatchString(spec[end]) {
+		end++
+	}
+	if end-index < 2 || end >= len(spec) || dayAliases[spec[end]] == "" {
+		return nil, "", false
+	}
+	weekday := dayAliases[spec[end]]
+	run := []monthSpec{}
+	for _, token := range spec[index:end] {
+		ordinal, isLast := readOrdinal(ordinalToken.FindStringSubmatch(token)[1])
+		if !isLast && (ordinal < 1 || ordinal > 5) {
+			return nil, "", false
+		}
+		run = append(run, ordinalWeekdaySpec(ordinal, isLast, weekday))
+	}
+	return run, weekday, true
 }
