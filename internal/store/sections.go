@@ -107,10 +107,20 @@ func (s *Store) RemoveEmptySectionAt(id, expected string) MutationResult {
 			result = MutationResult{Status: MutationStale}
 			return nil
 		}
+		// Everything is decided here, under the lock, on a file that checks
+		// clean: a malformed line would otherwise be skipped and lost.
+		if reason, ok := s.createPreflightFailure(); !ok {
+			result = MutationResult{Status: MutationStoreInvalid, Errors: []string{reason}}
+			return nil
+		}
 		records := record.CloneAll(freshRecords(s.org))
 		index := sectionIndex(records, id)
 		if index < 0 {
 			result = MutationResult{Status: MutationNotFound}
+			return nil
+		}
+		if refusal := protectedSection(records[index]); refusal != "" {
+			result = MutationResult{Status: MutationConflict, Errors: []string{refusal}}
 			return nil
 		}
 		if end := subtreeEnd(records, index); end != index+1 {
@@ -145,11 +155,25 @@ func (s *Store) MoveSectionAt(id, targetID string, after bool, expected string) 
 			result = MutationResult{Status: MutationStale}
 			return nil
 		}
+		if reason, ok := s.createPreflightFailure(); !ok {
+			result = MutationResult{Status: MutationStoreInvalid, Errors: []string{reason}}
+			return nil
+		}
 		records := record.CloneAll(freshRecords(s.org))
 		index := sectionIndex(records, id)
 		target := sectionIndex(records, targetID)
-		if index < 0 || target < 0 {
+		if index < 0 {
 			result = MutationResult{Status: MutationNotFound}
+			return nil
+		}
+		if refusal := protectedSection(records[index]); refusal != "" {
+			result = MutationResult{Status: MutationConflict, Errors: []string{refusal}}
+			return nil
+		}
+		if target < 0 {
+			message := "no section " + rubyInspectText(targetID) + " to move beside"
+			result = MutationResult{Status: MutationInvalid, Errors: []string{message},
+				FieldErrors: map[string][]string{"target": {message}}}
 			return nil
 		}
 		if id == targetID || records[index].String("parent") != records[target].String("parent") {
@@ -165,6 +189,11 @@ func (s *Store) MoveSectionAt(id, targetID string, after bool, expected string) 
 		if after {
 			at = subtreeEnd(rest, at)
 		}
+		if at == index {
+			// Already there: no write, so no history entry and redo survives.
+			result = MutationResult{Status: MutationNoChange, TouchedIDs: []string{id}}
+			return nil
+		}
 		records = spliceAt(rest, at, moved)
 		result = s.commit(before, records, "move section: "+moved[0].String("title"), "")
 		if result.Status == MutationOK {
@@ -176,4 +205,20 @@ func (s *Store) MoveSectionAt(id, targetID string, after bool, expected string) 
 		return mutationUnavailable(err)
 	}
 	return result
+}
+
+// protectedSection is why a section may not be moved or removed: the Inbox and
+// the Projects heading are structural. Checked under the write lock, so a
+// rename elsewhere between a caller's read and this write can't slip past.
+func protectedSection(section record.Record) string {
+	if section.Truthy("parent") {
+		return ""
+	}
+	switch strings.ToLower(rubyStrip(section.String("title"))) {
+	case "inbox":
+		return "The Inbox is where unfiled captures land; it cannot be renamed, moved, removed, closed, or archived."
+	case "projects":
+		return "The Projects heading holds every project; it cannot be renamed, moved, removed, closed, or archived."
+	}
+	return ""
 }

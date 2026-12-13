@@ -170,7 +170,9 @@ func (s *Store) CreateProjectAt(title, expected string) MutationResult {
 		}
 
 		for _, parsed := range records {
-			if parsed.String("type") == "section" && parsed.String("parent") == rootID &&
+			// Projects and top-level areas share one ref namespace.
+			parent := parsed.String("parent")
+			if parsed.String("type") == "section" && (parent == rootID || (parent == "" && parsed.String("id") != rootID)) &&
 				strings.EqualFold(rubyStrip(parsed.String("title")), title) {
 				message := "a project or area named " + rubyInspectText(title) + " already exists"
 				result = MutationResult{

@@ -92,15 +92,17 @@ func (s *surfaceContext) projectCreate(args []string) int {
 		return 0
 	}
 
+	// Both kinds go through the application, which checks the title against
+	// every project and area, as HTTP does.
+	app, _, status := s.projectApplication()
+	if status != 0 {
+		return status
+	}
 	var result store.MutationResult
 	if flags["--area"] {
-		app, _, status := s.projectApplication()
-		if status != 0 {
-			return status
-		}
 		result = app.CreateArea(title, nil).MutationResult
 	} else {
-		result = s.writeStore().CreateProject(title)
+		result = app.CreateProject(title, nil).MutationResult
 	}
 	if result.Status == store.MutationInvalid {
 		fmt.Fprintln(os.Stderr, defaultText(result.FirstError(), "invalid project title"))
@@ -495,10 +497,10 @@ func projectCandidates(queries *taskquery.Queries) []taskquery.ProjectView {
 	for _, view := range views {
 		seen[view.ID] = true
 	}
-	// An empty area is named too, so a new one can be renamed, moved or
-	// removed; one holding only finished work still is not.
+	// Every area is named, empty or holding only finished work, so a ref
+	// reaches the section a person means rather than a longer namesake.
 	for _, view := range queries.ProjectsInFileOrder() {
-		if _, resolves := queries.ProjectView(view.ID); resolves && !seen[view.ID] {
+		if !seen[view.ID] {
 			seen[view.ID] = true
 			views = append(views, view)
 		}
@@ -512,6 +514,13 @@ func projectCandidates(queries *taskquery.Queries) []taskquery.ProjectView {
 }
 
 func (s *surfaceContext) resolveProject(args []string, action, ref string) (taskquery.ProjectView, int) {
+	return s.resolveProjectRef(args, action, ref, false)
+}
+
+// resolveProjectRef is resolveProject; with structural set, the Inbox and the
+// Projects heading resolve too, so a move or removal naming one is refused
+// for what it is instead of matching a longer title such as "Projects for fall".
+func (s *surfaceContext) resolveProjectRef(args []string, action, ref string, structural bool) (taskquery.ProjectView, int) {
 	if strings.TrimSpace(ref) == "" {
 		return taskquery.ProjectView{}, abort("missing <ref>")
 	}
@@ -523,6 +532,16 @@ func (s *surfaceContext) resolveProject(args []string, action, ref string) (task
 		return taskquery.ProjectView{}, abort("task file is invalid — run `tasks check`")
 	}
 	views := projectCandidates(queries)
+	if structural {
+		for _, section := range queries.Sections() {
+			if role, found := queries.SectionKind(section.ID); found &&
+				(role == taskquery.SectionInbox || role == taskquery.SectionProjectsRoot) {
+				if view, ok := queries.SectionView(section.ID); ok {
+					views = append(views, view)
+				}
+			}
+		}
+	}
 
 	if match := projectLineRef.FindStringSubmatch(strings.TrimSpace(ref)); match != nil {
 		line, _ := strconv.Atoi(match[1])
@@ -542,9 +561,17 @@ func (s *surfaceContext) resolveProject(args []string, action, ref string) (task
 
 	want := strings.ToLower(strings.TrimSpace(ref))
 	matches := []taskquery.ProjectView{}
+	// An exact title wins over longer titles that contain it.
 	for _, view := range views {
-		if strings.Contains(strings.ToLower(view.Title), want) {
+		if strings.ToLower(strings.TrimSpace(view.Title)) == want {
 			matches = append(matches, view)
+		}
+	}
+	if len(matches) == 0 {
+		for _, view := range views {
+			if strings.Contains(strings.ToLower(view.Title), want) {
+				matches = append(matches, view)
+			}
 		}
 	}
 	switch len(matches) {
@@ -640,7 +667,7 @@ func (s *surfaceContext) projectMove(args []string) int {
 	if len(rest) != 1 || hasBefore == hasAfter {
 		return abort(usage)
 	}
-	view, status := s.resolveProject(args, "project move", rest[0])
+	view, status := s.resolveProjectRef(args, "project move", rest[0], true)
 	if status != 0 {
 		return status
 	}
@@ -656,6 +683,14 @@ func (s *surfaceContext) projectMove(args []string) int {
 	where := "before"
 	if after {
 		where = "after"
+	}
+	if refusal := s.sectionRefusalText(args, "project move", view.ID, "move"); refusal != "" {
+		fmt.Fprintln(os.Stderr, refusal)
+		return 1
+	}
+	if target.ID == view.ID || target.ParentID != view.ParentID {
+		fmt.Fprintln(os.Stderr, "a project or area moves before or after another one in the same place")
+		return 1
 	}
 	if flags["--dry-run"] {
 		out(`would move "` + view.Title + `" ` + where + ` "` + target.Title + `"`)
@@ -683,9 +718,21 @@ func (s *surfaceContext) projectRemove(args []string) int {
 	if len(rest) != 1 || strings.TrimSpace(rest[0]) == "" {
 		return abort("usage: tasks project remove <ref>")
 	}
-	view, status := s.resolveProject(args, "project remove", rest[0])
+	view, status := s.resolveProjectRef(args, "project remove", rest[0], true)
 	if status != 0 {
 		return status
+	}
+	if refusal := s.sectionRefusalText(args, "project remove", view.ID, "remove"); refusal != "" {
+		fmt.Fprintln(os.Stderr, refusal)
+		return 1
+	}
+	queries, status := s.readQueries(args, "project remove")
+	if status != 0 {
+		return status
+	}
+	if !queries.SectionEmpty(view.ID) {
+		fmt.Fprintln(os.Stderr, "only an empty project or area can be removed; move or archive what it holds first")
+		return 1
 	}
 	if flags["--dry-run"] {
 		out(`would remove "` + view.Title + `"`)
@@ -706,4 +753,18 @@ func (s *surfaceContext) projectRemove(args []string) int {
 	}
 	out(`removed "` + view.Title + `"`)
 	return 0
+}
+
+// sectionRefusalText is why a section action is refused for this section's
+// structural role (the Inbox, the Projects heading), or "".
+func (s *surfaceContext) sectionRefusalText(args []string, action, id, verb string) string {
+	queries, status := s.readQueries(args, action)
+	if status != 0 {
+		return "could not read the task list"
+	}
+	role, found := queries.SectionKind(id)
+	if !found {
+		return ""
+	}
+	return taskquery.SectionActionRefusal(role, verb)
 }

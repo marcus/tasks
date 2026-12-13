@@ -170,7 +170,7 @@ func (q *Queries) ProjectView(id string) (ProjectView, bool) {
 	// only finished work, or closed itself, does not.
 	if q.areaCandidate(section, root, hasRoot) {
 		view := q.buildProjectView(section, "area")
-		if view.OpenCount > 0 || (!view.HasClosed && q.emptySection(stringOf(section, "id"))) {
+		if view.OpenCount > 0 || (!view.HasClosed && q.SectionEmpty(stringOf(section, "id"))) {
 			return view, true
 		}
 	}
@@ -433,9 +433,9 @@ func sortProjects(views []ProjectView) []ProjectView {
 	return sorted
 }
 
-// emptySection reports whether nothing at all, task or section, has the
-// section as its parent.
-func (q *Queries) emptySection(id string) bool {
+// SectionEmpty reports whether nothing at all, task or section, has the
+// section as its parent: the only kind of section that may be removed.
+func (q *Queries) SectionEmpty(id string) bool {
 	for _, parsed := range q.snapshot.LiveRecords() {
 		if stringOf(parsed, "parent") == id {
 			return false

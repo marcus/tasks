@@ -95,3 +95,35 @@ func TestAreaTitlesFollowTheProjectRules(t *testing.T) {
 	}
 
 }
+
+// Review of GH #4: protections hold under the write lock, a missing anchor is
+// named, and a move that changes nothing keeps redo.
+func TestAreaWritesRefuseUnsafeOrPointlessChanges(t *testing.T) {
+	h := newProjectHarness(t)
+	missing := h.json("POST", "/api/v1/projects/"+pfxSite+"/move", `{"after":"ffff0001"}`, nil)
+	assertStatus(t, missing, 422)
+	if !strings.Contains(missing.Body, "ffff0001") {
+		t.Fatalf("missing anchor not named: %s", missing.Body)
+	}
+
+	// Make a redo entry, then a move into the place a project already holds.
+	assertStatus(t, h.json("PATCH", "/api/v1/projects/"+pfxReno, `{"title":"Kitchen"}`, nil), 200)
+	assertStatus(t, h.json("POST", "/api/v1/history/undo", `{"store_revision":"`+h.storeRevision()+`"}`, nil), 200)
+	before := string(h.storeBytes())
+	assertStatus(t, h.json("POST", "/api/v1/projects/"+pfxSite+"/move", `{"before":"`+pfxReno+`"}`, nil), 200)
+	if string(h.storeBytes()) != before {
+		t.Fatal("an unchanged move rewrote the file")
+	}
+	redo := h.json("POST", "/api/v1/history/redo", `{"store_revision":"`+h.storeRevision()+`"}`, nil)
+	assertStatus(t, redo, 200)
+	if h.recordFor("Kitchen") == nil {
+		t.Fatal("an unchanged move discarded redo")
+	}
+
+	// A file that no longer checks clean is never edited by a move or removal.
+	h.writeStore(projectsFixture + "{not json}\n")
+	assertStatus(t, h.do(request{method: "DELETE", path: "/api/v1/projects/" + pfxEmpty}), 503)
+	if !strings.Contains(string(h.storeBytes()), "{not json}") {
+		t.Fatal("a malformed line was dropped")
+	}
+}

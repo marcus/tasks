@@ -904,20 +904,39 @@ func (s *Server) createProject(request *http.Request, requestID string) (respons
 		// store defect either way; answering 201 without a resource is worse.
 		return response{}, errorOf(503, "unavailable")
 	}
-	read := s.options.App.ProjectResult(id, operation)
-	if !read.OK() {
-		return response{}, projectReadFailure(read.Status, firstReadMessage(read.Errors))
+	view, revision, found := s.projectFromOutcome(outcome, id)
+	if !found {
+		read := s.options.App.ProjectResult(id, operation)
+		if !read.OK() {
+			return response{}, projectReadFailure(read.Status, firstReadMessage(read.Errors))
+		}
+		view, revision = read.Data, read.StoreRevision
 	}
 	w := jsonout.New()
-	writeSuccess(w, func(w *jsonout.Writer) { writeProject(w, read.Data) }, read.StoreRevision)
+	writeSuccess(w, func(w *jsonout.Writer) { writeProject(w, view) }, revision)
 	return response{
 		status: 201,
 		headers: map[string]string{
 			"location": "/api/v1/projects/" + id,
-			"etag":     etag(read.StoreRevision),
+			"etag":     etag(revision),
 		},
 		body: w.Bytes(),
 	}, nil
+}
+
+// projectFromOutcome reads a section from the snapshot the write itself
+// produced, so the response and its revision can't describe a later writer's
+// state (an undo pinned to that revision would revert their change).
+func (s *Server) projectFromOutcome(outcome application.Outcome, id string) (taskquery.ProjectView, string, bool) {
+	if outcome.ReadSnapshot == nil || outcome.StoreRevision == "" {
+		return taskquery.ProjectView{}, "", false
+	}
+	queries := taskquery.New(outcome.ReadSnapshot, s.options.TemporalContext(), s.options.QueryOptions...)
+	view, found := queries.ProjectView(id)
+	if !found {
+		view, found = queries.SectionView(id)
+	}
+	return view, outcome.StoreRevision, found
 }
 
 // renameProject replaces a project or area section's title.
@@ -1571,5 +1590,9 @@ func (s *Server) moveProject(request *http.Request, id, requestID string) (respo
 	if err := s.projectMutationFailure(outcome, id); err != nil {
 		return response{}, err
 	}
+	if view, revision, found := s.projectFromOutcome(outcome, id); found {
+		return projectResponse(view, revision), nil
+	}
+	// An unchanged move wrote nothing, so a fresh read describes it exactly.
 	return s.projectAfterMutation(id, operation, func() taskquery.ProjectView { return taskquery.ProjectView{ID: id} })
 }

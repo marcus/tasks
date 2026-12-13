@@ -64,3 +64,38 @@ func TestCLIAreasCreateMoveAndRemove(t *testing.T) {
 		t.Fatalf("order after undo %s", got)
 	}
 }
+
+// Review of GH #4: the CLI names the section a person means, refuses the
+// structural ones, checks titles like HTTP, and dry runs tell the truth.
+func TestCLIAreaRefsAndRefusals(t *testing.T) {
+	dir := seedStore(t, projectLifecycleFixture+`{"type":"section","id":"aaaa0008","parent":"aaaa0001","title":"Projects for fall"}
+{"type":"section","id":"aaaa0005","title":"Done pile"}
+{"type":"task","id":"aaaa0006","parent":"aaaa0005","state":"DONE","title":"Old","closed":"2026-07-01"}
+{"type":"section","id":"aaaa0007","title":"Done pile 2"}
+`)
+	if checked := runCLI(t, dir, "check"); checked.status != 0 {
+		t.Fatalf("fixture invalid: %#v", checked)
+	}
+	before, _ := os.ReadFile(filepath.Join(dir, "tasks.jsonl"))
+	for _, args := range [][]string{
+		{"project", "remove", "Done pile"},
+		{"project", "remove", "Projects"},
+		{"project", "remove", "Done pile", "--dry-run"},
+		{"project", "move", "Projects", "--after", "Done pile"},
+		{"project", "move", "Active project", "--after", "Done pile", "--dry-run"},
+		{"project", "create", "done PILE"},
+	} {
+		if result := runCLI(t, dir, args...); result.status == 0 {
+			t.Errorf("%v succeeded: %#v", args, result)
+		}
+	}
+	if after, _ := os.ReadFile(filepath.Join(dir, "tasks.jsonl")); string(after) != string(before) {
+		t.Fatal("a refused command changed the file")
+	}
+	if moved := runCLI(t, dir, "project", "move", "Done pile", "--after", "Done pile 2"); moved.status != 0 {
+		t.Fatalf("a finished-only area must still move: %#v", moved)
+	}
+	if removed := runCLI(t, dir, "project", "remove", "Done pile 2"); removed.status != 0 {
+		t.Fatalf("remove exact: %#v", removed)
+	}
+}
