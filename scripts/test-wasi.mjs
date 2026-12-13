@@ -1,5 +1,7 @@
 // Exercise the compiled --stdio command with a private temporary directory.
 // node scripts/test-wasi.mjs /path/to/tasks.wasm
+// Build the module as docs/api/stdio.md says, with -tags timetzdata: the import
+// checks below fail when the zone database is missing.
 import assert from 'node:assert/strict';
 import { closeSync, copyFileSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -72,6 +74,11 @@ try {
   assert.ok(!preview.modes.includes(2));
   assert.equal(preview.body.data.format, 'todoist');
   assert.equal(preview.body.data.counts.items, 11);
+  // Zones resolve as they do natively: a timed date keeps its IANA zone, and
+  // no item says its zone is unknown.
+  const seeds = preview.body.data.items.find(item => item.title === 'Order seeds');
+  assert.deepEqual(seeds.scheduled, {date:'2027-03-15', time:'09:30', timezone:'Europe/London'});
+  assert.ok(preview.body.data.items.every(item => item.warnings.every(warning => warning.code !== 'unknown_timezone')));
   assert.deepEqual(readFileSync(file('tasks.jsonl')), library);
   const apply = {method:'POST', path:'/api/v1/imports', body:{source, token:preview.body.data.token}};
   assert.equal(request(apply, false).status, 503);
