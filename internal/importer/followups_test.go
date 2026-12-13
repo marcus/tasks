@@ -524,7 +524,7 @@ func TestAnOverLimitFileIsRefusedWithoutBeingReadIntoMemory(t *testing.T) {
 					t.Fatalf("plan %+v", plan)
 				}
 			}
-			if bytes > ceiling {
+			if bytes > ceiling && !raceDetector {
 				t.Fatalf("allocated %d bytes, ceiling %d", bytes, ceiling)
 			}
 		})
@@ -588,7 +588,7 @@ func TestFiveThousandTasksStayWithinTheirMemory(t *testing.T) {
 		t.Fatalf("refusal %+v", refusal)
 	}
 	t.Logf("%d bytes of source, %d items: %.1f MB allocated to read and plan", len(text), len(plan.Proposal.Items), float64(bytes)/(1<<20))
-	if bytes > 96<<20 {
+	if bytes > 96<<20 && !raceDetector {
 		t.Fatalf("allocated %d bytes for a legitimate file", bytes)
 	}
 }
