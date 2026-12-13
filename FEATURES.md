@@ -143,6 +143,11 @@ the human-readable tour of that contract.
 - What Tasks reads under an assumption says so on the item: a Todoist time
   pinned to the account's zone, a repeat counted from another date, a
   repeat on the 31st in a shorter month.
+- Every loss and warning has a stable code an app can map to its own
+  words, and the proposal says where the imported tasks will show: in the
+  Inbox, or by date.
+- A UTF-16 export with a byte order mark is read by `tasks import` as the
+  same text in UTF-8.
 - A file over a limit is refused as it is read, so an oversized or hostile
   file costs little memory on a phone or in a browser.
 - Reads Todoist CSV, iCalendar to-dos, any CSV with a header row, Markdown

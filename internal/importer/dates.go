@@ -109,7 +109,7 @@ func (p *parser) readISO(item *node, field, text string) (*When, bool) {
 		}
 		utc := instant.UTC()
 		when = &When{Date: temporal.DateOf(utc).ISO(), Time: utc.Format("15:04"), Timezone: "UTC"}
-		item.lose(field, text, LossChanged,
+		item.lose(LostUTCOffset, field, text, LossChanged,
 			"a UTC offset is not a time zone; the same instant is stored in UTC")
 	}
 	return when, true
@@ -118,7 +118,7 @@ func (p *parser) readISO(item *node, field, text string) (*When, bool) {
 // dropSeconds reports a time stored without its seconds: Tasks keeps times to
 // the minute.
 func dropSeconds(item *node, field, original string) {
-	item.lose(field, original, LossChanged, "Tasks keeps times to the minute; the seconds are not kept")
+	item.lose(LostSeconds, field, original, LossChanged, "times are kept to the minute; the seconds are not kept")
 }
 
 func normalOffset(offset string) string {
@@ -139,7 +139,7 @@ func (p *parser) zone(item *node, field string, when *When, zone string) {
 	id, err := timezones.Get(zone)
 	if err != nil {
 		item.warn(WarnUnknownTimezone, field, zone,
-			"time zone \""+quoted(zone)+"\" is not one Tasks knows; "+when.Time+" is kept as a floating time")
+			"time zone \""+quoted(zone)+"\" is not a known zone; "+when.Time+" is kept as a floating time")
 		return
 	}
 	when.Timezone = id
@@ -154,11 +154,11 @@ func (p *parser) settle(item *node, field, original string, when *When) *When {
 	}
 	date, ok := temporal.ParseDate(when.Date)
 	if !ok {
-		item.lose(field, original, LossDropped, "it is not a date Tasks can store")
+		item.lose(LostDateOutOfRange, field, original, LossDropped, "it is not a date that can be stored")
 		return nil
 	}
 	if date.Year < earliestYear {
-		item.lose(field, original, LossDropped, "a date before "+strconv.Itoa(earliestYear)+" is not a task date; the task is imported without it")
+		item.lose(LostDateOutOfRange, field, original, LossDropped, "a date before "+strconv.Itoa(earliestYear)+" is not a task date; the task is imported without it")
 		return nil
 	}
 	if when.Time == "" {
@@ -166,7 +166,7 @@ func (p *parser) settle(item *node, field, original string, when *When) *When {
 		return when
 	}
 	if _, err := temporal.NewValue(date, when.Time, when.Timezone, 0, true); err != nil {
-		item.lose(field, original, LossChanged, "the time "+when.Time+" cannot be stored ("+err.Error()+"); the date is kept without it")
+		item.lose(LostTimeUnreadable, field, original, LossChanged, "the time "+when.Time+" cannot be stored ("+err.Error()+"); the date is kept without it")
 		return &When{Date: when.Date}
 	}
 	return when
@@ -185,8 +185,8 @@ func (p *parser) closeOn(item *node, field, original, day string) {
 		return
 	}
 	item.closedOn, item.closedLost = "", true
-	item.lose(field, original, LossChanged,
-		"it is not a completion date Tasks can store; the task is closed as of today")
+	item.lose(LostCompletionDate, field, original, LossChanged,
+		"it is not a completion date that can be stored; the task is closed as of today")
 }
 
 // instantDate is the calendar day of a UTC instant where the reader is, used

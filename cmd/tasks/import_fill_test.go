@@ -90,7 +90,8 @@ func TestImportCLIFillsInWhatAnEarlierImportBroughtAlong(t *testing.T) {
 	for _, want := range []string{
 		"    1  TODO Plan the garden beds  [A]  due 2027-03-14 +outdoors +spring  [fills in " + id + ", which an earlier import brought along with its title only: sets state, priority, tags, deadline, notes]",
 		"    4  Weekly chores/  [fills in " + document.Data.Items[3].Fills.ID + ", which an earlier import brought along with its title only: sets notes]",
-		"Likely duplicates: 2 (2 already in the library, 0 repeated in the file).",
+		"Likely duplicates: 2 tasks (2 already in the library, 0 repeated in the file).",
+		"Of the tasks written, 0 will be Inbox items and 5 have a date: a dated task is TODO and shows by its date, not in the Inbox.",
 		"Applying creates 7 of 11 items and fills in 2 that an earlier import brought along with their titles only. Nothing has been written.",
 	} {
 		if !strings.Contains(preview.stdout, want) {

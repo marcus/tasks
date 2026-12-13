@@ -43,7 +43,7 @@ func (p *parser) parseICS(text string) (*document, *Refusal) {
 		MappingNote{Source: "DESCRIPTION", Target: "notes", Rule: "kept as the notes"},
 		MappingNote{Source: "DUE", Target: "deadline", Rule: "a date stays a date; a time keeps its TZID zone, UTC stays UTC, and a time with neither stays floating"},
 		MappingNote{Source: "DTSTART", Target: "start date", Rule: "kept as the date the task becomes available, with the same zone rules"},
-		MappingNote{Source: "RRULE", Target: "repeat", Rule: "a rule with an exact Tasks equivalent keeps its schedule and lands on the next date still ahead"},
+		MappingNote{Source: "RRULE", Target: "repeat", Rule: "a rule with an exact equivalent keeps its schedule and lands on the next date still ahead"},
 		MappingNote{Source: "PRIORITY", Target: "priority", Rule: "1–4 → A, 5 → B, 6–9 → C, 0 or absent → no priority"},
 		MappingNote{Source: "STATUS and COMPLETED", Target: "state", Rule: "COMPLETED → DONE, CANCELLED → CANCELLED, anything else → open"},
 		MappingNote{Source: "RELATED-TO", Target: "subtasks", Rule: "a to-do naming a parent becomes its subtask"},
@@ -114,7 +114,7 @@ func (p *parser) parseICS(text string) (*document, *Refusal) {
 					item.setTitle("")
 				}
 				if alarms > 0 {
-					item.lose("VALARM", strconv.Itoa(alarms)+" alarm(s)", LossDropped, "Tasks does not send reminders or notifications")
+					item.lose(LostAlarm, "VALARM", strconv.Itoa(alarms)+" alarm(s)", LossDropped, "alarms are not imported; set a reminder after importing")
 				}
 				if (item.completed || item.cancelled) && item.closedOn == "" && !item.closedLost {
 					item.warn(WarnCompletionDate, "COMPLETED", "", "the file does not say when this was finished; it is closed as of today")
@@ -139,7 +139,7 @@ func (p *parser) parseICS(text string) (*document, *Refusal) {
 			// RFC 5545 allows these once. The first is kept; reading on
 			// would let a later one replace it without a word.
 			if held[property.name] {
-				item.lose(property.name, property.value, LossDropped,
+				item.lose(LostRepeatedProperty, property.name, property.value, LossDropped,
 					"the to-do already has a "+property.name+"; this one is not used")
 				continue
 			}
@@ -166,7 +166,7 @@ func (p *parser) parseICS(text string) (*document, *Refusal) {
 		case "RRULE":
 			parsed, err := parseRRule(property.value)
 			if err != nil {
-				item.lose("RRULE", property.value, LossDropped, "Tasks could not read the rule: "+err.Error())
+				item.lose(LostRepeatUnreadable, "RRULE", property.value, LossDropped, "the rule could not be read: "+err.Error())
 				continue
 			}
 			// A task takes one repeat. Two are enough to say there are
@@ -180,7 +180,7 @@ func (p *parser) parseICS(text string) (*document, *Refusal) {
 			number, err := strconv.Atoi(strings.TrimSpace(property.value))
 			switch {
 			case err != nil || number < 0 || number > 9:
-				item.lose("PRIORITY", property.value, LossDropped, "iCalendar priorities run from 0 to 9")
+				item.lose(LostPriority, "PRIORITY", property.value, LossDropped, "iCalendar priorities run from 0 to 9")
 			case number == 0:
 			case number <= 4:
 				item.priority = "A"
@@ -197,9 +197,9 @@ func (p *parser) parseICS(text string) (*document, *Refusal) {
 				item.cancelled = true
 			case "NEEDS-ACTION", "":
 			case "IN-PROCESS":
-				item.lose("STATUS", status, LossChanged, "Tasks has no in-progress state; the task is imported as open")
+				item.lose(LostStatus, "STATUS", status, LossChanged, "an in-progress status is not kept; the task is imported as open")
 			default:
-				item.lose("STATUS", status, LossDropped, "it is not a to-do status Tasks knows; the task is imported as open")
+				item.lose(LostStatusUnknown, "STATUS", status, LossDropped, "it is not a known to-do status; the task is imported as open")
 			}
 		case "COMPLETED":
 			item.completed = true
@@ -215,7 +215,7 @@ func (p *parser) parseICS(text string) (*document, *Refusal) {
 			if relation == "" || relation == "PARENT" {
 				current.parent = strings.TrimSpace(property.value)
 			} else {
-				item.lose("RELATED-TO", relation+" "+property.value, LossDropped, "Tasks nests a task under one parent and keeps no other relation")
+				item.lose(LostRelation, "RELATED-TO", relation+" "+property.value, LossDropped, "only a parent relation is imported; other relations are not kept")
 			}
 		case "CATEGORIES":
 			icsList(property.value, func(category string) { item.addTag("CATEGORIES", category) })
@@ -224,17 +224,17 @@ func (p *parser) parseICS(text string) (*document, *Refusal) {
 		case "LOCATION":
 			if strings.TrimSpace(value) != "" {
 				item.addNotes("Location: " + cleanTitle(value))
-				item.lose("LOCATION", cleanTitle(value), LossChanged, "Tasks has no location field; it is kept as a line in the notes")
+				item.lose(LostLocation, "LOCATION", cleanTitle(value), LossChanged, "a location is not imported as a field; it is kept as a line in the notes")
 			}
 		case "CREATED":
-			item.lose("CREATED", property.value, LossDropped, "Tasks records the day a task was imported, not when it was first created")
+			item.lose(LostCreatedDate, "CREATED", property.value, LossDropped, "the creation date is not imported; the notes record the day of the import")
 		case "LAST-MODIFIED":
-			item.lose("LAST-MODIFIED", property.value, LossDropped, "Tasks stamps a task when it changes here, not when it changed elsewhere")
+			item.lose(LostModifiedDate, "LAST-MODIFIED", property.value, LossDropped, "the modification date is not imported")
 		default:
 			if icsBookkeeping[property.name] || strings.HasPrefix(property.name, "X-") {
 				continue
 			}
-			item.lose(property.name, property.value, LossDropped, "Tasks has no field for this iCalendar property")
+			item.lose(LostUnsupportedProperty, property.name, property.value, LossDropped, "this iCalendar property is not imported")
 		}
 	}
 	if read == 0 {
@@ -497,7 +497,7 @@ func icsInstant(value string) (time.Time, bool) {
 func (p *parser) icsDate(item *node, property icsProperty) *When {
 	value := strings.TrimSpace(property.value)
 	fail := func() *When {
-		item.lose(property.name, value, LossDropped, "it is not an iCalendar date Tasks can read")
+		item.lose(LostDateUnreadable, property.name, value, LossDropped, "it could not be read as an iCalendar date")
 		return nil
 	}
 	// Exactly YYYYMMDD, or YYYYMMDDTHHMMSS with an optional Z. Anything else

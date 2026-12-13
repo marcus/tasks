@@ -79,7 +79,7 @@ func (p *parser) parseText(text string) (*document, *Refusal) {
 		MappingNote{Source: "# headings and lines ending with a colon", Target: "projects", Rule: "each becomes a project; the tasks beneath are filed in it"},
 		MappingNote{Source: "other indented lines", Target: "notes", Rule: "text indented under a task that is not itself a task is kept as its notes"},
 		MappingNote{Source: "@due, @defer, @done, @tags", Target: "deadline, start date, state, tags", Rule: "the TaskPaper parameters OmniFocus exports are read; any other @word stays in the title"},
-		MappingNote{Source: "@repeat-rule", Target: "repeat", Rule: "an iCalendar rule with an exact Tasks equivalent is kept"},
+		MappingNote{Source: "@repeat-rule", Target: "repeat", Rule: "an iCalendar rule with an exact equivalent is kept"},
 	)
 	// Whether the file is an outline decides what an unmarked line is, so it
 	// is settled before the first line is read. Both passes walk the text in
@@ -99,7 +99,7 @@ func (p *parser) parseText(text string) (*document, *Refusal) {
 			if item.project && !parent.project {
 				item.project = false
 				item.warn(WarnStructure, "project", item.title,
-					"a project cannot sit under a task in Tasks; it is imported as a task with subtasks")
+					"a project cannot sit under a task; it is imported as a task with subtasks")
 			}
 			p.place(doc, parent, item)
 		case len(headings) > 0:
@@ -171,7 +171,7 @@ func (p *parser) parseText(text string) (*document, *Refusal) {
 		}
 		doc.warn(WarnStructure, "line", content,
 			"line "+strconv.Itoa(number)+" is neither a task nor a note under one; it is not imported", number)
-		doc.lose("line", content, LossDropped,
+		doc.lose(LostLooseText, "line", content, LossDropped,
 			"text that is not a task, a heading or a note under a task is not imported", number)
 	}
 	return doc, p.over()
@@ -255,7 +255,7 @@ func (p *parser) textItem(item *node, content string) {
 			switch {
 			case entry.name == "parallel" && value != "false", entry.name == "autodone" && value != "true":
 			default:
-				item.lose(field, value, LossDropped, "a project in Tasks is a heading; it carries no dates, status or settings")
+				item.lose(LostProjectField, field, value, LossDropped, "a project is imported as a heading; its dates, status and settings are not kept")
 			}
 			continue
 		}
@@ -267,13 +267,13 @@ func (p *parser) textItem(item *node, content string) {
 				if when, ok := p.readDate(item, field, value); ok {
 					p.closeOn(item, field, value, when.Date)
 				} else {
-					item.lose(field, value, LossChanged, "Tasks could not read the completion date; the task is closed as of today")
+					item.lose(LostCompletionDate, field, value, LossChanged, "the completion date could not be read; the task is closed as of today")
 				}
 			}
 		case "due", "defer":
 			when, ok := p.readDate(item, field, value)
 			if !ok {
-				item.lose(field, value, LossDropped, "Tasks could not read it as a date")
+				item.lose(LostDateUnreadable, field, value, LossDropped, "it could not be read as a date")
 				continue
 			}
 			when = p.settle(item, field, value, when)
@@ -283,26 +283,26 @@ func (p *parser) textItem(item *node, content string) {
 				item.start = when
 			}
 		case "planned":
-			item.lose(field, value, LossDropped, "Tasks has a start date and a deadline, not a third planned date")
+			item.lose(LostPlannedDate, field, value, LossDropped, "a start date and a deadline are imported; a third, planned date is not")
 		case "flagged":
-			item.lose(field, "true", LossDropped, "Tasks has no flag; use a priority or a tag after importing")
+			item.lose(LostFlag, field, "true", LossDropped, "a flag is not imported; use a priority or a tag after importing")
 		case "estimate":
-			item.lose(field, value, LossDropped, "Tasks has no duration field")
+			item.lose(LostDuration, field, value, LossDropped, "duration is not imported")
 		case "tags":
 			eachPart(value, ",", func(tag string) { item.addTag(field, tag) })
 		case "parallel":
 			if value == "false" {
-				item.lose(field, value, LossDropped, "Tasks does not order subtasks one after another")
+				item.lose(LostSequential, field, value, LossDropped, "the order in which subtasks must be done is not imported")
 			}
 		case "autodone":
 			if value == "true" {
-				item.lose(field, value, LossDropped, "Tasks does not complete a task when its subtasks are done")
+				item.lose(LostAutoComplete, field, value, LossDropped, "completing a task when its subtasks are done is not imported")
 			}
 		case "repeat-rule":
 			ruleText = value
 			parsed, err := parseRRule(value)
 			if err != nil {
-				item.lose(field, value, LossDropped, "Tasks could not read the rule: "+err.Error())
+				item.lose(LostRepeatUnreadable, field, value, LossDropped, "the rule could not be read: "+err.Error())
 				continue
 			}
 			if len(rules) < 2 {
@@ -317,7 +317,7 @@ func (p *parser) textItem(item *node, content string) {
 		case "repeat-anchor-date":
 			switch value {
 			case "datePlanned":
-				item.lose(field, value, LossDropped, "Tasks repeats from the deadline or the start date, not a planned date")
+				item.lose(LostRepeatUnsupported, field, value, LossDropped, "a repeat is counted from the deadline or the start date; one counted from a planned date is not imported")
 			case "dateToStart":
 				// Tasks repeats from the deadline when there is one. Where
 				// that gives other dates, the repeat itself reports it.
@@ -341,6 +341,6 @@ func (p *parser) textItem(item *node, content string) {
 		}
 		p.applyRules(item, "@repeat-rule", rules, moreRules)
 	} else if ruleText == "" && fromCompletion {
-		item.lose("@repeat-method", "from completion", LossDropped, "there is no repeat rule for it to apply to")
+		item.lose(LostRepeatWithoutRule, "@repeat-method", "from completion", LossDropped, "there is no repeat rule for it to apply to")
 	}
 }

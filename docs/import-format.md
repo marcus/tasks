@@ -62,6 +62,21 @@ no date. Every other open task is `TODO`, a completed one is `DONE` and a
 cancelled one is `CANCELLED`, closed on the day the source gives or, when it
 gives none, on the day of the import (with a warning).
 
+So "tasks go to the Inbox" names the section, not where every task shows. A
+task with a date that is filed in the Inbox is `TODO`: it shows by its date
+and is not among the unprocessed Inbox items. The proposal says which is
+which, for the selection that was previewed:
+
+- each item's `outcome.state` is the state the task has once applied, and
+  `outcome.dated` is true when it is open and has a start date or a
+  deadline;
+- `counts.will_show_in_inbox` is how many of the tasks written (created,
+  carried or filled in) end in `INBOX`, and `counts.will_show_by_date` how
+  many are open and dated.
+
+A client can use the two counts to take the person to the Inbox, to a view
+by date, or to both.
+
 ### Duplicates
 
 An item is a likely duplicate when:
@@ -84,6 +99,12 @@ tasks, and each gets its own source identifier. Two *projects* with the same
 name under the same parent are one project: the second joins the first, and
 a project inside the second joins the project of the same name inside the
 first.
+
+`counts.duplicates` is every likely duplicate. A project that matches an
+existing one is among them, because it is not created, so a file of ten
+tasks can have eleven; `counts.duplicate_tasks` and
+`counts.duplicate_projects` count the two kinds apart and add up to the
+total, as `duplicates_in_library` and `duplicates_in_file` do.
 
 Applying skips duplicate tasks unless the selection keeps them. A project
 that matches an existing open project is never duplicated: the new tasks are
@@ -258,6 +279,22 @@ written into a property does not come back whole in the report.
 
 Each limit refuses the whole import. Nothing is truncated.
 
+The engine reads **UTF-8**, with or without a byte order mark. Anything else
+is refused as `malformed_source`, and a source that starts with a UTF-16
+byte order mark is told it is UTF-16.
+
+A client may convert such a source before it previews, under one rule: **a
+source that starts with a UTF-16 byte order mark (`FF FE` or `FE FF`) may be
+converted to UTF-8, without the mark, and sent in place of the original.**
+The token then binds the converted bytes, so the client must convert the
+same way for the apply, which it does by converting the same file again. A
+client must not guess an encoding from anything but that mark, and must
+refuse text that is not whole (an odd number of bytes, or half of a
+surrogate pair) instead of substituting a replacement character. The size
+limit applies to the converted text. The CLI does exactly this for a file
+argument and for standard input; over HTTP and stdio the source is a JSON
+string, so the client has already decoded it.
+
 | Limit | Value | Refusal reason |
 | --- | --- | --- |
 | Source size | 8 MiB, UTF-8 | `too_large` |
@@ -359,6 +396,90 @@ count and an example, in the order the file gave them. A `DATE` column can
 be lost for one row because it is written in German and for another because
 the repeat has no equivalent; both are stated, not only the first.
 
+### Codes
+
+Every loss and every warning has a `code`. The code names the reason and
+does not change; the `reason` or `message` beside it says the same thing in
+a sentence, with the particulars of the item. The sentences are about the
+file and what the import does with it. They name no application and promise
+nothing about the one that shows them, so a client can print them as they
+are, or map each code to a sentence of its own. A client that meets a code
+it does not know must still show the sentence.
+
+Loss codes (`losses[].code`, and each reason in the summary):
+
+| Code | Kind | What it means |
+| --- | --- | --- |
+| `alarm` | dropped | An alarm or reminder time. Alarms are not imported. |
+| `assignee` | dropped | The person a task was assigned to. |
+| `author` | dropped | Who created the task. |
+| `auto_complete` | dropped | A setting that completes a task when its subtasks are done. |
+| `checklist` | changed | A checklist. Each entry becomes a subtask. |
+| `comment` | changed | A comment on a task. It is kept as text in the notes. |
+| `completion_date` | changed | A completion date that could not be read or stored. The task is closed on the day of the import. |
+| `container_line` | changed | A project's notes opened with the line that marks a carried project. Its full stop was removed. |
+| `control_characters` | changed | Control characters were removed from a title or from notes. |
+| `created_date` | dropped | When the task was first created. |
+| `date_language` | dropped | A date written in a language other than English. |
+| `date_out_of_range` | dropped | A date that cannot be stored, or one before 1900. |
+| `date_unreadable` | dropped | A value that could not be read as a date. |
+| `duration` | dropped | A duration or estimate. |
+| `flag` | dropped | A flag. |
+| `hidden_characters` | changed | Characters that cannot be seen were removed from a title. |
+| `kept_on_task` | dropped | A value of the file that was not applied to a carried parent being filled in, because the task was given its own since. |
+| `link_as_text` | changed | An address that is not http or https. It is kept in the notes as text. |
+| `location` | changed | A location. It is kept as a line in the notes. |
+| `loose_text` | dropped | Text in a checklist file that is not a task, a heading or a note under a task. |
+| `modified_date` | dropped | When the task was last changed in the source. |
+| `orphan_comment` | dropped | A comment on the project itself, with no task to attach to. |
+| `planned_date` | dropped | A third, planned date beside the start date and the deadline. |
+| `priority_unreadable` | dropped | A priority outside the source's own scale, or not a priority. |
+| `project_field` | dropped | A date, status or setting on a project, which is imported as a heading. |
+| `relation` | dropped | A relation between tasks other than parent and child. |
+| `repeat_anchor` | changed | A repeat the source counts from the start date. It is counted from the deadline, which gives other dates. |
+| `repeat_end` | dropped | The end of a repeat (a count or an end date). The repeat is kept without it. |
+| `repeat_ended` | dropped | A repeat that had already ended. The task is imported once. |
+| `repeat_multiple` | dropped | Several repeat rules on one task. |
+| `repeat_on_finished` | dropped | A repeat on a finished task. |
+| `repeat_out_of_range` | dropped | A repeat whose next date cannot be reached. |
+| `repeat_short_month` | changed | A repeat on the 29th to 31st or on 29 February, which lands on the last day of a shorter month. |
+| `repeat_unreadable` | dropped | A repeat rule that could not be read. |
+| `repeat_unsupported` | dropped | A repeat with no exact equivalent. |
+| `repeat_without_date` | dropped | A repeat on a task with no date to repeat from. |
+| `repeat_without_rule` | dropped | A repeat setting with no repeat rule to apply to. |
+| `repeated_property` | dropped | A second value for a property that holds one. |
+| `reserved_tag` | dropped | The tag `defer`, which would put the task on hold. |
+| `seconds` | changed | The seconds of a time. Times are kept to the minute. |
+| `sequential` | dropped | A setting that subtasks must be done in order. |
+| `status` | changed | An in-progress status. The task is imported as open. |
+| `status_unknown` | dropped | A status that is not a known one. The task is imported as open. |
+| `tag_changed` | changed | A tag that was rewritten as one word. |
+| `time_unreadable` | dropped or changed | A time of day that could not be read or stored. The date is kept without it. |
+| `too_many_links` | changed | A link past the fifty a task holds. It is kept in the notes as text. |
+| `too_many_tags` | dropped | A tag past the fifty a task keeps. |
+| `unknown_row` | dropped | A row of a kind the format does not define. |
+| `unmapped_column` | dropped | A value in a column that feeds no import field. |
+| `unsupported_property` | dropped | A property of the source with no counterpart. |
+| `utc_offset` | changed | A time with a UTC offset and no zone. The same instant is stored in UTC. |
+| `view_setting` | dropped | How a project was displayed in the source. |
+
+Warning codes (`warnings[].code`):
+
+| Code | On | What it means |
+| --- | --- | --- |
+| `ambiguous_date` | item | A numeric date whose day and month could be swapped, read in the configured order. |
+| `relative_date` | item | A date with no year, read relative to today. |
+| `unknown_column` | file | A column that feeds no import field. |
+| `recurrence_start_assumed` | item | A repeat whose next date the source does not give. The first date is worked out from today. |
+| `timezone_assumed` | item | A time pinned to a zone the file gives for the whole account, not for the task. |
+| `unknown_timezone` | item | A zone name that is not a known zone. The time is kept without one. |
+| `completion_date_unknown` | item | A finished task with no completion date. It is closed on the day of the import. |
+| `untitled` | item or file | On an item: the source gave no title, and the task is imported as "Untitled". On the file (`tasks-import/1` only): an item had no title and is not imported, with everything under it; `value` is its path and `counts.untitled_skipped` counts them. |
+| `structure` | item or file | The file's structure was read under an assumption: a skipped indent level, a missing or looping parent, a project under a task, a line or row that is not imported. |
+| `skipped_components` | file | Components of an iCalendar file that are not to-dos. |
+| `priority_scale_assumed` | file | Numeric priorities were read with 1 as the highest. |
+| `unreadable_value` | item | A value that could not be read and was left at its default. |
+
 ### Dates and time zones
 
 - A date with no time stays a date.
@@ -443,7 +564,7 @@ in a warning and not imported.
 | `URL` | a link when it is http or https, otherwise text in the notes |
 | `UID` | the source identifier |
 
-Lost: `VALARM` (Tasks sends no reminders), `STATUS:IN-PROCESS` (imported as
+Lost: `VALARM` (alarms are not imported), `STATUS:IN-PROCESS` (imported as
 open, reported as changed), `PERCENT-COMPLETE`, `CREATED`, `LAST-MODIFIED`,
 `RELATED-TO` with a relation other than parent, and any other property not
 listed. `LOCATION` is kept as a `Location:` line in the notes. A parent that
@@ -537,9 +658,20 @@ exposes for a reminder, plus subtasks, tags and checklists for sources that
 have them.
 
 The document is validated strictly. An unknown member, a member named
-twice, a member in another letter case, a wrong type or a missing title
-refuses the whole document with the path of the problem
-(`items[3].children[0]: title is required`). The document is read one item
+twice, a member in another letter case or a wrong type refuses the whole
+document with the path of the problem
+(`items[3].children[0]: kind must be "task" or "project"`).
+
+An item with no title is not such a fault, because the stores these
+documents are made from allow one: EventKit has reminders whose title is
+empty. An item or a checklist entry whose `title` is missing or blank is
+**left out**, together with everything under it, and the rest of the
+document is imported. Each is reported among the proposal's `warnings` with
+the code `untitled`, its path as the `value` (`items[3]`) and a sentence
+that says how many items went with it, and `counts.untitled_skipped` counts
+all of them. The item is still read and judged, so a document that is wrong
+is refused on an untitled item as on any other. A document in which nothing
+has a title is refused. The document is read one item
 at a time and never decoded whole, so it may be as large as an import
 allows; one list of an item (`tags`, `links`, `alarms`, `recurrence`) holds
 at most 1,000 entries and one rule object at most 4,096 bytes.
@@ -578,7 +710,7 @@ at most 1,000 entries and one rule object at most 4,096 bytes.
 
 | Member | Type | Maps to |
 | --- | --- | --- |
-| `title` | string, required, not blank | title |
+| `title` | string | title. An item whose title is missing or blank is left out and reported (`untitled`) |
 | `kind` | `"task"` (default) or `"project"` | a project carries only `id`, `title`, `notes`, `created_at`, `modified_at` and `children` |
 | `id` | string | the source identifier. Use an id that is stable in the source, such as EventKit's `calendarItemExternalIdentifier` |
 | `notes` | string | notes |
@@ -593,8 +725,8 @@ at most 1,000 entries and one rule object at most 4,096 bytes.
 | `completed_at` | RFC 3339 timestamp or `YYYY-MM-DD` | the day it was closed. Needs `completed: true` |
 | `recurrence` | array of rule objects | a repeat, where exact, counted from `due` when the item has one and from `start` otherwise. More than one rule is a loss |
 | `children` | array of items | subtasks, or the tasks of a project. A project cannot sit under a task |
-| `checklist` | array of `{title, completed?}` | subtasks (reported as changed: Tasks has no checklists) |
-| `alarms` | array of alarm objects | reported as lost: Tasks sends no reminders |
+| `checklist` | array of `{title, completed?}` | subtasks (reported as changed) |
+| `alarms` | array of alarm objects | reported as lost (`alarm`): alarms are not imported |
 | `location` | string | a `Location:` line in the notes, reported as changed |
 | `flagged` | boolean | reported as lost |
 | `created_at`, `modified_at` | RFC 3339 | reported as lost |
@@ -629,7 +761,7 @@ latitude, longitude, radius}`) with an optional `proximity` of `enter` or
 
 | `EKReminder` | Member |
 | --- | --- |
-| `title`, `notes`, `url` | `title`, `notes`, `url` |
+| `title`, `notes`, `url` | `title`, `notes`, `url`. A reminder with an empty title may be sent as it is; it is left out and counted |
 | `calendar.title` | `list` |
 | `calendarItemExternalIdentifier` | `id` |
 | `startDateComponents`, `dueDateComponents` | `start`, `due`. Include `time` only when the components carry an hour and minute, and `timezone` only when they carry a time zone |

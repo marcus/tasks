@@ -111,7 +111,7 @@ func TestImportAPIPreviewApplyStaleAndUndo(t *testing.T) {
 	// One undo removes the whole import and restores both files exactly.
 	undo := h.json("POST", "/api/v1/history/undo", `{"store_revision":`+jsonString(h.storeRevision())+`}`, nil)
 	assertStatus(t, undo, 200)
-	if !strings.Contains(undo.Body, "import: 8 tasks, 3 projects from Tasks interchange JSON") || changed != string(h.storeBytes()) || archive != h.archiveBytes() {
+	if !strings.Contains(undo.Body, "import: 8 tasks, 3 projects from interchange JSON") || changed != string(h.storeBytes()) || archive != h.archiveBytes() {
 		t.Fatalf("undo: %s", undo.Body)
 	}
 	_ = before
@@ -522,4 +522,56 @@ func TestImportAPIFillsInAContainerAnEarlierImportBroughtAlong(t *testing.T) {
 		duplicate["matched_id"] != container || item(closed, 0)["fills"] != nil || item(closed, 0)["outcome"].(map[string]any)["action"] != "skip" {
 		t.Fatalf("a closed container: %v", item(closed, 0))
 	}
+}
+
+// What an app needs to show a proposal without parsing sentences, over HTTP:
+// a code on every loss and warning, sentences that name no application,
+// duplicates counted by kind, the items left out for having no title, and
+// where the written tasks will be found. The document matches its schema.
+func TestImportAPIProposalCarriesCodesKindsAndWhereTasksShow(t *testing.T) {
+	h := newHarness(t)
+	source := `{"format":"tasks-import/1","items":[
+		{"kind":"project","title":"New list","children":[{"title":"Paint the door","alarms":[{"offset_seconds":-600}]}]},
+		{"title":""},
+		{"title":"Call the bank","due":{"date":"2027-01-15"}},
+		{"title":"Read the manual"}]}`
+	preview := h.importPreview(source, nil)
+	assertStatus(t, preview, 200)
+	compiler := jsonschema.NewCompiler()
+	compiler.DefaultDraft(jsonschema.Draft2020)
+	if err := compiler.AddResource(openAPIResource, loadOpenAPI(t)); err != nil {
+		t.Fatal(err)
+	}
+	schema, err := compiler.Compile(openAPIResource + "#/components/schemas/ImportProposal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := schema.Validate(preview.Decoded["data"]); err != nil {
+		t.Fatalf("the proposal does not match its schema:\n%v", err)
+	}
+	for name, want := range map[string]float64{"items": 4, "duplicates": 0, "duplicate_tasks": 0, "duplicate_projects": 0,
+		"untitled_skipped": 1, "will_create": 4, "will_show_in_inbox": 1, "will_show_by_date": 1} {
+		if got := preview.dig("data", "counts", name); got != want {
+			t.Errorf("counts.%s = %v, want %v", name, got, want)
+		}
+	}
+	items := preview.dig("data", "items").([]any)
+	loss := items[1].(map[string]any)["losses"].([]any)[0].(map[string]any)
+	if loss["code"] != "alarm" || loss["reason"] != "alarms are not imported; set a reminder after importing" ||
+		preview.dig("data", "losses").([]any)[0].(map[string]any)["reasons"].([]any)[0].(map[string]any)["code"] != "alarm" {
+		t.Fatalf("the alarm loss: %v", loss)
+	}
+	bank, manual := items[2].(map[string]any)["outcome"].(map[string]any), items[3].(map[string]any)["outcome"].(map[string]any)
+	if bank["state"] != "TODO" || bank["dated"] != true || manual["state"] != "INBOX" || manual["dated"] != false {
+		t.Fatalf("where the tasks show: %v %v", bank, manual)
+	}
+	warning := preview.dig("data", "warnings").([]any)[0].(map[string]any)
+	if warning["code"] != "untitled" || warning["value"] != "items[1]" || warning["message"] != "items[1] has no title and is not imported" {
+		t.Fatalf("the untitled item: %v", warning)
+	}
+	if strings.Contains(preview.Body, "Tasks") {
+		t.Fatalf("the proposal names the engine: %s", preview.Body)
+	}
+	// A document in which nothing has a title is still refused.
+	assertError(t, h.importPreview(`{"format":"tasks-import/1","items":[{"title":" "}]}`, nil), 422, "import_refused")
 }

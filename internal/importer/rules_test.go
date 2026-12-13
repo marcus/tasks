@@ -205,8 +205,8 @@ func TestInterchangeIsValidatedStrictly(t *testing.T) {
 	cases := []struct{ name, source, message string }{
 		{"unknown member", item(`{"title":"A","colour":"red"}`), `unknown field "colour"`},
 		{"unknown top-level member", `{"format":"tasks-import/1","items":[{"title":"A"}],"extra":1}`, `unknown field "extra"`},
-		{"missing title", item(`{"notes":"x"}`), "items[0]: title is required"},
-		{"blank title", item(`{"title":"  "}`), "items[0]: title is required"},
+		{"nothing with a title", item(`{"notes":"x"},{"title":"  "}`), "the file contains no tasks with a title"},
+		{"an untitled item that is wrong", item(`{"title":"","kind":"folder"},{"title":"A"}`), "items[0]: kind must be"},
 		{"wrong type", item(`{"title":"A","tags":"home"}`), "items[0].tags must be an array"},
 		{"wrong scalar type", item(`{"title":7}`), "items[0].title has the wrong type"},
 		{"member named twice", item(`{"title":"A","title":"B"}`), `items[0]: names "title" twice`},
@@ -230,7 +230,7 @@ func TestInterchangeIsValidatedStrictly(t *testing.T) {
 		{"list below the top", item(`{"title":"A","children":[{"title":"B","list":"X"}]}`), "items[0].children[0]: list is only valid"},
 		{"project under a task", item(`{"title":"A","children":[{"title":"B","kind":"project"}]}`), "a project cannot be nested under a task"},
 		{"project with task fields", item(`{"title":"A","kind":"project","priority":1}`), "a project carries only"},
-		{"nested problem names its path", item(`{"title":"A","kind":"project","children":[{"title":"B","children":[{"title":""}]}]}`), "items[0].children[0].children[0]: title is required"},
+		{"nested problem names its path", item(`{"title":"A","kind":"project","children":[{"title":"B","children":[{"title":"C","kind":"folder"}]}]}`), "items[0].children[0].children[0]: kind must be"},
 		{"link without url", item(`{"title":"A","links":[{"label":"x"}]}`), "links[0].url is required"},
 		{"trailing content", item(`{"title":"A"}`) + ` {}`, "unexpected content"},
 	}

@@ -4400,8 +4400,11 @@ components:
                     projects: 0
                     completed: 1
                     duplicates: 1
+                    duplicate_tasks: 1
+                    duplicate_projects: 0
                     duplicates_in_library: 1
                     duplicates_in_file: 0
+                    untitled_skipped: 0
                     items_with_losses: 0
                     losses: 0
                     warnings: 1
@@ -4409,6 +4412,8 @@ components:
                     will_carry: 0
                     will_detach: 0
                     will_fill: 0
+                    will_show_in_inbox: 0
+                    will_show_by_date: 0
                   limits: { max_bytes: 8388608, max_items: 10000, max_depth: 4 }
                   mapping:
                     - source: "- [ ] and - [x]"
@@ -4443,7 +4448,7 @@ components:
                         matched_ref: null
                         container: null
                       fills: null
-                      outcome: { action: "skip", reason: "duplicate", under: null, detached: false, state: null }
+                      outcome: { action: "skip", reason: "duplicate", under: null, detached: false, state: null, dated: false }
                     - ref: "2"
                       parent_ref: null
                       kind: "task"
@@ -4468,10 +4473,11 @@ components:
                       line: 2
                       depth: 1
                       losses:
-                        - field: "@estimate"
+                        - code: "duration"
+                          field: "@estimate"
                           value: "2h"
                           kind: "dropped"
-                          reason: "Tasks has no duration field"
+                          reason: "duration is not imported"
                       warnings:
                         - code: "completion_date_unknown"
                           message: "the file does not say when this was completed; it is closed as of today"
@@ -4485,12 +4491,13 @@ components:
                         under: { kind: "existing", ref: null, id: "aaaa0001", title: "Inbox" }
                         detached: false
                         state: "DONE"
+                        dated: false
                   losses:
                     - field: "@estimate"
                       kind: "dropped"
                       count: 1
                       reasons:
-                        - { reason: "Tasks has no duration field", count: 1, example: "2h" }
+                        - { code: "duration", reason: "duration is not imported", count: 1, example: "2h" }
                   file_losses: []
                   warnings: []
                 meta:
@@ -4538,7 +4545,7 @@ components:
               value:
                 error:
                   code: "import_refused"
-                  message: "items[0]: title is required"
+                  message: "items[0]: kind must be \"task\" or \"project\""
                   details: { reason: "malformed_source" }
                   request_id: "req_4a5b"
             unsupported:
@@ -5132,8 +5139,70 @@ components:
     ImportLoss:
       type: object
       additionalProperties: false
-      required: [field, value, kind, reason]
+      required: [code, field, value, kind, reason]
       properties:
+        code:
+          type: string
+          description: |
+            The stable name of the reason. `reason` says the same in a
+            sentence about the file, which names no application, so a client
+            may show the sentence as it is or map the code to its own. A
+            client that meets a code it does not know must show the
+            sentence. The codes are listed in `x-known-values` and described
+            in `docs/import-format.md`.
+          x-known-values:
+            - alarm
+            - assignee
+            - author
+            - auto_complete
+            - checklist
+            - comment
+            - completion_date
+            - container_line
+            - control_characters
+            - created_date
+            - date_language
+            - date_out_of_range
+            - date_unreadable
+            - duration
+            - flag
+            - hidden_characters
+            - kept_on_task
+            - link_as_text
+            - location
+            - loose_text
+            - modified_date
+            - orphan_comment
+            - planned_date
+            - priority_unreadable
+            - project_field
+            - relation
+            - repeat_anchor
+            - repeat_end
+            - repeat_ended
+            - repeat_multiple
+            - repeat_on_finished
+            - repeat_out_of_range
+            - repeat_short_month
+            - repeat_unreadable
+            - repeat_unsupported
+            - repeat_without_date
+            - repeat_without_rule
+            - repeated_property
+            - reserved_tag
+            - seconds
+            - sequential
+            - status
+            - status_unknown
+            - tag_changed
+            - time_unreadable
+            - too_many_links
+            - too_many_tags
+            - unknown_row
+            - unmapped_column
+            - unsupported_property
+            - utc_offset
+            - view_setting
         field: { type: string, description: The source's own name for the field. }
         value:
           type: string
@@ -5159,11 +5228,26 @@ components:
         code:
           type: string
           description: |
-            `ambiguous_date`, `relative_date`, `unknown_column`,
-            `recurrence_start_assumed`, `timezone_assumed`,
-            `unknown_timezone`, `completion_date_unknown`, `untitled`,
-            `structure`, `skipped_components`, `priority_scale_assumed` or
-            `unreadable_value`. Unknown codes must be shown, not dropped.
+            The stable name of the assumption, listed in `x-known-values`
+            and described in `docs/import-format.md`. `message` says it in
+            a sentence that names no application. Unknown codes must be
+            shown, not dropped. `untitled` on an item means it is imported
+            as "Untitled"; among the proposal's own `warnings` it means an
+            item of a `tasks-import/1` document had no title and is not
+            imported.
+          x-known-values:
+            - ambiguous_date
+            - relative_date
+            - unknown_column
+            - recurrence_start_assumed
+            - timezone_assumed
+            - unknown_timezone
+            - completion_date_unknown
+            - untitled
+            - structure
+            - skipped_components
+            - priority_scale_assumed
+            - unreadable_value
         message: { type: string }
         field: { type: string }
         value: { type: string }
@@ -5326,7 +5410,7 @@ components:
     ImportOutcome:
       type: object
       additionalProperties: false
-      required: [action, reason, under, detached, state]
+      required: [action, reason, under, detached, state, dated]
       description: |
         What applying the previewed selection does with the item, worked out
         by the code that applies it.
@@ -5377,7 +5461,15 @@ components:
             project and for a skipped item. A carried item is written with
             its title only: its own state, dates, priority, tags, notes and
             repeat are not written, so a client should not show them as if
-            they were.
+            they were. This is where the task is found afterwards: a task
+            filed in the Inbox section is an Inbox item only in the state
+            `INBOX`, and one with a date is `TODO`.
+        dated:
+          type: boolean
+          description: |
+            True when the task is open and has a start date or a deadline
+            once the selection is applied. Such a task shows by its date
+            and, being `TODO`, not among the unprocessed Inbox items.
 
     ImportProposal:
       type: object
@@ -5411,15 +5503,37 @@ components:
         counts:
           type: object
           additionalProperties: false
-          required: [items, tasks, projects, completed, duplicates, duplicates_in_library, duplicates_in_file, items_with_losses, losses, warnings, will_create, will_carry, will_detach, will_fill]
+          required: [items, tasks, projects, completed, duplicates, duplicate_tasks, duplicate_projects, duplicates_in_library, duplicates_in_file, untitled_skipped, items_with_losses, losses, warnings, will_create, will_carry, will_detach, will_fill, will_show_in_inbox, will_show_by_date]
           properties:
             items: { type: integer, minimum: 0 }
             tasks: { type: integer, minimum: 0 }
             projects: { type: integer, minimum: 0 }
             completed: { type: integer, minimum: 0 }
-            duplicates: { type: integer, minimum: 0 }
+            duplicates:
+              type: integer
+              minimum: 0
+              description: |
+                Every likely duplicate: `duplicate_tasks` plus
+                `duplicate_projects`, and also `duplicates_in_library` plus
+                `duplicates_in_file`.
+            duplicate_tasks: { type: integer, minimum: 0 }
+            duplicate_projects:
+              type: integer
+              minimum: 0
+              description: |
+                Projects that match an existing project or an earlier one
+                of the file. Such a project is not created; its tasks are
+                filed in the one it matches and counted for themselves.
             duplicates_in_library: { type: integer, minimum: 0 }
             duplicates_in_file: { type: integer, minimum: 0 }
+            untitled_skipped:
+              type: integer
+              minimum: 0
+              description: |
+                Items of a `tasks-import/1` document that are not in the
+                proposal because an item had no title: each such item and
+                everything under it. Each is named by an `untitled` warning
+                among the proposal's `warnings`.
             items_with_losses: { type: integer, minimum: 0 }
             losses: { type: integer, minimum: 0 }
             warnings: { type: integer, minimum: 0 }
@@ -5442,6 +5556,21 @@ components:
                 How many containers an earlier import brought along are
                 filled in. They are changed, not created, and are not part
                 of `will_create`.
+            will_show_in_inbox:
+              type: integer
+              minimum: 0
+              description: |
+                Of the tasks the apply writes (created, carried or filled
+                in), how many are in the state `INBOX` afterwards.
+            will_show_by_date:
+              type: integer
+              minimum: 0
+              description: |
+                Of the tasks the apply writes, how many are open and have a
+                start date or a deadline. A task filed in the Inbox with a
+                date is `TODO`: it shows by its date, not among the
+                unprocessed items. Use the two counts to take the person
+                to where the imported tasks are.
         limits:
           type: object
           additionalProperties: false
@@ -5492,8 +5621,9 @@ components:
                 items:
                   type: object
                   additionalProperties: false
-                  required: [reason, count, example]
+                  required: [code, reason, count, example]
                   properties:
+                    code: { type: string, description: The loss code this reason belongs to. }
                     reason: { type: string }
                     count: { type: integer, minimum: 1 }
                     example: { type: string }

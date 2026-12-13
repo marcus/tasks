@@ -127,7 +127,7 @@ func (p *parser) parseTodoist(source []byte) (*document, *Refusal) {
 			section.setTitle(content)
 			section.addNotes(get(row, "DESCRIPTION"))
 			if strings.EqualFold(get(row, "IS_COLLAPSED"), "true") {
-				section.lose("IS_COLLAPSED", "TRUE", LossDropped, "Tasks does not remember whether a project is collapsed")
+				section.lose(LostViewSetting, "IS_COLLAPSED", "TRUE", LossDropped, "whether a project is collapsed is not imported")
 			}
 			p.place(doc, nil, section)
 			levels = levels[:0]
@@ -149,7 +149,7 @@ func (p *parser) parseTodoist(source []byte) (*document, *Refusal) {
 				item.priority = "C"
 			case "4", "":
 			default:
-				item.lose("PRIORITY", priority, LossDropped, "Todoist priorities run from 1 to 4")
+				item.lose(LostPriority, "PRIORITY", priority, LossDropped, "Todoist priorities run from 1 to 4")
 			}
 			indent := 1
 			if text := get(row, "INDENT"); text != "" {
@@ -161,14 +161,14 @@ func (p *parser) parseTodoist(source []byte) (*document, *Refusal) {
 			}
 			p.todoistDates(item, row, get)
 			if author := get(row, "AUTHOR"); author != "" {
-				item.lose("AUTHOR", author, LossDropped, "Tasks does not record who created a task")
+				item.lose(LostAuthor, "AUTHOR", author, LossDropped, "who created a task is not imported")
 			}
 			if responsible := get(row, "RESPONSIBLE"); responsible != "" {
-				item.lose("RESPONSIBLE", responsible, LossDropped,
-					"a Todoist assignee is a user name; delegate the task in Tasks to hand it to a person")
+				item.lose(LostAssignee, "RESPONSIBLE", responsible, LossDropped,
+					"an assignee is not imported; hand the task to a person after importing")
 			}
 			if duration := get(row, "DURATION"); duration != "" && !strings.EqualFold(get(row, "DURATION_UNIT"), "none") {
-				item.lose("DURATION", strings.TrimSpace(duration+" "+get(row, "DURATION_UNIT")), LossDropped, "Tasks has no duration field")
+				item.lose(LostDuration, "DURATION", strings.TrimSpace(duration+" "+get(row, "DURATION_UNIT")), LossDropped, "duration is not imported")
 			}
 			file(item, indent)
 			last = item
@@ -177,20 +177,20 @@ func (p *parser) parseTodoist(source []byte) (*document, *Refusal) {
 				continue
 			}
 			if last == nil {
-				doc.lose("note", content, LossDropped, "a comment on the project itself has no task to attach to", line)
+				doc.lose(LostOrphanComment, "note", content, LossDropped, "a comment on the project itself has no task to attach to", line)
 				continue
 			}
 			last.addNotes(content)
-			last.lose("note", content, LossChanged, "a Todoist comment is kept as text in the notes")
+			last.lose(LostComment, "note", content, LossChanged, "a Todoist comment is kept as text in the notes")
 		case "meta":
-			doc.lose("meta", content, LossDropped, "project view settings are not imported", line)
+			doc.lose(LostViewSetting, "meta", content, LossDropped, "project view settings are not imported", line)
 		default:
 			doc.warn(WarnStructure, "TYPE", get(row, "TYPE"),
 				"row "+strconv.Itoa(line)+" has TYPE \""+quoted(get(row, "TYPE"))+"\", which is not task, section or note; the row is not imported", line)
-			doc.lose("TYPE", get(row, "TYPE")+": "+content, LossDropped, "only task, section and note rows are imported", line)
+			doc.lose(LostUnknownRow, "TYPE", get(row, "TYPE")+": "+content, LossDropped, "only task, section and note rows are imported", line)
 		}
 		if meta := get(row, "META"); meta != "" && kind != "meta" {
-			doc.lose("meta", meta, LossDropped, "project view settings are not imported", line)
+			doc.lose(LostViewSetting, "meta", meta, LossDropped, "project view settings are not imported", line)
 		}
 	}
 	if len(p.assumedZones) > 0 {
@@ -216,7 +216,7 @@ func (p *parser) todoistDates(item *node, row []string, get func([]string, strin
 		if when, ok := p.readDate(item, "DEADLINE", deadlineText); ok {
 			deadline = p.settle(item, "DEADLINE", deadlineText, when)
 		} else {
-			item.lose("DEADLINE", deadlineText, LossDropped, "Tasks could not read it as a date")
+			item.lose(LostDateUnreadable, "DEADLINE", deadlineText, LossDropped, "it could not be read as a date")
 		}
 	}
 	text := get(row, "DATE")
@@ -240,11 +240,11 @@ func (p *parser) todoistDates(item *node, row []string, get func([]string, strin
 	}
 	when, ok := p.readDate(item, "DATE", text)
 	if !ok {
-		reason := "Tasks could not read it as a date"
+		code, reason := LostDateUnreadable, "it could not be read as a date"
 		if !english {
-			reason = "it is written in " + quoted(get(row, "DATE_LANG")) + ", and Tasks reads dates written in English or as numbers"
+			code, reason = LostDateLanguage, "it is written in "+quoted(get(row, "DATE_LANG"))+", and only dates written in English or as numbers are read"
 		}
-		item.lose("DATE", text, LossDropped, reason)
+		item.lose(code, "DATE", text, LossDropped, reason)
 		item.due = deadline
 		return
 	}
@@ -328,12 +328,12 @@ func (p *parser) todoistRecurring(item *node, original, lower, zone string, plac
 		prefix = ".+"
 	}
 	parsed := recur.Parse(phrase, prefix)
-	reason := ""
+	code, reason := LostRepeatUnsupported, ""
 	switch {
 	case parsed.Error != "" || parsed.Canonical == "off":
-		reason = "no exact equivalent in Tasks repeats"
+		reason = "this repeat has no exact equivalent"
 	case fromCompletion && recur.Calendar(parsed.Canonical):
-		reason = "a repeat counted from completion can only be a plain interval in Tasks"
+		reason = "a repeat counted from completion can only be a plain interval"
 	}
 
 	// The start of the series: Todoist exports the schedule without its next
@@ -351,11 +351,11 @@ func (p *parser) todoistRecurring(item *node, original, lower, zone string, plac
 	if when == nil && parsed.Error == "" && parsed.Canonical != "off" {
 		first, ok := firstOccurrence(parsed.Canonical, p.env.Today)
 		if !ok && reason == "" {
-			reason = "Tasks cannot reach a next date for it"
+			code, reason = LostRepeatOutOfRange, "no next date can be reached for it"
 		} else if ok {
 			when = &When{Date: first.ISO()}
 			item.warn(WarnRecurrenceStart, "DATE", original,
-				"the export does not say when \""+quoted(original)+"\" is next due; Tasks starts it on "+when.Date)
+				"the export does not say when \""+quoted(original)+"\" is next due; it starts on "+when.Date)
 		}
 	}
 	pinned := false
@@ -363,7 +363,7 @@ func (p *parser) todoistRecurring(item *node, original, lower, zone string, plac
 		if at := clauses["at"]; at != "" {
 			value, err := temporal.ParseExpression("2000-01-01 "+at, temporal.ParseOptions{Today: p.env.Today})
 			if err != nil || value.LocalTime == "" {
-				item.lose("DATE time", at, LossDropped, "Tasks could not read it as one time of day")
+				item.lose(LostTimeUnreadable, "DATE time", at, LossDropped, "it could not be read as one time of day")
 			} else {
 				when.Time = value.LocalTime
 				pinned = p.accountZone(item, when, zone)
@@ -380,7 +380,7 @@ func (p *parser) todoistRecurring(item *node, original, lower, zone string, plac
 		if when != nil {
 			kept = "the task is imported once, on " + when.Date
 		}
-		item.lose("DATE", original, LossDropped, reason+"; "+kept)
+		item.lose(code, "DATE", original, LossDropped, reason+"; "+kept)
 		return
 	}
 	if item.start != nil && item.due != nil {
@@ -393,8 +393,8 @@ func (p *parser) todoistRecurring(item *node, original, lower, zone string, plac
 	}
 	for _, key := range []string{"ending", "until", "for"} {
 		if clauses[key] != "" {
-			item.lose("DATE end", key+" "+clauses[key], LossDropped,
-				"Tasks repeats have no end; this one keeps repeating until you stop it")
+			item.lose(LostRepeatEnd, "DATE end", key+" "+clauses[key], LossDropped,
+				"the end of a repeat is not kept; this one keeps repeating until you stop it")
 		}
 	}
 }

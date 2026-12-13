@@ -177,13 +177,23 @@ func TestStdio(t *testing.T) {
 	}
 	child := map[string]any{"refs": []string{"2"}}
 	part := send(nested("/api/v1/imports/preview", map[string]any{"select": child}), 200)
-	if !bytes.Contains(part.Body, []byte(`"outcome":{"action":"carry","reason":"not_selected"`)) || !bytes.Contains(part.Body, []byte(`"detached":false,"state":"INBOX"}`)) {
+	if !bytes.Contains(part.Body, []byte(`"will_show_in_inbox":1,"will_show_by_date":0`)) {
+		t.Fatalf("the preview does not say where the tasks show: %.900s", part.Body)
+	}
+	// An item with no title is left out, counted and named, and the loss
+	// beside it carries its code, over these frames as over HTTP.
+	untitled := send(`{"method":"POST","path":"/api/v1/imports/preview","body":{"source":"{\"format\":\"tasks-import/1\",\"items\":[{\"title\":\"\"},{\"title\":\"Stdio flag\",\"flagged\":true}]}"}}`, 200)
+	if !bytes.Contains(untitled.Body, []byte(`"untitled_skipped":1`)) || !bytes.Contains(untitled.Body, []byte(`"code":"untitled","message":"items[0] has no title and is not imported"`)) ||
+		!bytes.Contains(untitled.Body, []byte(`"code":"flag","field":"flagged"`)) || !bytes.Contains(untitled.Body, []byte(`"duplicate_tasks":0,"duplicate_projects":0`)) {
+		t.Fatalf("import preview with an untitled item: %.1200s", untitled.Body)
+	}
+	if !bytes.Contains(part.Body, []byte(`"outcome":{"action":"carry","reason":"not_selected"`)) || !bytes.Contains(part.Body, []byte(`"detached":false,"state":"INBOX","dated":false}`)) {
 		t.Fatalf("import preview of a part: %.900s", part.Body)
 	}
 	send(nested("/api/v1/imports", map[string]any{"select": child, "token": token(part)}), 200)
 	whole := send(nested("/api/v1/imports/preview", map[string]any{}), 200)
 	if !bytes.Contains(whole.Body, []byte(`"sets":["state","deadline"],"kept":[]}`)) ||
-		!bytes.Contains(whole.Body, []byte(`"outcome":{"action":"fill","reason":null,"under":null,"detached":false,"state":"TODO"}`)) ||
+		!bytes.Contains(whole.Body, []byte(`"outcome":{"action":"fill","reason":null,"under":null,"detached":false,"state":"TODO","dated":true}`)) ||
 		!bytes.Contains(whole.Body, []byte(`"will_fill":1`)) {
 		t.Fatalf("import preview of the whole after a part: %.1200s", whole.Body)
 	}
@@ -230,7 +240,7 @@ func TestStdio(t *testing.T) {
 	// the selection and what it does with every item.
 	chosen := send(importFrame("/api/v1/imports/preview", map[string]any{"select": map[string]any{"refs": []string{"1"}, "ancestors": "flat"}}), 200)
 	if !bytes.Contains(chosen.Body, []byte(`"selection":{"refs":["1"],"duplicates":"skip","completed":"include","ancestors":"flat"}`)) ||
-		!bytes.Contains(chosen.Body, []byte(`"outcome":{"action":"skip","reason":"not_selected","under":null,"detached":false,"state":null}`)) ||
+		!bytes.Contains(chosen.Body, []byte(`"outcome":{"action":"skip","reason":"not_selected","under":null,"detached":false,"state":null,"dated":false}`)) ||
 		!bytes.Contains(chosen.Body, []byte(`"token":"`+proposal.Data.Token+`"`)) {
 		t.Fatalf("import preview of a selection: %.600s", chosen.Body)
 	}

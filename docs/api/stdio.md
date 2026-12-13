@@ -96,6 +96,19 @@ person the proposal, then apply with the token it carried and the same
   `fills.kept`, which keeps the value they set on the task since; the
   file's value for it is in the item's `losses`. The applied document lists
   such tasks under `filled`, not `created`.
+- Every loss and warning has a `code` that does not change, and a sentence
+  that names no application and says nothing about what the host does. Show
+  the sentence as it is, or map the code to your own; show the sentence
+  for a code you do not know. The codes are listed in
+  [the format document](../import-format.md#codes).
+- `counts.will_show_in_inbox` and `counts.will_show_by_date` say where the
+  written tasks are found afterwards, and each item's `outcome.state` and
+  `outcome.dated` say it per task. A dated task filed in the Inbox is
+  `TODO`, so land the person in a view by date for those, not in the Inbox.
+- `source` is a JSON string, so it is already decoded. A host that reads a
+  file starting with a UTF-16 byte order mark may convert it to UTF-8 and
+  send that; the token binds what was sent. Do not guess an encoding from
+  anything but the mark.
 - Status 412 (`stale_revision`) means the library, the source or the day
   changed since the preview. Preview again and show the new proposal. A
   token is not single-use: after an undo of the import it applies again.

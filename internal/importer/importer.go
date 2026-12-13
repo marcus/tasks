@@ -106,7 +106,7 @@ func tooManyItems() *Refusal {
 
 func tooManyReports() *Refusal {
 	return refuse(RefusalTooManyReports,
-		"the file has more than %d values Tasks cannot keep or had to assume, so it does not look like a task list. Check the format, or split the file and import the parts.", MaxReports)
+		"the file has more than %d values that cannot be kept or had to be assumed, so it does not look like a task list. Check the format, or split the file and import the parts.", MaxReports)
 }
 
 func tooDeep(item *node, depth, limit int) *Refusal {
@@ -150,10 +150,16 @@ type When struct {
 	Timezone string `json:"timezone,omitempty"`
 }
 
-// Loss is one source field Tasks cannot hold, or holds differently. Kind is
-// "dropped" when the value is not imported and "changed" when it is imported
-// in another shape. Value is the original, as the source spelled it.
+// Loss is one source field that is not imported, or is imported differently.
+// Kind is "dropped" when the value is not imported and "changed" when it is
+// imported in another shape. Value is the original, as the source spelled it.
+//
+// Code names the reason and does not change; Reason says it in a sentence.
+// The sentence is about the file and what the import does with it. It names
+// no application and promises nothing about the one that shows it, so a host
+// can print it as it is or say the code in its own words.
 type Loss struct {
+	Code   string `json:"code"`
 	Field  string `json:"field"`
 	Value  string `json:"value"`
 	Kind   string `json:"kind"`
@@ -167,6 +173,67 @@ const (
 	LossDropped = "dropped"
 	LossChanged = "changed"
 )
+
+// Loss codes. Each names why a value was not imported or was imported in
+// another shape, in a form that does not change when the sentence does, so a
+// client can say it in its own words. docs/import-format.md lists them.
+const (
+	LostAlarm               = "alarm"
+	LostAssignee            = "assignee"
+	LostAuthor              = "author"
+	LostAutoComplete        = "auto_complete"
+	LostChecklist           = "checklist"
+	LostComment             = "comment"
+	LostCompletionDate      = "completion_date"
+	LostContainerLine       = "container_line"
+	LostControlCharacters   = "control_characters"
+	LostCreatedDate         = "created_date"
+	LostDateLanguage        = "date_language"
+	LostDateOutOfRange      = "date_out_of_range"
+	LostDateUnreadable      = "date_unreadable"
+	LostDuration            = "duration"
+	LostFlag                = "flag"
+	LostHiddenCharacters    = "hidden_characters"
+	LostKept                = "kept_on_task"
+	LostLinkAsText          = "link_as_text"
+	LostLocation            = "location"
+	LostLooseText           = "loose_text"
+	LostModifiedDate        = "modified_date"
+	LostOrphanComment       = "orphan_comment"
+	LostPlannedDate         = "planned_date"
+	LostPriority            = "priority_unreadable"
+	LostProjectField        = "project_field"
+	LostRelation            = "relation"
+	LostRepeatAnchor        = "repeat_anchor"
+	LostRepeatEnd           = "repeat_end"
+	LostRepeatEnded         = "repeat_ended"
+	LostRepeatMultiple      = "repeat_multiple"
+	LostRepeatOnFinished    = "repeat_on_finished"
+	LostRepeatOutOfRange    = "repeat_out_of_range"
+	LostRepeatShortMonth    = "repeat_short_month"
+	LostRepeatUnreadable    = "repeat_unreadable"
+	LostRepeatUnsupported   = "repeat_unsupported"
+	LostRepeatWithoutDate   = "repeat_without_date"
+	LostRepeatWithoutRule   = "repeat_without_rule"
+	LostRepeatedProperty    = "repeated_property"
+	LostReservedTag         = "reserved_tag"
+	LostSeconds             = "seconds"
+	LostSequential          = "sequential"
+	LostStatus              = "status"
+	LostStatusUnknown       = "status_unknown"
+	LostTagChanged          = "tag_changed"
+	LostTimeUnreadable      = "time_unreadable"
+	LostTooManyLinks        = "too_many_links"
+	LostTooManyTags         = "too_many_tags"
+	LostUTCOffset           = "utc_offset"
+	LostUnknownRow          = "unknown_row"
+	LostUnmappedColumn      = "unmapped_column"
+	LostUnsupportedProperty = "unsupported_property"
+	LostViewSetting         = "view_setting"
+)
+
+// LossCodes is every loss code, in documentation order.
+var LossCodes = []string{LostAlarm, LostAssignee, LostAuthor, LostAutoComplete, LostChecklist, LostComment, LostCompletionDate, LostContainerLine, LostControlCharacters, LostCreatedDate, LostDateLanguage, LostDateOutOfRange, LostDateUnreadable, LostDuration, LostFlag, LostHiddenCharacters, LostKept, LostLinkAsText, LostLocation, LostLooseText, LostModifiedDate, LostOrphanComment, LostPlannedDate, LostPriority, LostProjectField, LostRelation, LostRepeatAnchor, LostRepeatEnd, LostRepeatEnded, LostRepeatMultiple, LostRepeatOnFinished, LostRepeatOutOfRange, LostRepeatShortMonth, LostRepeatUnreadable, LostRepeatUnsupported, LostRepeatWithoutDate, LostRepeatWithoutRule, LostRepeatedProperty, LostReservedTag, LostSeconds, LostSequential, LostStatus, LostStatusUnknown, LostTagChanged, LostTimeUnreadable, LostTooManyLinks, LostTooManyTags, LostUTCOffset, LostUnknownRow, LostUnmappedColumn, LostUnsupportedProperty, LostViewSetting}
 
 // Warning is a value that was read under an assumption a person should check.
 type Warning struct {
@@ -192,6 +259,10 @@ const (
 	WarnPriorityScale     = "priority_scale_assumed"
 	WarnUnreadableValue   = "unreadable_value"
 )
+
+// WarningCodes is every warning code, in documentation order.
+var WarningCodes = []string{WarnAmbiguousDate, WarnRelativeDate, WarnUnknownColumn, WarnRecurrenceStart, WarnTimezoneAssumed,
+	WarnUnknownTimezone, WarnCompletionDate, WarnUntitled, WarnStructure, WarnSkippedComponents, WarnPriorityScale, WarnUnreadableValue}
 
 // MappingNote states one rule the format's fields were read by, so the
 // mapping is something a person can read rather than infer.
@@ -251,9 +322,9 @@ type node struct {
 	counts *budget
 }
 
-func (n *node) lose(field, value, kind, reason string) {
+func (n *node) lose(code, field, value, kind, reason string) {
 	if n.counts.report() {
-		n.losses = append(n.losses, Loss{Field: quoted(field), Value: quoted(value), Kind: kind, Reason: reason})
+		n.losses = append(n.losses, Loss{Code: code, Field: quoted(field), Value: quoted(value), Kind: kind, Reason: reason})
 	}
 }
 
@@ -323,6 +394,9 @@ type document struct {
 	mapping  []MappingNote
 	columns  []ColumnMapping
 	counts   *budget
+	// untitled is how many items were left out because an item had no
+	// title: each such item and everything under it.
+	untitled int
 }
 
 func (d *document) warn(code, field, value, message string, line int) {
@@ -332,9 +406,9 @@ func (d *document) warn(code, field, value, message string, line int) {
 }
 
 // lose records something in the file that belongs to no item.
-func (d *document) lose(field, value, kind, reason string, line int) {
+func (d *document) lose(code, field, value, kind, reason string, line int) {
 	if d.counts.report() {
-		d.losses = append(d.losses, Loss{Field: quoted(field), Value: quoted(value), Kind: kind, Reason: reason, Line: line})
+		d.losses = append(d.losses, Loss{Code: code, Field: quoted(field), Value: quoted(value), Kind: kind, Reason: reason, Line: line})
 	}
 }
 
@@ -347,6 +421,9 @@ type parser struct {
 	// assumedZones is every zone a time was pinned to on an assumption, in
 	// the order first seen.
 	assumedZones []string
+	// untitled is the items of an interchange document left out for having
+	// no title.
+	untitled []untitledItem
 }
 
 // document starts the parsed file an adapter fills in.
@@ -419,6 +496,11 @@ func Read(source []byte, options Options, env Environment) (*Source, *Refusal) {
 	}
 	read := &Source{options: options, env: env, digest: sha256.Sum256(source)}
 	if !utf8.Valid(source) {
+		// The commonest case has a name: spreadsheets and some exports
+		// write UTF-16, which begins with a byte order mark.
+		if len(source) >= 2 && ((source[0] == 0xff && source[1] == 0xfe) || (source[0] == 0xfe && source[1] == 0xff)) {
+			return nil, refuse(RefusalMalformed, "the file is UTF-16 text and an import reads UTF-8. Convert it to UTF-8, or export or save it as UTF-8, and try again.")
+		}
 		return nil, refuse(RefusalMalformed, "the file is not valid UTF-8. Export or save it as UTF-8 and try again.")
 	}
 	source = bytes.TrimPrefix(source, []byte("\xef\xbb\xbf"))
@@ -468,7 +550,10 @@ func Read(source []byte, options Options, env Environment) (*Source, *Refusal) {
 	if refusal != nil {
 		return nil, refusal
 	}
-	if p.counts.items == 0 {
+	if p.counts.items == 0 || len(doc.roots) == 0 {
+		if doc != nil && doc.untitled > 0 {
+			return nil, refuse(RefusalMalformed, "the file contains no tasks with a title")
+		}
 		return nil, refuse(RefusalMalformed, "the file contains no tasks")
 	}
 	doc.format = format
@@ -489,8 +574,8 @@ func ownFirstLines(nodes []*node) {
 		if item.project && len(item.notes) > 0 {
 			first, rest, more := strings.Cut(item.notes[0], "\n")
 			if containerMarker.MatchString(first) {
-				item.lose("notes", first, LossChanged,
-					"the line is the one Tasks writes on a project it brought along as a container; its full stop was removed so a later import does not take this project for one")
+				item.lose(LostContainerLine, "notes", first, LossChanged,
+					"the line is the one an import writes on a project it brought along as a container; its full stop was removed so a later import does not take this project for one")
 				item.notes[0] = strings.TrimSuffix(first, ".")
 				if more {
 					item.notes[0] += "\n" + rest
@@ -589,7 +674,7 @@ func FormatLabel(format string) string {
 	case FormatTodoist:
 		return "Todoist CSV"
 	case FormatJSON:
-		return "Tasks interchange JSON"
+		return "interchange JSON"
 	case FormatICS:
 		return "iCalendar"
 	case FormatCSV:

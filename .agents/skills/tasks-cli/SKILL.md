@@ -299,7 +299,14 @@ that parent, the item has `fills` and `action: fill` (counted in
 container, and the fields in `fills.kept` keep the value the owner set on
 it since, with the file's value listed in the item's `losses`. Tell the
 owner about every kept field. A `duplicate` with `container` set is a
-container the owner closed or archived; it is not filled in. A warning with code
+container the owner closed or archived; it is not filled in. Losses and
+warnings carry a stable `code` beside the sentence. `counts.duplicate_tasks`
+and `counts.duplicate_projects` split the duplicate total,
+`counts.untitled_skipped` counts interchange items left out for having no
+title, and `counts.will_show_in_inbox` and `counts.will_show_by_date` say
+where the written tasks will be found: a dated task filed in the Inbox is
+`TODO` and shows by its date. The CLI converts a file that starts with a
+UTF-16 byte order mark; any other encoding must be converted to UTF-8 first. A warning with code
 `timezone_assumed`, and a `changed` loss on a repeat, are assumptions the
 owner should hear about. A refusal with `error: stale` means the library or
 the file changed: preview again. One `tasks undo` reverts the whole import,

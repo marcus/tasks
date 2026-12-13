@@ -193,7 +193,10 @@ task merely because it also contains task text.
                       fills it in (`outcome.action: fill`): `fills.sets` are
                       the fields set, `fills.kept` the fields that keep what
                       the owner set since, each also in the item's `losses`.
-                      Report every kept field to the owner.
+                      Report every kept field to the owner. A dated
+                      task filed in the Inbox is `TODO` and shows by its
+                      date: `counts.will_show_in_inbox` and
+                      `counts.will_show_by_date` say where to look.
   - start follow-ups on completion: `tasks flow show <id> --json` inspects
                       the rules. `tasks flow set <id> --file -` takes a graph
                       with current_id and steps. Each step names id, title

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"unicode"
@@ -26,6 +27,24 @@ func sound(t testing.TB, source []byte, options Options) {
 	}
 	if plan.Proposal.Counts.Items == 0 || plan.Proposal.Token == "" {
 		t.Fatalf("an accepted file with nothing in it: %+v", plan.Proposal.Counts)
+	}
+	// Whatever the file, each loss and warning has a code a client knows.
+	losses, warnings := append([]Loss{}, plan.Proposal.FileLosses...), append([]Warning{}, plan.Proposal.Warnings...)
+	for _, item := range plan.Proposal.Items {
+		losses, warnings = append(losses, item.Losses...), append(warnings, item.Warnings...)
+	}
+	for _, loss := range losses {
+		if !slices.Contains(LossCodes, loss.Code) {
+			t.Fatalf("a loss without a known code: %+v", loss)
+		}
+	}
+	for _, warning := range warnings {
+		if !slices.Contains(WarningCodes, warning.Code) {
+			t.Fatalf("a warning without a known code: %+v", warning)
+		}
+	}
+	if counts := plan.Proposal.Counts; counts.Duplicates != counts.DuplicateTasks+counts.DuplicateProjects {
+		t.Fatalf("the duplicate counts do not add up: %+v", counts)
 	}
 	// Every selection builds, the last item alone included: chosen without
 	// its parents it either brings them or lands flat, and both are stores

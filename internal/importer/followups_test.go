@@ -191,9 +191,9 @@ func TestTheLossSummaryCountsEveryReasonPerField(t *testing.T) {
 		total += reason.Count
 	}
 	want := []string{
-		"2× no exact equivalent in Tasks repeats; the task is imported without a date [every full moon]",
-		"1× it is written in de, and Tasks reads dates written in English or as numbers [jeden Montag]",
-		"1× Tasks could not read it as a date [someday maybe]",
+		"2× this repeat has no exact equivalent; the task is imported without a date [every full moon]",
+		"1× it is written in de, and only dates written in English or as numbers are read [jeden Montag]",
+		"1× it could not be read as a date [someday maybe]",
 	}
 	if summary.Field != "DATE" || summary.Kind != LossDropped || summary.Count != 4 || total != 4 || strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("summary %s %s ×%d:\n%s", summary.Field, summary.Kind, summary.Count, strings.Join(got, "\n"))
@@ -255,9 +255,9 @@ func TestTodoistAccountZoneIsStatedAsAnAssumption(t *testing.T) {
 func TestARepeatCountedFromTheStartDateIsReportedWhenItDiffers(t *testing.T) {
 	cases := []struct{ name, start, due, rule, next, loss string }{
 		{"weekdays differ", "20270104", "20270106", "FREQ=WEEKLY;BYDAY=MO", "2027-01-11,2027-01-18,2027-01-25",
-			"DTSTART 2027-01-04 and deadline 2027-01-06: deadlines 2027-01-13, 2027-01-20, 2027-01-27 counted from DTSTART, 2027-01-11, 2027-01-18, 2027-01-25 in Tasks"},
+			"DTSTART 2027-01-04 and deadline 2027-01-06: deadlines 2027-01-13, 2027-01-20, 2027-01-27 counted from DTSTART, 2027-01-11, 2027-01-18, 2027-01-25 once imported"},
 		{"day of the month differs", "20270115", "20270120", "FREQ=MONTHLY;BYMONTHDAY=15", "2027-02-15,2027-03-15,2027-04-15",
-			"DTSTART 2027-01-15 and deadline 2027-01-20: deadlines 2027-02-20, 2027-03-20, 2027-04-20 counted from DTSTART, 2027-02-15, 2027-03-15, 2027-04-15 in Tasks"},
+			"DTSTART 2027-01-15 and deadline 2027-01-20: deadlines 2027-02-20, 2027-03-20, 2027-04-20 counted from DTSTART, 2027-02-15, 2027-03-15, 2027-04-15 once imported"},
 		{"a plain week is the same series", "20270104", "20270106", "FREQ=WEEKLY", "2027-01-13,2027-01-20,2027-01-27", ""},
 		{"a plain day is the same series", "20270104", "20270106", "FREQ=DAILY;INTERVAL=3", "2027-01-09,2027-01-12,2027-01-15", ""},
 		{"one date is no difference", "20270104", "20270104", "FREQ=WEEKLY;BYDAY=MO", "2027-01-11,2027-01-18,2027-01-25", ""},
@@ -305,15 +305,15 @@ func TestARepeatCountedFromTheStartDateIsReportedWhenItDiffers(t *testing.T) {
 func TestShortMonthRepeatsAreChangedValues(t *testing.T) {
 	cases := []struct{ name, format, source, cookie, reason string }{
 		{"icalendar day 31", FormatICS, string(icsOf("UID:r\r\nSUMMARY:R\r\nDUE;VALUE=DATE:20270131\r\nRRULE:FREQ=MONTHLY;BYMONTHDAY=31\r\n")), "m:31",
-			"iCalendar skips a month that has no day 31; Tasks uses the last day of that month instead, so the task comes up there too"},
+			"iCalendar skips a month that has no day 31; here the repeat lands on the last day of that month instead, so the task comes up there too"},
 		{"icalendar leap day", FormatICS, string(icsOf("UID:r\r\nSUMMARY:R\r\nDUE;VALUE=DATE:20280229\r\nRRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29\r\n")), "y:02-29",
-			"iCalendar skips a year that has no 29 February; Tasks uses 28 February instead, so the task comes up there too"},
+			"iCalendar skips a year that has no 29 February; here the repeat lands on 28 February instead, so the task comes up there too"},
 		{"icalendar from the anchor", FormatICS, string(icsOf("UID:r\r\nSUMMARY:R\r\nDUE;VALUE=DATE:20270130\r\nRRULE:FREQ=MONTHLY\r\n")), "m:30",
-			"iCalendar skips a month that has no day 30; Tasks uses the last day of that month instead, so the task comes up there too"},
+			"iCalendar skips a month that has no day 30; here the repeat lands on the last day of that month instead, so the task comes up there too"},
 		{"todoist says nothing either way", FormatTodoist, "TYPE,CONTENT,DATE\ntask,A,every 31st\n", "m:31",
-			"in a month that has no day 31 Tasks uses the last day of that month; the file does not say whether the source skips it instead"},
+			"in a month that has no day 31 the repeat lands on the last day of that month; the file does not say whether the source skips it instead"},
 		{"interchange says nothing either way", FormatJSON, `{"format":"tasks-import/1","items":[{"title":"A","due":{"date":"2027-01-31"},"recurrence":[{"frequency":"monthly","days_of_month":[15,31]}]}]}`, "m:15,31",
-			"in a month that has no day 31 Tasks uses the last day of that month; the file does not say whether the source skips it instead"},
+			"in a month that has no day 31 the repeat lands on the last day of that month; the file does not say whether the source skips it instead"},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {

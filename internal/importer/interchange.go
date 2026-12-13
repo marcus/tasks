@@ -13,9 +13,11 @@ import (
 )
 
 // The `tasks-import/1` interchange document, specified in
-// docs/import-format.md. It is validated strictly: an unknown member, a wrong
-// type or a missing title refuses the whole document, because an app that
-// produces it can be fixed and a half-read file cannot be trusted.
+// docs/import-format.md. It is validated strictly: an unknown member or a
+// wrong type refuses the whole document, because an app that produces it can
+// be fixed and a half-read file cannot be trusted. An item with no title is
+// not such a fault. The stores these documents are made from allow one (a
+// reminder with an empty title), so it is left out, reported and counted.
 
 type xSource struct {
 	App        string `json:"app"`
@@ -256,6 +258,9 @@ func (p *parser) parseInterchange(source []byte) (*document, *Refusal) {
 				if refusal != nil {
 					return nil, refusal
 				}
+				if item == nil {
+					continue // it has no title; see untitledItem
+				}
 				name := cleanTitle(list)
 				if name == "" {
 					p.place(doc, nil, item)
@@ -295,6 +300,14 @@ func (p *parser) parseInterchange(source []byte) (*document, *Refusal) {
 	}
 	if app != "" {
 		doc.mapping = append([]MappingNote{{Source: "source.app", Target: "none", Rule: "exported by " + app}}, doc.mapping...)
+	}
+	for _, skipped := range p.untitled {
+		message := skipped.path + " has no title and is not imported"
+		if skipped.under > 0 {
+			message += ", and neither " + map[bool]string{true: "is the 1 item", false: "are the " + strconv.Itoa(skipped.under) + " items"}[skipped.under == 1] + " under it"
+		}
+		doc.warn(WarnUntitled, "title", skipped.path, message, 0)
+		doc.untitled += 1 + skipped.under
 	}
 	return doc, p.over()
 }
@@ -433,6 +446,9 @@ func (x *xReader) item(path string, top bool, depth int) (*node, string, *Refusa
 				if refusal != nil {
 					return nil, "", refusal
 				}
+				if child == nil {
+					continue // it has no title; see untitledItem
+				}
 				if child.project && projectChild < 0 {
 					projectChild = index
 				}
@@ -459,12 +475,14 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 	fail := func(format string, args ...any) (*node, *Refusal) {
 		return nil, refuse(RefusalMalformed, path+": "+format, args...)
 	}
-	if strings.TrimSpace(raw.Title) == "" {
-		return fail("title is required")
-	}
+	// An item with no title is read and judged like any other, so a document
+	// that is wrong is still refused, and is then left out.
+	untitled := strings.TrimSpace(raw.Title) == ""
 	item := p.node(0)
 	item.nativeID = strings.TrimSpace(raw.ID)
-	item.setTitle(raw.Title)
+	if !untitled {
+		item.setTitle(raw.Title)
+	}
 	item.addNotes(raw.Notes)
 	switch raw.Kind {
 	case "", "task":
@@ -490,10 +508,10 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 		}
 	}
 	if raw.CreatedAt != "" {
-		item.lose("created_at", raw.CreatedAt, LossDropped, "Tasks records the day a task was imported, not when it was first created")
+		item.lose(LostCreatedDate, "created_at", raw.CreatedAt, LossDropped, "the creation date is not imported; the notes record the day of the import")
 	}
 	if raw.ModifiedAt != "" {
-		item.lose("modified_at", raw.ModifiedAt, LossDropped, "Tasks stamps a task when it changes here, not when it changed elsewhere")
+		item.lose(LostModifiedDate, "modified_at", raw.ModifiedAt, LossDropped, "the modification date is not imported")
 	}
 
 	if !item.project {
@@ -503,7 +521,8 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 	}
 	for index, entry := range raw.Checklist {
 		if strings.TrimSpace(entry.Title) == "" {
-			return fail("checklist[%d].title is required", index)
+			p.untitled = append(p.untitled, untitledItem{path: path + ".checklist[" + strconv.Itoa(index) + "]"})
+			continue
 		}
 		child := p.node(0)
 		child.completed = entry.Completed
@@ -515,14 +534,35 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 		item.children = append(item.children, child)
 	}
 	if len(raw.Checklist) > 0 {
-		item.lose("checklist", strconv.Itoa(len(raw.Checklist))+" entries", LossChanged,
-			"Tasks has no checklists; each entry becomes a subtask")
+		item.lose(LostChecklist, "checklist", strconv.Itoa(len(raw.Checklist))+" entries", LossChanged,
+			"a checklist is not kept as one; each entry becomes a subtask")
 	}
 	if projectChild >= 0 && !item.project {
 		return fail("children[%d]: a project cannot be nested under a task", projectChild)
 	}
 	item.children = append(item.children, children...)
+	if untitled {
+		p.untitled = append(p.untitled, untitledItem{path: path, under: descendants(item)})
+		return nil, nil
+	}
 	return item, nil
+}
+
+// untitledItem is an item of an interchange document that has no title. It
+// is not imported, and neither is anything under it: there is no task to
+// hold a checklist or a subtask, and filing them one level up would give
+// them a place the document did not.
+type untitledItem struct {
+	path  string
+	under int
+}
+
+func descendants(item *node) int {
+	count := len(item.children)
+	for _, child := range item.children {
+		count += descendants(child)
+	}
+	return count
 }
 
 func (p *parser) interchangeFields(item *node, raw xItem, path string) *Refusal {
@@ -543,7 +583,7 @@ func (p *parser) interchangeFields(item *node, raw xItem, path string) *Refusal 
 		}
 	}
 	if raw.Flagged {
-		item.lose("flagged", "true", LossDropped, "Tasks has no flag; use a priority or a tag after importing")
+		item.lose(LostFlag, "flagged", "true", LossDropped, "a flag is not imported; use a priority or a tag after importing")
 	}
 	item.addTags("tags", raw.Tags...)
 	for _, date := range []struct {
@@ -599,14 +639,14 @@ func (p *parser) interchangeFields(item *node, raw xItem, path string) *Refusal 
 	}
 	if location := strings.TrimSpace(raw.Location); location != "" {
 		item.addNotes("Location: " + location)
-		item.lose("location", location, LossChanged, "Tasks has no location field; it is kept as a line in the notes")
+		item.lose(LostLocation, "location", location, LossChanged, "a location is not imported as a field; it is kept as a line in the notes")
 	}
 	for index, alarm := range raw.Alarms {
 		described, problem := alarm.describe()
 		if problem != "" {
 			return fail("alarms[%d]: %s", index, problem)
 		}
-		item.lose("alarm", described, LossDropped, "Tasks does not send reminders or notifications")
+		item.lose(LostAlarm, "alarm", described, LossDropped, "alarms are not imported; set a reminder after importing")
 	}
 	rules := []rule{}
 	for index, entry := range raw.Recurrence {

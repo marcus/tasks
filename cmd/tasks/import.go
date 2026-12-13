@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bufio"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -8,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/marcus/tasks/internal/application"
 	"github.com/marcus/tasks/internal/importer"
@@ -191,6 +195,12 @@ func (s *surfaceContext) importDestination(reference string) (string, int) {
 // readImportSource reads the whole file, or standard input for "-". It stops
 // one byte past the import limit so an enormous file is refused by the core
 // with its real reason instead of being read into memory first.
+//
+// The engine reads UTF-8 only. A file that starts with a UTF-16 byte order
+// mark is converted here, as docs/import-format.md lets any client do, and
+// the converted bytes are what the token binds: a preview and its apply read
+// the same file the same way. Nothing is guessed. Without the mark the bytes
+// go to the engine as they are.
 func readImportSource(path string) ([]byte, error) {
 	var reader io.Reader = os.Stdin
 	if path != "-" {
@@ -201,11 +211,65 @@ func readImportSource(path string) ([]byte, error) {
 		defer file.Close()
 		reader = file
 	}
-	source, err := io.ReadAll(io.LimitReader(reader, importer.MaxSourceBytes+1))
+	buffered := bufio.NewReader(reader)
+	limit := int64(importer.MaxSourceBytes + 1)
+	mark, _ := buffered.Peek(2)
+	wide := len(mark) == 2 && ((mark[0] == 0xff && mark[1] == 0xfe) || (mark[0] == 0xfe && mark[1] == 0xff))
+	if wide {
+		// Every character is at least one byte of UTF-8 and one two-byte
+		// unit here, so a file this long is over the limit once converted:
+		// the mark, one unit more than the limit, and one to spare for the
+		// cut below.
+		limit = 2*limit + 4
+	}
+	source, err := io.ReadAll(io.LimitReader(buffered, limit))
 	if err != nil {
 		return nil, fmt.Errorf("cannot read %s: %s", path, err.Error())
 	}
-	return source, nil
+	if !wide {
+		return source, nil
+	}
+	if int64(len(source)) == limit {
+		// Cut at the limit, the text may end in the first half of a pair.
+		// The file is refused for its size; it must not be refused for that.
+		source = source[:len(source)-2]
+	}
+	converted, err := importFromUTF16(source)
+	if err != nil {
+		return nil, fmt.Errorf("cannot read %s: %s", path, err.Error())
+	}
+	return converted, nil
+}
+
+// importFromUTF16 converts text that starts with a UTF-16 byte order mark to
+// UTF-8, without the mark. Text that is not whole (an odd byte, or half of a
+// surrogate pair) is refused: a replacement character would be a guess.
+func importFromUTF16(source []byte) ([]byte, error) {
+	if len(source)%2 != 0 {
+		return nil, fmt.Errorf("the file starts with a UTF-16 byte order mark and has an odd number of bytes, so it is not whole UTF-16 text")
+	}
+	order := binary.ByteOrder(binary.LittleEndian)
+	if source[0] == 0xfe {
+		order = binary.BigEndian
+	}
+	out := make([]byte, 0, len(source)/2+len(source)/8)
+	for index := 2; index < len(source); index += 2 {
+		unit := rune(order.Uint16(source[index:]))
+		switch {
+		case unit >= 0xd800 && unit < 0xdc00 && index+3 < len(source):
+			low := rune(order.Uint16(source[index+2:]))
+			if low < 0xdc00 || low > 0xdfff {
+				return nil, fmt.Errorf("the file is UTF-16 with half of a surrogate pair at byte %d, so it is not whole text", index)
+			}
+			out = utf8.AppendRune(out, utf16.DecodeRune(unit, low))
+			index += 2
+		case unit >= 0xd800 && unit <= 0xdfff:
+			return nil, fmt.Errorf("the file is UTF-16 with half of a surrogate pair at byte %d, so it is not whole text", index)
+		default:
+			out = utf8.AppendRune(out, unit)
+		}
+	}
+	return out, nil
 }
 
 func importAppliedJSON(result store.ImportResult) int {
@@ -413,8 +477,14 @@ func printImportPreview(proposal importer.Proposal, applyArgs []string) {
 	}
 	out("")
 	if counts.Duplicates > 0 {
-		out(fmt.Sprintf("Likely duplicates: %d (%d already in the library, %d repeated in the file). Skipped unless you pass --duplicates keep.",
-			counts.Duplicates, counts.DuplicatesInLibrary, counts.DuplicatesInFile))
+		// A project that matches an existing one is counted too, so the
+		// two kinds are said apart: ten tasks cannot have eleven copies.
+		kinds := pluralize(counts.DuplicateTasks, "task")
+		if counts.DuplicateProjects > 0 {
+			kinds += " and " + pluralize(counts.DuplicateProjects, "project")
+		}
+		out(fmt.Sprintf("Likely duplicates: %s (%d already in the library, %d repeated in the file). Skipped unless you pass --duplicates keep.",
+			kinds, counts.DuplicatesInLibrary, counts.DuplicatesInFile))
 	}
 	fills := ""
 	if counts.WillFill > 0 {
@@ -422,6 +492,13 @@ func printImportPreview(proposal importer.Proposal, applyArgs []string) {
 			pluralWord(counts.WillFill, "its title", "their titles"))
 	}
 	out(fmt.Sprintf("Applying creates %d of %s%s. Nothing has been written.", counts.WillCreate, pluralize(counts.Items, "item"), fills))
+	if counts.WillShowInInbox+counts.WillShowByDate > 0 {
+		// "Into: Inbox" is the section. A task with a date filed there is
+		// TODO, so it is not among the Inbox items; say where to look.
+		out(fmt.Sprintf("Of the tasks written, %d will be Inbox %s and %d %s a date: a dated task is TODO and shows by its date, not in the Inbox.",
+			counts.WillShowInInbox, pluralWord(counts.WillShowInInbox, "item", "items"),
+			counts.WillShowByDate, pluralWord(counts.WillShowByDate, "has", "have")))
+	}
 	if counts.WillCarry > 0 {
 		out(fmt.Sprintf("%d of those %s not chosen and %s, so what was chosen keeps its place. Pass --ancestors flat to leave %s out.",
 			counts.WillCarry, pluralWord(counts.WillCarry, "is a parent that was", "are parents that were"),

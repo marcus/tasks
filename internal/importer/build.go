@@ -531,7 +531,7 @@ func (f *fill) set(field string) { f.sets = append(f.sets, field) }
 // else, so whatever else it holds now, a person put there.
 func (f *fill) keep(field, value, reason string) {
 	f.kept = append(f.kept, field)
-	f.losses = append(f.losses, Loss{Field: field, Value: quoted(value), Kind: LossDropped, Reason: reason})
+	f.losses = append(f.losses, Loss{Code: LostKept, Field: field, Value: quoted(value), Kind: LossDropped, Reason: reason})
 }
 
 const sinceBroughtAlong = "after it was brought along; that is kept and the file's value is not applied"

@@ -141,7 +141,7 @@ func parseRRule(value string) (rule, error) {
 // is what a repeating reminder does when it is completed late.
 func (r rule) cookie() (string, string) {
 	if len(r.other) > 0 {
-		return "", "it uses " + strings.Join(r.other, ", ") + ", which Tasks repeats cannot express"
+		return "", "it uses " + strings.Join(r.other, ", ") + ", which cannot be kept as a repeat"
 	}
 	interval := ""
 	if r.interval != 1 {
@@ -149,12 +149,12 @@ func (r rule) cookie() (string, string) {
 	}
 	unit := map[string]string{"daily": "d", "weekly": "w", "monthly": "m", "yearly": "y"}[r.frequency]
 	if unit == "" {
-		return "", "Tasks repeats by day, week, month or year, not " + r.frequency
+		return "", "repeats are kept by day, week, month or year, not " + r.frequency
 	}
 	plain := len(r.byDay) == 0 && len(r.byMonthDay) == 0 && len(r.byMonth) == 0 && len(r.bySetPos) == 0
 	if r.fromCompletion {
 		if !plain {
-			return "", "a repeat counted from completion can only be a plain interval in Tasks"
+			return "", "a repeat counted from completion can only be a plain interval"
 		}
 		return ".+" + strconv.Itoa(r.interval) + unit, ""
 	}
@@ -189,7 +189,7 @@ func (r rule) cookie() (string, string) {
 			days = append(days, entry.day)
 		}
 		if r.interval > 1 && len(days) > 1 && r.weekStart != "" && r.weekStart != "MO" {
-			return "", "its weeks start on " + r.weekStart + ", and Tasks counts multi-week repeats from Monday"
+			return "", "its weeks start on " + r.weekStart + ", and multi-week repeats are counted from Monday"
 		}
 		return interval + "w:" + strings.Join(days, ","), ""
 	case "monthly":
@@ -229,7 +229,7 @@ func (r rule) monthSpecs() ([]string, string) {
 		case day == -1:
 			specs = append(specs, "last")
 		case day < 0:
-			return nil, "it counts days back from the end of the month, and Tasks only knows the last day"
+			return nil, "it counts days back from the end of the month, and only the last day of the month can be kept"
 		case day > 31:
 			return nil, "day " + strconv.Itoa(day) + " is not a day of the month"
 		default:
@@ -256,11 +256,11 @@ func (r rule) monthSpecs() ([]string, string) {
 		}
 		switch {
 		case ordinal == 0:
-			return nil, "a monthly repeat on every " + entry.day + " has no equivalent; Tasks needs a numbered weekday"
+			return nil, "a monthly repeat on every " + entry.day + " has no equivalent; a numbered weekday is needed"
 		case ordinal == -1:
 			specs = append(specs, "last"+entry.day)
 		case ordinal < 1 || ordinal > 5:
-			return nil, "weekday position " + strconv.Itoa(ordinal) + " has no equivalent; Tasks knows the 1st to 5th and the last"
+			return nil, "weekday position " + strconv.Itoa(ordinal) + " has no equivalent; only the 1st to 5th and the last are kept"
 		default:
 			specs = append(specs, strconv.Itoa(ordinal)+entry.day)
 		}
@@ -332,18 +332,18 @@ func (p *parser) applyRules(item *node, field string, rules []rule, more int) {
 		source += " + " + strconv.Itoa(more) + " more"
 	}
 	if len(rules) > 1 {
-		item.lose(field, source, LossDropped, "Tasks holds one repeat per task; this one has several")
+		item.lose(LostRepeatMultiple, field, source, LossDropped, "one repeat is kept per task; this one has several")
 		return
 	}
 	only := rules[0]
 	cookie, reason := only.cookie()
 	if cookie == "" {
-		item.lose(field, source, LossDropped, "no exact equivalent: "+reason)
+		item.lose(LostRepeatUnsupported, field, source, LossDropped, "no exact equivalent: "+reason)
 		return
 	}
 	if only.until != "" {
 		if until, ok := temporal.ParseDate(only.until); ok && until.Before(p.env.Today) {
-			item.lose(field, source, LossDropped, "the repeat ended on "+only.until+", so the task is imported once")
+			item.lose(LostRepeatEnded, field, source, LossDropped, "the repeat ended on "+only.until+", so the task is imported once")
 			return
 		}
 	}
@@ -352,11 +352,11 @@ func (p *parser) applyRules(item *node, field string, rules []rule, more int) {
 	}
 	switch {
 	case only.count > 0:
-		item.lose(field+" end", "after "+strconv.Itoa(only.count)+" times", LossDropped,
-			"Tasks repeats have no end; this one keeps repeating until you stop it")
+		item.lose(LostRepeatEnd, field+" end", "after "+strconv.Itoa(only.count)+" times", LossDropped,
+			"the end of a repeat is not kept; this one keeps repeating until you stop it")
 	case only.until != "":
-		item.lose(field+" end", "until "+only.until, LossDropped,
-			"Tasks repeats have no end; this one keeps repeating until you stop it")
+		item.lose(LostRepeatEnd, field+" end", "until "+only.until, LossDropped,
+			"the end of a repeat is not kept; this one keeps repeating until you stop it")
 	}
 }
 
@@ -375,17 +375,17 @@ func (n *node) anchor() *When {
 func (p *parser) setRecurrence(item *node, field, source, cookie string) bool {
 	parsed := recur.Parse(cookie, "")
 	if parsed.Error != "" || !recur.Cookie(parsed.Canonical) || recur.Parse(parsed.Canonical, "").Canonical != parsed.Canonical {
-		item.lose(field, source, LossDropped, "no exact equivalent in Tasks repeats")
+		item.lose(LostRepeatUnsupported, field, source, LossDropped, "this repeat has no exact equivalent")
 		return false
 	}
 	cookie = parsed.Canonical
 	if item.completed || item.cancelled {
-		item.lose(field, source, LossDropped, "a finished task does not repeat in Tasks")
+		item.lose(LostRepeatOnFinished, field, source, LossDropped, "a finished task is imported without its repeat")
 		return false
 	}
 	anchor := item.anchor()
 	if anchor == nil {
-		item.lose(field, source, LossDropped, "a repeat needs a date to repeat from, and this task has none")
+		item.lose(LostRepeatWithoutDate, field, source, LossDropped, "a repeat needs a date to repeat from, and this task has none")
 		return false
 	}
 	date, _ := temporal.ParseDate(anchor.Date)
@@ -393,7 +393,7 @@ func (p *parser) setRecurrence(item *node, field, source, cookie string) bool {
 	cookie, _ = steadyCookie(cookie, date)
 	next, err := nextDates(cookie, date, p.env.Today, 3)
 	if err != nil {
-		item.lose(field, source, LossDropped, "Tasks cannot reach a next date for it: "+err.Error())
+		item.lose(LostRepeatOutOfRange, field, source, LossDropped, "no next date can be reached for it: "+err.Error())
 		return false
 	}
 	item.recur = &recurrence{source: source, cookie: cookie, next: next, fromCompletion: strings.HasPrefix(cookie, ".+")}
@@ -436,11 +436,11 @@ func (p *parser) reportShortMonths(item *node, field, source, cookie string) {
 	if missing == "" {
 		return
 	}
-	reason := "in " + missing + " Tasks uses " + lands + "; the file does not say whether the source skips it instead"
+	reason := "in " + missing + " the repeat lands on " + lands + "; the file does not say whether the source skips it instead"
 	if rfcFields[field] {
-		reason = "iCalendar skips " + missing + "; Tasks uses " + lands + " instead, so the task comes up there too"
+		reason = "iCalendar skips " + missing + "; here the repeat lands on " + lands + " instead, so the task comes up there too"
 	}
-	item.lose(field, source, LossChanged, reason)
+	item.lose(LostRepeatShortMonth, field, source, LossChanged, reason)
 }
 
 // reportAnchor says when Tasks will repeat a task from a different date than
@@ -475,11 +475,11 @@ func (p *parser) reportAnchor(item *node, field, base string, tasks []string) {
 	if strings.Join(source, ",") == strings.Join(tasks, ",") {
 		return
 	}
-	item.lose(field+" anchor",
+	item.lose(LostRepeatAnchor, field+" anchor",
 		item.repeatsFrom+" "+item.start.Date+" and deadline "+item.due.Date+": deadlines "+strings.Join(source, ", ")+
-			" counted from "+item.repeatsFrom+", "+strings.Join(tasks, ", ")+" in Tasks",
+			" counted from "+item.repeatsFrom+", "+strings.Join(tasks, ", ")+" once imported",
 		LossChanged,
-		"the source repeats from the start date and Tasks repeats from the deadline, which gives different dates for this rule")
+		"the source repeats from the start date and the imported task repeats from the deadline, which gives different dates for this rule")
 }
 
 var catchUpCookie = regexp.MustCompile(`\A\+\+(\d{1,6})([dwmy])\z`)
@@ -576,7 +576,7 @@ func nextDates(cookie string, anchor, today temporal.Date, count int) ([]string,
 	for _, date := range dates {
 		text := date.String()
 		if _, ok := temporal.ParseDate(text); !ok {
-			return nil, fmt.Errorf("the repeat would roll to %s, outside the years Tasks stores", text)
+			return nil, fmt.Errorf("the repeat would roll to %s, outside the years that can be stored", text)
 		}
 		out = append(out, text)
 	}

@@ -848,7 +848,12 @@ tasks import apply export.csv --token "$token" --select 1,4,7 --duplicates keep 
 `import preview <file>` reads a task file from another app and prints a
 proposal. It writes nothing. `import apply <file> --token T` writes exactly
 that proposal in one undo step. Pass `-` to read the file from standard
-input. Formats, what each one loses and the JSON interchange format are in
+input. The engine reads UTF-8. A file, or standard input, that starts with a
+UTF-16 byte order mark is converted to UTF-8 before it is read, and the
+token binds the converted text, so a UTF-16 export previews and applies
+like the same text in UTF-8; UTF-16 that is not whole is refused, and
+without the mark nothing is assumed. Formats, what each one loses, the codes
+of losses and warnings and the JSON interchange format are in
 [Importing tasks from other apps](import-format.md).
 
 Options for both commands, which must be the same on the preview and the
@@ -887,14 +892,22 @@ For `apply` only:
 - `selection`: `{refs, duplicates, completed, ancestors}`, the selection the
   outcomes describe with its defaults spelled out; `refs` is `null` when
   every item is chosen
-- `counts`: `items`, `tasks`, `projects`, `completed`, `duplicates`,
-  `duplicates_in_library`, `duplicates_in_file`, `items_with_losses`,
+- `counts`: `items`, `tasks`, `projects`, `completed`, `duplicates` (every
+  likely duplicate, a matched project included), `duplicate_tasks` and
+  `duplicate_projects` (the two kinds apart; they add up to the total),
+  `duplicates_in_library`, `duplicates_in_file`, `untitled_skipped` (items
+  of a `tasks-import/1` document left out because an item had no title,
+  each named by an `untitled` warning), `items_with_losses`,
   `losses`, `warnings`, `will_create` (how many records applying the
   selection creates, carried parents included), `will_carry` (how many of
   those are carried parents), `will_detach` (how many items would be
   filed away from their parent in the file) and `will_fill` (how many
   containers an earlier import brought along are filled in; they are
-  changed, not created, and are not part of `will_create`)
+  changed, not created, and are not part of `will_create`),
+  `will_show_in_inbox` (of the tasks written, how many end in the state
+  `INBOX`) and `will_show_by_date` (how many are open and have a start
+  date or a deadline; a dated task filed in the Inbox is `TODO` and shows
+  by its date, not among the Inbox items)
 - `limits`: `max_bytes`, `max_items`, `max_depth`
 - `mapping`: `[{source, target, rule}]`, the rules this format was read by,
   in words
@@ -907,9 +920,12 @@ For `apply` only:
   next_assumption}`; `next` is the three dates the engine would roll to, and
   for a repeat counted from completion `next_assumption` says in words that
   they assume on-time completion), `notes`, `links`, `completed`, `closed`,
-  `source_id`, `line`, `depth`, `losses` (`[{field, value, kind, reason}]`
-  with `kind` `dropped` or `changed`), `warnings` (`[{code, message, field,
-  value, line}]`), `duplicate` (`{of, reason, matched_id, matched_in,
+  `source_id`, `line`, `depth`, `losses` (`[{code, field, value, kind,
+  reason}]` with `kind` `dropped` or `changed`; `code` is the stable name
+  of the reason and `reason` a sentence about the file that names no
+  application, so a host may show it as it is or map the code to its own
+  words), `warnings` (`[{code, message, field, value, line}]`; the codes of
+  both are listed in [the format document](import-format.md#codes)), `duplicate` (`{of, reason, matched_id, matched_in,
   matched_ref, container}` or `null`; `of` is `library` or `file`, `reason`
   is `source_id` or `title`, and `container` is `closed`, `archived` or
   `unavailable` when the matched task is a container an earlier import
@@ -918,7 +934,7 @@ For `apply` only:
   container an earlier import brought along with its title only; `sets`
   names the fields the container would be given and `kept` the fields it
   keeps its own value for, each of which is also one of the item's
-  `losses`) and `outcome` (`{action, reason, under, detached, state}`:
+  `losses`) and `outcome` (`{action, reason, under, detached, state, dated}`:
   `action` is `create`, `skip`, `carry` or `fill`; `reason` says why a
   skipped or carried item is not imported as itself; `under` is `{kind, ref,
   id, title}` with `kind` `item`, `existing` or `heading`, or `null` for a
@@ -926,8 +942,9 @@ For `apply` only:
   the item is filed away from its parent in the file; `state` is the state
   the task has once the selection is applied, which for a carried item is
   the open state it is created in whatever the item's own `state` says,
-  and is `null` for a project and for a skipped item)
-- `losses`: `[{field, kind, count, reasons: [{reason, count, example}]}]`,
+  and is `null` for a project and for a skipped item; `dated` is true when
+  the task is open and has a start date or a deadline once applied)
+- `losses`: `[{field, kind, count, reasons: [{code, reason, count, example}]}]`,
   every loss counted by field, with every distinct reason for that field
   and how often
 - `file_losses`: losses that belong to no single item
@@ -956,7 +973,10 @@ that affects most of the file is listed once in the summary. An item that is
 not created where the outline shows it says so on its line: brought along as
 an open container, filling in a container an earlier import brought along
 (with the fields it sets and the fields the task keeps), not imported and
-why, or landing away from its parent. A line shows what would be written:
+why, or landing away from its parent. Likely duplicates are counted as
+tasks and projects apart. When tasks are written, one line says how many
+will be Inbox items and how many have a date, because a dated task filed in
+the Inbox is `TODO` and shows by its date. A line shows what would be written:
 a carried item's line has its open state and its title and none of the
 priority, dates, repeat or tags the file gives it, with only what concerns
 the title beneath it, and the line of an item that fills a container shows

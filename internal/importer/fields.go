@@ -123,10 +123,10 @@ func (n *node) setTitle(text string) {
 	_, controls, hidden := clean(text, false, false)
 	original := strings.ToValidUTF8(strings.TrimSpace(text), "")
 	if controls {
-		n.lose("title", original, LossChanged, "control characters were removed from the title")
+		n.lose(LostControlCharacters, "title", original, LossChanged, "control characters were removed from the title")
 	}
 	if hidden {
-		n.lose("title", original, LossChanged,
+		n.lose(LostHiddenCharacters, "title", original, LossChanged,
 			"characters that cannot be seen (zero-width, or setting the direction of text) were removed from the title")
 	}
 	n.title = cleanTitle(text)
@@ -143,7 +143,7 @@ func (n *node) addNotes(text string) {
 	text = strings.ReplaceAll(text, "\t", "    ")
 	text, controls, _ := clean(text, true, true)
 	if controls {
-		n.lose("notes", "control characters", LossChanged, "control characters were removed from the notes")
+		n.lose(LostControlCharacters, "notes", "control characters", LossChanged, "control characters were removed from the notes")
 	}
 	text = strings.Trim(text, "\n")
 	if strings.TrimSpace(text) == "" {
@@ -194,8 +194,8 @@ func (n *node) addTag(field, label string) {
 		return
 	}
 	if tag == deferTag {
-		n.lose(field, original, LossDropped,
-			"\"defer\" is the tag Tasks reads as on hold; importing it would hide the task")
+		n.lose(LostReservedTag, field, original, LossDropped,
+			"\"defer\" is the tag that puts a task on hold; importing it would hide the task")
 		return
 	}
 	for _, existing := range n.tags {
@@ -204,12 +204,12 @@ func (n *node) addTag(field, label string) {
 		}
 	}
 	if len(n.tags) >= MaxTags {
-		n.lose(field, original, LossDropped, tooManyTags)
+		n.lose(LostTooManyTags, field, original, LossDropped, tooManyTags)
 		return
 	}
 	if tag != strings.TrimSpace(original) {
-		n.lose(field, original, LossChanged,
-			"a Tasks tag is one word: spaces become hyphens, and a leading # and characters that cannot be seen are removed")
+		n.lose(LostTagChanged, field, original, LossChanged,
+			"a tag is one word: spaces become hyphens, and a leading # and characters that cannot be seen are removed")
 	}
 	n.tags = append(n.tags, tag)
 }
@@ -234,11 +234,11 @@ func (n *node) addLink(field, rawURL, label string) {
 		n.links = append(n.links, links.FormalLink{URL: target, Label: label})
 		return
 	}
-	reason := "Tasks links are http or https addresses; this one is kept in the notes as text"
+	code, reason := LostLinkAsText, "only http and https addresses are kept as links; this one is kept in the notes as text"
 	if links.ValidFormalURL(target) {
-		reason = "a task holds at most 50 links; this one is kept in the notes as text"
+		code, reason = LostTooManyLinks, "a task holds at most 50 links; this one is kept in the notes as text"
 	}
-	n.lose(field, target, LossChanged, reason)
+	n.lose(code, field, target, LossChanged, reason)
 	n.addNotes(target)
 }
 

@@ -40,16 +40,25 @@ type Destination struct {
 
 // Counts are the totals a person reads before deciding.
 type Counts struct {
-	Items               int `json:"items"`
-	Tasks               int `json:"tasks"`
-	Projects            int `json:"projects"`
-	Completed           int `json:"completed"`
+	Items     int `json:"items"`
+	Tasks     int `json:"tasks"`
+	Projects  int `json:"projects"`
+	Completed int `json:"completed"`
+	// Duplicates is every likely duplicate: DuplicateTasks plus
+	// DuplicateProjects, and also DuplicatesInLibrary plus DuplicatesInFile.
+	// A project that matches an existing one is counted because it is not
+	// created; its tasks are counted for themselves.
 	Duplicates          int `json:"duplicates"`
+	DuplicateTasks      int `json:"duplicate_tasks"`
+	DuplicateProjects   int `json:"duplicate_projects"`
 	DuplicatesInLibrary int `json:"duplicates_in_library"`
 	DuplicatesInFile    int `json:"duplicates_in_file"`
-	ItemsWithLosses     int `json:"items_with_losses"`
-	Losses              int `json:"losses"`
-	Warnings            int `json:"warnings"`
+	// UntitledSkipped is how many items of the file are not in the proposal
+	// because an item had no title: each such item and everything under it.
+	UntitledSkipped int `json:"untitled_skipped"`
+	ItemsWithLosses int `json:"items_with_losses"`
+	Losses          int `json:"losses"`
+	Warnings        int `json:"warnings"`
 	// WillCreate is how many records applying the previewed selection
 	// creates, carried parents included. With no selection that is every
 	// item, completed ones included, duplicates skipped.
@@ -64,6 +73,13 @@ type Counts struct {
 	// their titles only are given the rest of their item by this one. They
 	// are changed, not created, and are not part of WillCreate.
 	WillFill int `json:"will_fill"`
+	// WillShowInInbox is how many of the tasks the apply writes (created,
+	// carried or filled in) are in the state INBOX afterwards.
+	// WillShowByDate is how many are open and have a start date or a
+	// deadline. A task filed in the Inbox with a date is TODO, not INBOX:
+	// it shows by its date, not among the unprocessed items.
+	WillShowInInbox int `json:"will_show_in_inbox"`
+	WillShowByDate  int `json:"will_show_by_date"`
 }
 
 // Duplicate says what an item is a likely copy of: a task already in the
@@ -188,6 +204,9 @@ type Outcome struct {
 	Under    *Under  `json:"under"`
 	Detached bool    `json:"detached"`
 	State    *string `json:"state"`
+	// Dated is true when the task is open and has a start date or a
+	// deadline once the selection is applied.
+	Dated bool `json:"dated"`
 }
 
 // Under is what a created item is filed under: another item of the proposal
@@ -210,8 +229,11 @@ type LossSummary struct {
 	Reasons []LossReason `json:"reasons"`
 }
 
-// LossReason is one reason a field was lost and how often.
+// LossReason is one reason a field was lost and how often. Code is the
+// reason's stable name; two sentences may share one when they differ only in
+// what they quote.
 type LossReason struct {
+	Code    string `json:"code"`
 	Reason  string `json:"reason"`
 	Count   int    `json:"count"`
 	Example string `json:"example"`
@@ -660,7 +682,7 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 		if !seen {
 			slot = len(summary.Reasons)
 			reasons[key+"\x00"+loss.Reason] = slot
-			summary.Reasons = append(summary.Reasons, LossReason{Reason: loss.Reason, Example: loss.Value})
+			summary.Reasons = append(summary.Reasons, LossReason{Code: loss.Code, Reason: loss.Reason, Example: loss.Value})
 		}
 		summary.Reasons[slot].Count++
 		proposal.Counts.Losses++
@@ -669,6 +691,7 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 		count(loss)
 	}
 	proposal.Counts.Warnings = len(proposal.Warnings)
+	proposal.Counts.UntitledSkipped = doc.untitled
 	for _, item := range proposal.Items {
 		proposal.Counts.Items++
 		if item.Kind == "project" {
@@ -681,6 +704,11 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 		}
 		if item.Duplicate != nil {
 			proposal.Counts.Duplicates++
+			if item.Kind == "project" {
+				proposal.Counts.DuplicateProjects++
+			} else {
+				proposal.Counts.DuplicateTasks++
+			}
 			if item.Duplicate.Of == "library" {
 				proposal.Counts.DuplicatesInLibrary++
 			} else {
@@ -731,6 +759,8 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 		if !current.node.project {
 			state := current.fill.row.String("state")
 			outcome.State = &state
+			outcome.Dated = openState(state) && (current.fill.row.Truthy("scheduled") || current.fill.row.Truthy("deadline"))
+			plan.shows(outcome)
 		}
 		plan.Proposal.Items[position[filled.Ref]].Outcome = outcome
 	}
@@ -743,6 +773,8 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 				state = plan.containerState(current)
 			}
 			outcome.State = &state
+			outcome.Dated = !created.Carried && openState(state) && (current.node.start != nil || current.node.due != nil)
+			plan.shows(outcome)
 		}
 		if created.Carried {
 			outcome.Action = ActionCarry
@@ -833,6 +865,18 @@ func (p *Plan) state(current *entry) string {
 		return "INBOX"
 	}
 	return "TODO"
+}
+
+func openState(state string) bool { return state != "DONE" && state != "CANCELLED" }
+
+// shows counts where a written task is found afterwards.
+func (p *Plan) shows(outcome Outcome) {
+	if *outcome.State == "INBOX" {
+		p.Proposal.Counts.WillShowInInbox++
+	}
+	if outcome.Dated {
+		p.Proposal.Counts.WillShowByDate++
+	}
 }
 
 // containerState is the state a carried parent is created in. It is open

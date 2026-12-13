@@ -209,7 +209,7 @@ func (p *parser) parseCSV(source []byte) (*document, *Refusal) {
 		if priority := get(row, "priority"); priority != "" {
 			mapped, known := csvPriority(priority)
 			if !known {
-				item.lose(header("priority"), priority, LossDropped, "it is not a priority Tasks recognises")
+				item.lose(LostPriority, header("priority"), priority, LossDropped, "it is not a recognised priority; the task is imported without one")
 			}
 			if _, err := strconv.Atoi(priority); err == nil {
 				numericPriority = true
@@ -223,7 +223,7 @@ func (p *parser) parseCSV(source []byte) (*document, *Refusal) {
 			}
 			when, ok := p.readDate(item, header(field), text)
 			if !ok {
-				item.lose(header(field), text, LossDropped, "Tasks could not read it as a date")
+				item.lose(LostDateUnreadable, header(field), text, LossDropped, "it could not be read as a date")
 				continue
 			}
 			when = p.settle(item, header(field), text, when)
@@ -243,7 +243,7 @@ func (p *parser) parseCSV(source []byte) (*document, *Refusal) {
 			if _, mapped := fieldOf[position]; mapped || strings.TrimSpace(value) == "" || position >= len(headers) {
 				continue
 			}
-			item.lose(strings.TrimSpace(headers[position]), strings.TrimSpace(value), LossDropped, "the column feeds no import field")
+			item.lose(LostUnmappedColumn, strings.TrimSpace(headers[position]), strings.TrimSpace(value), LossDropped, "the column feeds no import field")
 		}
 		name := cleanTitle(get(row, "project"))
 		if name == "" {
