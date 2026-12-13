@@ -56,6 +56,17 @@ type Created struct {
 	Detached   bool    `json:"detached"`
 }
 
+// Filled is one container an import filled in: a parent an earlier import
+// brought along with its title only, given the fields of its own item now.
+// Sets and Kept are the proposal item's, as previewed.
+type Filled struct {
+	Ref  string   `json:"ref"`
+	ID   string   `json:"id"`
+	Kind string   `json:"kind"`
+	Sets []string `json:"sets"`
+	Kept []string `json:"kept"`
+}
+
 // Skipped is one proposal item an import did not write, and why.
 type Skipped struct {
 	Ref    string `json:"ref"`
@@ -82,6 +93,7 @@ type CreatedHeading struct {
 type Build struct {
 	Records  []record.Record
 	Created  []Created
+	Filled   []Filled
 	Skipped  []Skipped
 	Headings []CreatedHeading
 }
@@ -97,6 +109,10 @@ type Build struct {
 // title only, and reported as carried. Only a selection that asks for "flat"
 // files the task under the nearest ancestor that is imported or exists, and
 // finally under the destination; those items are reported as detached.
+//
+// An item the library holds a carried container for is neither created nor
+// skipped as a copy: when it is chosen, the container is filled in where it
+// stands, in the same record list, and reported as filled.
 func (p *Plan) Build(selection Selection, live []record.Record, mint func() string) (*Build, *Refusal) {
 	switch selection.Duplicates {
 	case "", "skip", "keep":
@@ -130,17 +146,27 @@ func (p *Plan) Build(selection Selection, live []record.Record, mint func() stri
 
 	// Decide every item, tasks first so a project knows whether anything
 	// under it is being created.
+	//
+	// An item that fills a container is given the action as its reason. It
+	// is not created, so everything below that asks "is this one created"
+	// passes it by, and it stands for the container it fills.
 	reasons := make([]string, len(p.entries))
 	for index, current := range p.entries {
 		item := current.node
 		switch {
 		case chosen != nil && !chosen[current.ref]:
 			reasons[index] = SkipNotSelected
+		case item.project && current.fill != nil:
+			reasons[index] = ActionFill
 		case item.project && current.duplicate:
 			reasons[index] = SkipMerged
 		case item.project:
 		case (item.completed || item.cancelled) && selection.Completed == "exclude":
 			reasons[index] = SkipCompleted
+		case current.fill != nil:
+			// Whatever is asked of duplicates: the container is a
+			// placeholder for this very item, not a copy of it.
+			reasons[index] = ActionFill
 		case current.duplicate && selection.Duplicates != "keep":
 			reasons[index] = SkipDuplicate
 		}
@@ -186,7 +212,7 @@ func (p *Plan) Build(selection Selection, live []record.Record, mint func() stri
 	}
 
 	index := indexLibrary(Library{Live: live})
-	build := &Build{Created: []Created{}, Skipped: []Skipped{}, Headings: []CreatedHeading{}}
+	build := &Build{Created: []Created{}, Filled: []Filled{}, Skipped: []Skipped{}, Headings: []CreatedHeading{}}
 	ids := make([]string, len(p.entries)) // new id of a created entry
 	newDepth := map[string]int{}          // task depth of a created record, by id
 	rows := make([]record.Record, len(p.entries))
@@ -317,14 +343,21 @@ func (p *Plan) Build(selection Selection, live []record.Record, mint func() stri
 		}
 	}
 	build.Headings = kept
+	filled := map[string]record.Record{} // container id → the record as filled in
 	for position, current := range p.entries {
-		if ids[position] == "" {
-			build.Skipped = append(build.Skipped, Skipped{Ref: current.ref, Reason: reasons[position]})
-			continue
-		}
 		kind := "task"
 		if current.node.project {
 			kind = "project"
+		}
+		if ids[position] == "" && reasons[position] == ActionFill {
+			filled[current.fill.id] = current.fill.row
+			build.Filled = append(build.Filled, Filled{Ref: current.ref, ID: current.fill.id, Kind: kind,
+				Sets: current.fill.sets, Kept: current.fill.kept})
+			continue
+		}
+		if ids[position] == "" {
+			build.Skipped = append(build.Skipped, Skipped{Ref: current.ref, Reason: reasons[position]})
+			continue
 		}
 		created := Created{Ref: current.ref, ID: ids[position], Kind: kind, ParentID: parents[position],
 			Carried: carried[position] != "", CarriedFor: carried[position], Detached: detached[position]}
@@ -371,6 +404,9 @@ func (p *Plan) Build(selection Selection, live []record.Record, mint func() stri
 			continue
 		}
 		closeTo(row.String("parent"))
+		if replacement, isFilled := filled[row.String("id")]; isFilled {
+			row = replacement
+		}
 		out = append(out, row)
 		open = append(open, row.String("id"))
 	}
@@ -432,8 +468,9 @@ func (p *Plan) record(current *entry, id, parentID string) record.Record {
 }
 
 // container is the stored form of a carried parent: an open item with the
-// source's title and nothing else of its own. It keeps the source line, so a
-// later import of the whole file finds it and files the rest under it.
+// source's title and nothing else of its own. Its notes are one line that
+// says it is a container, so a later import of its own item finds it, files
+// the rest under it and fills it in.
 func (p *Plan) container(current *entry, id, parentID string) record.Record {
 	item := current.node
 	row := record.Record{}
@@ -442,18 +479,15 @@ func (p *Plan) container(current *entry, id, parentID string) record.Record {
 		row.SetString("id", id)
 		row.SetString("parent", parentID)
 		row.SetString("title", item.title)
+		row.SetString("body", ProjectContainerLine(p.env.Today.ISO(), p.format))
 		return row
-	}
-	state := "TODO"
-	if p.inbox && current.parent == nil {
-		state = "INBOX"
 	}
 	row.SetString("type", "task")
 	row.SetString("id", id)
 	row.SetString("parent", parentID)
-	row.SetString("state", state)
+	row.SetString("state", p.containerState(current))
 	row.SetString("title", item.title)
-	row.SetString("body", SourceLine(p.env.Today.ISO(), p.format, current.sourceKey))
+	row.SetString("body", ContainerLine(p.env.Today.ISO(), p.format, current.sourceKey))
 	return row
 }
 
@@ -462,6 +496,201 @@ func (p *Plan) container(current *entry, id, parentID string) record.Record {
 // task has been renamed or moved.
 func SourceLine(today, format, key string) string {
 	return "Imported [" + today + "] from " + format + " (source " + key + ")."
+}
+
+// ContainerLine is the source line of a task that was brought along as a
+// container: the same line, saying so before its full stop. A build that
+// reads only the plain line does not take it for a source line at all, and
+// falls back to matching by title.
+func ContainerLine(today, format, key string) string {
+	return "Imported [" + today + "] from " + format + " (source " + key + ")" + containerEnding + "."
+}
+
+// ProjectContainerLine is the one line of notes a project that was brought
+// along is created with. A project has no source identifier (it is found by
+// its name), so the line names only the format it came from.
+func ProjectContainerLine(today, format string) string {
+	return "Imported [" + today + "] from " + format + containerEnding + "."
+}
+
+// fill is a container and the record it becomes when its own item is
+// imported. It is worked out once, when the item is placed against the
+// library, so a preview names exactly the fields an apply sets.
+type fill struct {
+	id     string
+	row    record.Record
+	sets   []string
+	kept   []string
+	losses []Loss
+}
+
+func (f *fill) set(field string) { f.sets = append(f.sets, field) }
+
+// keep records a value of the file that is not applied because the container
+// holds one of its own. A container is created with a title and nothing
+// else, so whatever else it holds now, a person put there.
+func (f *fill) keep(field, value, reason string) {
+	f.kept = append(f.kept, field)
+	f.losses = append(f.losses, Loss{Field: field, Value: quoted(value), Kind: LossDropped, Reason: reason})
+}
+
+const sinceBroughtAlong = "after it was brought along; that is kept and the file's value is not applied"
+
+// fillTask is a carried task given the fields of its own item. Each field is
+// set only where the container has none. A field it has was set by a person
+// since, and is kept: the file's value for it is reported, never written
+// over. The source line loses its container ending, so the task is from then
+// on an imported task like any other.
+func (p *Plan) fillTask(current *entry, existing record.Record) *fill {
+	item := current.node
+	out := &fill{id: existing.String("id"), sets: []string{}, kept: []string{},
+		row: record.Record{Fields: append([]record.Field{}, existing.Fields...)}}
+	row := &out.row
+
+	// The title was the file's when the container was made. A different
+	// one now is a rename, and it stays.
+	if held := existing.String("title"); held != item.title {
+		out.keep("title", item.title, "the task was renamed to \""+quoted(held)+"\" after it was brought along; that is kept and the file's title is not applied")
+	}
+	if item.priority != "" {
+		switch held := existing.String("priority"); {
+		case held == "":
+			row.SetString("priority", item.priority)
+			out.set("priority")
+		case held != item.priority:
+			out.keep("priority", item.priority, "the task was given priority "+held+" "+sinceBroughtAlong)
+		}
+	}
+	if len(item.tags) > 0 {
+		held, _ := existing.Get("tags")
+		switch {
+		case record.Absent(held):
+			row.Set("tags", record.RawStrings(item.tags))
+			out.set("tags")
+		case string(held) != string(record.RawStrings(item.tags)):
+			out.keep("tags", strings.Join(item.tags, " "), "the task was given tags of its own "+sinceBroughtAlong)
+		}
+	}
+	// A repeat is counted from the task's dates, so the file's repeat is
+	// set only on a task that has no date and no repeat of its own.
+	ownDates := existing.Truthy("scheduled") || existing.Truthy("deadline")
+	for _, date := range []struct {
+		key, field string
+		when       *When
+	}{{"scheduled", "scheduled", item.start}, {"deadline", "deadline", item.due}} {
+		if date.when == nil {
+			continue
+		}
+		wanted := record.Record{}
+		writeWhen(&wanted, date.key, date.when)
+		if !existing.Truthy(date.key) && existing.Truthy("lead") {
+			// A lead time stands beside one date and says when the task
+			// comes into view; a record cannot hold it beside two.
+			out.keep(date.field, strings.TrimSpace(date.when.Date+" "+date.when.Time+" "+date.when.Timezone),
+				"the task was given a date with a lead time after it was brought along, which a second date would contradict; the file's value is not applied")
+			continue
+		}
+		if !existing.Truthy(date.key) {
+			row.Delete(date.key + "_time")
+			writeWhen(row, date.key, date.when)
+			out.set(date.field)
+			continue
+		}
+		heldTime, _ := existing.Get(date.key + "_time")
+		wantedTime, _ := wanted.Get(date.key + "_time")
+		if existing.String(date.key) != date.when.Date || string(heldTime) != string(wantedTime) {
+			out.keep(date.field, strings.TrimSpace(date.when.Date+" "+date.when.Time+" "+date.when.Timezone),
+				"the task was given a date of its own ("+existing.String(date.key)+") "+sinceBroughtAlong)
+		}
+	}
+	if item.recur != nil {
+		switch held := existing.String("recur"); {
+		case held == "" && !ownDates:
+			row.SetString("recur", item.recur.cookie)
+			out.set("recurrence")
+		case held == "":
+			out.keep("recurrence", item.recur.source,
+				"the task was given a date of its own after it was brought along, and a repeat is counted from the task's dates; the file's repeat is not applied")
+		case held != item.recur.cookie:
+			out.keep("recurrence", item.recur.source, "the task was given a repeat of its own ("+held+") "+sinceBroughtAlong)
+		}
+	}
+	if len(item.links) > 0 {
+		wanted, _ := json.Marshal(item.links)
+		held, _ := existing.Get("links")
+		switch {
+		case record.Absent(held):
+			row.Set("links", wanted)
+			out.set("links")
+		case string(held) != string(wanted):
+			addresses := make([]string, 0, len(item.links))
+			for _, link := range item.links {
+				addresses = append(addresses, link.URL)
+			}
+			out.keep("links", strings.Join(addresses, " "), "the task was given links of its own "+sinceBroughtAlong)
+		}
+	}
+
+	// The state follows the file only from the two states a container is
+	// created in. Any other state is one a person chose, and a task a
+	// person handed to someone is not closed under them.
+	state := existing.String("state")
+	untouched := state == "INBOX" || state == "TODO"
+	switch {
+	case (item.completed || item.cancelled) && untouched && !existing.Truthy("delegation"):
+		row.SetString("state", p.state(current))
+		row.SetString("closed", p.closed(item))
+		out.sets = append([]string{"state"}, out.sets...)
+	case (item.completed || item.cancelled) && untouched:
+		out.keep("state", p.state(current), "the task was handed to someone after it was brought along; it is left open")
+	case item.completed || item.cancelled:
+		out.keep("state", p.state(current), "the task was moved to "+state+" after it was brought along; it is left open")
+	case state == "INBOX" && (row.Truthy("scheduled") || row.Truthy("deadline")):
+		// A date on an Inbox item is what processing it means.
+		row.SetString("state", "TODO")
+		out.sets = append([]string{"state"}, out.sets...)
+	}
+
+	// The notes: the source line, as a plain one from now on, then the
+	// file's notes, unless a person has written notes of their own beneath it.
+	_, own, _ := strings.Cut(existing.String("body"), "\n")
+	body := []string{SourceLine(p.env.Today.ISO(), p.format, current.sourceKey)}
+	wanted := strings.Join(item.notes, "\n")
+	switch {
+	case own == "" && wanted != "":
+		body = append(body, wanted)
+		out.set("notes")
+	case own != "":
+		body = append(body, own)
+		if wanted != "" && wanted != own {
+			out.keep("notes", wanted, "the task was given notes of its own "+sinceBroughtAlong)
+		}
+	}
+	row.SetString("body", strings.Join(body, "\n"))
+	return out
+}
+
+// fillProject is a carried project given its notes, which is all a project
+// has besides its name. The line that marked it as a container goes.
+func (p *Plan) fillProject(current *entry, existing record.Record) *fill {
+	item := current.node
+	out := &fill{id: existing.String("id"), sets: []string{}, kept: []string{},
+		row: record.Record{Fields: append([]record.Field{}, existing.Fields...)}}
+	_, own, _ := strings.Cut(existing.String("body"), "\n")
+	wanted := strings.Join(item.notes, "\n")
+	switch {
+	case own == "" && wanted == "":
+		out.row.Delete("body")
+	case own == "":
+		out.row.SetString("body", wanted)
+		out.set("notes")
+	default:
+		out.row.SetString("body", own)
+		if wanted != "" && wanted != own {
+			out.keep("notes", wanted, "the project was given notes of its own "+sinceBroughtAlong)
+		}
+	}
+	return out
 }
 
 func writeWhen(row *record.Record, key string, when *When) {

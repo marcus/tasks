@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http/httptest"
 	"os"
@@ -51,7 +52,7 @@ func TestImportAPIPreviewApplyStaleAndUndo(t *testing.T) {
 	preview := h.importPreview(source, nil)
 	assertStatus(t, preview, 200)
 	token, _ := preview.dig("data", "token").(string)
-	if !strings.HasPrefix(token, "i2.") || preview.dig("data", "format") != "json" || preview.dig("data", "format_detected") != true ||
+	if !strings.HasPrefix(token, "i3.") || preview.dig("data", "format") != "json" || preview.dig("data", "format_detected") != true ||
 		preview.dig("data", "counts", "items") != float64(13) || preview.dig("data", "counts", "will_create") != float64(13) ||
 		preview.dig("data", "destination", "tasks", "id") != fixInbox || preview.dig("data", "destination", "projects", "exists") != false ||
 		preview.dig("meta", "store_revision") != h.storeRevision() || preview.etag() != `"`+h.storeRevision()+`"` {
@@ -428,5 +429,97 @@ func TestImportAPIStatesWhereAChosenSubtaskLands(t *testing.T) {
 	assertStatus(t, task, 200)
 	if task.dig("data", "title") != "Plan the trip" || task.dig("data", "state") != "INBOX" {
 		t.Fatalf("carried parent: %s", task.Body)
+	}
+}
+
+// Part of a file over HTTP, then all of it. The parent that came along as a
+// container is filled in by the second import: the proposal names it, the
+// fields set and the field kept because the person changed it in between,
+// the applied result lists it apart from what was created, both documents
+// match their schemas, and one undo puts the container back.
+func TestImportAPIFillsInAContainerAnEarlierImportBroughtAlong(t *testing.T) {
+	compiler := jsonschema.NewCompiler()
+	compiler.DefaultDraft(jsonschema.Draft2020)
+	if err := compiler.AddResource(openAPIResource, loadOpenAPI(t)); err != nil {
+		t.Fatal(err)
+	}
+	valid := func(name string, document any) {
+		t.Helper()
+		schema, err := compiler.Compile(openAPIResource + "#/components/schemas/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := schema.Validate(document); err != nil {
+			t.Fatalf("%s does not match its schema:\n%v", name, err)
+		}
+	}
+	h := newHarness(t)
+	source := importSource(t, "todoist-project.csv")
+	item := func(preview answer, index int) map[string]any {
+		return preview.dig("data", "items").([]any)[index].(map[string]any)
+	}
+
+	chosen := map[string]any{"select": map[string]any{"refs": []string{"2", "5"}}}
+	part := h.importPreview(source, chosen)
+	assertStatus(t, part, 200)
+	valid("ImportProposal", part.Decoded["data"])
+	if outcome := item(part, 0)["outcome"].(map[string]any); outcome["action"] != "carry" || outcome["state"] != "INBOX" || item(part, 0)["fills"] != nil {
+		t.Fatalf("carried parent: %v", outcome)
+	}
+	chosen["token"] = part.dig("data", "token")
+	first := h.json("POST", importApplyPath, importBody(source, chosen), nil)
+	assertStatus(t, first, 200)
+	valid("ImportResult", first.Decoded["data"])
+	container := first.dig("data", "created").([]any)[0].(map[string]any)["id"].(string)
+	if len(first.dig("data", "filled").([]any)) != 0 || first.dig("data", "counts", "filled") != float64(0) {
+		t.Fatalf("first apply: %s", first.Body)
+	}
+	h.patchPriority(container, "C")
+	partly := h.storeRevision()
+
+	whole := h.importPreview(source, nil)
+	assertStatus(t, whole, 200)
+	valid("ImportProposal", whole.Decoded["data"])
+	parent := item(whole, 0)
+	fills, outcome := parent["fills"].(map[string]any), parent["outcome"].(map[string]any)
+	losses := parent["losses"].([]any)
+	last := losses[len(losses)-1].(map[string]any)
+	if fills["id"] != container || fmt.Sprint(fills["sets"]) != "[state tags deadline notes]" || fmt.Sprint(fills["kept"]) != "[priority]" ||
+		outcome["action"] != "fill" || outcome["state"] != "TODO" || outcome["under"] != nil || parent["duplicate"] != nil ||
+		last["field"] != "priority" || last["value"] != "A" || last["kind"] != "dropped" ||
+		whole.dig("data", "counts", "will_fill") != float64(2) || whole.dig("data", "counts", "will_create") != float64(7) {
+		t.Fatalf("the proposal does not say the container is filled in: %v %v %v", fills, outcome, last)
+	}
+
+	applied := h.json("POST", importApplyPath, importBody(source, map[string]any{"token": whole.dig("data", "token")}), nil)
+	assertStatus(t, applied, 200)
+	valid("ImportResult", applied.Decoded["data"])
+	filled := applied.dig("data", "filled").([]any)
+	if len(filled) != 2 || filled[0].(map[string]any)["id"] != container || filled[0].(map[string]any)["kind"] != "task" ||
+		fmt.Sprint(filled[0].(map[string]any)["kept"]) != "[priority]" || filled[1].(map[string]any)["kind"] != "project" ||
+		applied.dig("data", "counts", "filled") != float64(2) || applied.dig("data", "counts", "created") != float64(7) ||
+		applied.dig("meta", "changed") != true {
+		t.Fatalf("applied: %s", applied.Body)
+	}
+	task := h.get("/api/v1/tasks/" + container)
+	assertStatus(t, task, 200)
+	if task.dig("data", "priority") != "C" || task.dig("data", "deadline") != "2027-03-14" || task.dig("data", "state") != "TODO" {
+		t.Fatalf("the filled container: %s", task.Body)
+	}
+	undo := h.json("POST", "/api/v1/history/undo", `{"store_revision":`+jsonString(h.storeRevision())+`}`, nil)
+	assertStatus(t, undo, 200)
+	if h.storeRevision() != partly {
+		t.Fatal("one undo did not put back what the first import left")
+	}
+
+	// Closed by the person, the container is theirs: a duplicate that says so.
+	done := h.json("PATCH", "/api/v1/tasks/"+container, `{"state":"DONE"}`, h.withIfMatch(h.etagOf(container)))
+	assertStatus(t, done, 200)
+	closed := h.importPreview(source, map[string]any{"select": map[string]any{"refs": []string{"1"}}})
+	assertStatus(t, closed, 200)
+	valid("ImportProposal", closed.Decoded["data"])
+	if duplicate, isDuplicate := item(closed, 0)["duplicate"].(map[string]any); !isDuplicate || duplicate["container"] != "closed" ||
+		duplicate["matched_id"] != container || item(closed, 0)["fills"] != nil || item(closed, 0)["outcome"].(map[string]any)["action"] != "skip" {
+		t.Fatalf("a closed container: %v", item(closed, 0))
 	}
 }

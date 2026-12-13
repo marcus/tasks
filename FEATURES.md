@@ -137,6 +137,9 @@ the human-readable tour of that contract.
 - Choose part of a file with `--select`. The preview says where each chosen
   item lands before anything is written: a subtask brings its parents along
   as open containers, or lands flat with `--ancestors flat`.
+- Import the rest later and those containers are filled in with their own
+  priority, dates, tags, notes and repeat. What you set on one in between
+  is kept, and the preview says which of the file's values it leaves out.
 - What Tasks reads under an assumption says so on the item: a Todoist time
   pinned to the account's zone, a repeat counted from another date, a
   repeat on the 31st in a shorter month.

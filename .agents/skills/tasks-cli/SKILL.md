@@ -291,7 +291,15 @@ selection to `import preview` first and read each item's `outcome`: a chosen
 subtask brings its unchosen parents along as open containers (`action:
 carry`, counted in `counts.will_carry`), and `--ancestors flat` leaves them
 out so the subtask lands away from them (`detached: true`). Tell the owner
-which of the two will happen before applying. A warning with code
+which of the two will happen before applying. A carried parent is written
+with its title only, in the state `outcome.state` gives; do not report the
+item's own dates, priority or tags as imported. When a later import includes
+that parent, the item has `fills` and `action: fill` (counted in
+`counts.will_fill`): the fields in `fills.sets` are set on the existing
+container, and the fields in `fills.kept` keep the value the owner set on
+it since, with the file's value listed in the item's `losses`. Tell the
+owner about every kept field. A `duplicate` with `container` set is a
+container the owner closed or archived; it is not filled in. A warning with code
 `timezone_assumed`, and a `changed` loss on a repeat, are assumptions the
 owner should hear about. A refusal with `error: stale` means the library or
 the file changed: preview again. One `tasks undo` reverts the whole import,

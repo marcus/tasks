@@ -188,7 +188,12 @@ task merely because it also contains task text.
                       1,4,7` first: each item's `outcome` says what happens
                       to it. A chosen subtask brings its unchosen parents as
                       open containers (`carry`); `--ancestors flat` leaves
-                      them out. Tell the owner which before applying.
+                      them out. Tell the owner which before applying. A
+                      carried parent has its title only. Importing it later
+                      fills it in (`outcome.action: fill`): `fills.sets` are
+                      the fields set, `fills.kept` the fields that keep what
+                      the owner set since, each also in the item's `losses`.
+                      Report every kept field to the owner.
   - start follow-ups on completion: `tasks flow show <id> --json` inspects
                       the rules. `tasks flow set <id> --file -` takes a graph
                       with current_id and steps. Each step names id, title

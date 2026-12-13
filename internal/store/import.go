@@ -2,6 +2,7 @@ package store
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/marcus/tasks/internal/check"
 	"github.com/marcus/tasks/internal/importer"
@@ -34,6 +35,9 @@ type ImportResult struct {
 	Refusal  *importer.Refusal
 	Proposal *importer.Proposal
 	Created  []importer.Created
+	// Filled is the containers an earlier import brought along that this one
+	// filled in. They are changed records, not created ones.
+	Filled   []importer.Filled
 	Skipped  []importer.Skipped
 	Headings []importer.CreatedHeading
 }
@@ -55,8 +59,8 @@ var readImport = importer.Read
 // the same source against the library as it is now, and refuses as stale
 // unless the token matches, which fails if the source, the options, the
 // reader's day or either library file changed since the preview. Everything
-// it creates lands in one write and one journal step, so one Undo restores
-// both files byte for byte.
+// it creates, and every container it fills in, lands in one write and one
+// journal step, so one Undo restores both files byte for byte.
 func (s *Store) Import(request ImportRequest) ImportResult {
 	var result ImportResult
 	environment := importer.Environment{Today: request.Today, Timezone: request.Timezone, MaxDepth: s.options.MaxDepth}
@@ -133,8 +137,8 @@ func (s *Store) Import(request ImportRequest) ImportResult {
 			result.refuse(refusal)
 			return nil
 		}
-		result.Created, result.Skipped, result.Headings = build.Created, build.Skipped, build.Headings
-		if len(build.Created) == 0 {
+		result.Created, result.Filled, result.Skipped, result.Headings = build.Created, build.Filled, build.Skipped, build.Headings
+		if len(build.Created) == 0 && len(build.Filled) == 0 {
 			result.Status = MutationNoChange
 			return nil
 		}
@@ -146,15 +150,25 @@ func (s *Store) Import(request ImportRequest) ImportResult {
 				tasks++
 			}
 		}
-		label := "import: " + plural(tasks, "task")
-		if projects > 0 {
-			label += ", " + plural(projects, "project")
+		parts := []string{}
+		if tasks > 0 || len(build.Filled) == 0 {
+			parts = append(parts, plural(tasks, "task"))
 		}
+		if projects > 0 {
+			parts = append(parts, plural(projects, "project"))
+		}
+		if len(build.Filled) > 0 {
+			parts = append(parts, strconv.Itoa(len(build.Filled))+" filled in")
+		}
+		label := "import: " + strings.Join(parts, ", ")
 		result.MutationResult = s.commit(s.fileSnapshot(), build.Records,
 			label+" from "+importer.FormatLabel(plan.Proposal.Format), "")
 		if result.OK() {
 			for _, created := range build.Created {
 				result.TouchedIDs = append(result.TouchedIDs, created.ID)
+			}
+			for _, filled := range build.Filled {
+				result.TouchedIDs = append(result.TouchedIDs, filled.ID)
 			}
 		}
 		return nil

@@ -60,16 +60,51 @@ type Counts struct {
 	// WillDetach is how many items would be filed away from their parent
 	// in the source, which only happens when the selection asks for it.
 	WillDetach int `json:"will_detach"`
+	// WillFill is how many containers an earlier import brought along with
+	// their titles only are given the rest of their item by this one. They
+	// are changed, not created, and are not part of WillCreate.
+	WillFill int `json:"will_fill"`
 }
 
 // Duplicate says what an item is a likely copy of: a task already in the
 // library, or an earlier item in the same file.
+//
+// Container is set when the matched task is a container an earlier import
+// brought along with its title only, and it is no longer filled in because of
+// what was done with it since: "closed", "archived", or "unavailable" when it
+// or something above it is closed, proposed, or part of a chain or a flow.
+// Such an item is a duplicate like any other, and its own fields stay out.
 type Duplicate struct {
 	Of         string  `json:"of"`
 	Reason     string  `json:"reason"`
 	MatchedID  *string `json:"matched_id"`
 	MatchedIn  *string `json:"matched_in"`
 	MatchedRef *string `json:"matched_ref"`
+	Container  *string `json:"container"`
+}
+
+// The reasons a container that was brought along is not filled in.
+const (
+	ContainerClosed      = "closed"
+	ContainerArchived    = "archived"
+	ContainerUnavailable = "unavailable"
+)
+
+// Fill says that an item is the rest of a container the library already
+// holds: a parent an earlier import brought along, open and with its title
+// only, to hold what was chosen then. Importing the item itself fills the
+// container in instead of creating a second task.
+//
+// Sets names the fields the container is given, by their names on an item:
+// state, priority, tags, scheduled, deadline, recurrence, links, notes. Kept
+// names the fields the file has a value for that are not applied, because
+// the container was given one of its own since it was brought along (title
+// among them, when the task was renamed); each is also one of the item's
+// losses, with the file's value and the reason.
+type Fill struct {
+	ID   string   `json:"id"`
+	Sets []string `json:"sets"`
+	Kept []string `json:"kept"`
 }
 
 // RecurrenceView is a repeat as the source wrote it, as Tasks stores it, and
@@ -112,14 +147,19 @@ type Item struct {
 	Losses     []Loss             `json:"losses"`
 	Warnings   []Warning          `json:"warnings"`
 	Duplicate  *Duplicate         `json:"duplicate"`
+	// Fills is set when the item is the rest of a container an earlier
+	// import brought along. It does not depend on the selection; whether the
+	// container is filled in does, and the outcome says.
+	Fills *Fill `json:"fills"`
 	// Outcome is what applying the previewed selection does with the item.
 	Outcome Outcome `json:"outcome"`
 }
 
-// The three things an apply does with a proposal item.
+// The four things an apply does with a proposal item.
 const (
 	ActionCreate = "create"
 	ActionCarry  = "carry"
+	ActionFill   = "fill"
 	ActionSkip   = "skip"
 )
 
@@ -127,18 +167,27 @@ const (
 // item lands. It is worked out by the same code that applies the import, so
 // a preview states the placement a person would otherwise only find after.
 //
-// Action is "create", "skip", or "carry": the item was not chosen itself (or
-// is finished and finished items are excluded, or is a duplicate) but holds
-// an item that is being imported, so it is created as an open container with
-// its title only. Reason says why a skipped or carried item is not imported
-// as itself. Under is where a created or carried item is filed. Detached is
-// true when that is not under its parent in the source, nor under what that
-// parent stands for in the library.
+// Action is "create", "skip", "carry" or "fill". Carry: the item was not
+// chosen itself (or is finished and finished items are excluded, or is a
+// duplicate) but holds an item that is being imported, so it is created as an
+// open container with its title only. Fill: the library already holds such a
+// container for this item, and the fields the item names under Fills are set
+// on it; nothing is created. Reason says why a skipped or carried item is
+// not imported as itself. Under is where a created or carried item is filed.
+// Detached is true when that is not under its parent in the source, nor
+// under what that parent stands for in the library.
+//
+// State is the state the task has once the import is applied. It is the
+// item's own state for a created task, the open state a carried container is
+// created in, and what a filled container ends in; it is nil for a project
+// and for a skipped item. A carried item's own state, dates, priority, tags,
+// notes and repeat are not written, whatever the item shows.
 type Outcome struct {
 	Action   string  `json:"action"`
 	Reason   *string `json:"reason"`
 	Under    *Under  `json:"under"`
 	Detached bool    `json:"detached"`
+	State    *string `json:"state"`
 }
 
 // Under is what a created item is filed under: another item of the proposal
@@ -214,6 +263,9 @@ type entry struct {
 	// twin is the earlier item in the file this one repeats.
 	twin      *entry
 	duplicate bool
+	// fill is the container this item is the rest of, and what filling it in
+	// writes.
+	fill      *fill
 	sourceKey string
 	depth     int
 }
@@ -229,10 +281,18 @@ type Plan struct {
 	inbox    bool // the tasks destination is the Inbox
 }
 
+// The source line of a task, and the line a project that was brought along
+// carries. A task's line ends "as a container, with its title only" while the
+// task is a parent an import brought along and nothing has filled it in; the
+// line of every other imported task, and every line written before containers
+// were marked, has no such ending and reads as it always did.
 var (
-	sectionID    = regexp.MustCompile(`\A[0-9a-f]{8}\z`)
-	sourceMarker = regexp.MustCompile(`\AImported \[\d{4}-\d{2}-\d{2}\] from [a-z]+ \(source ([0-9a-f]{16})\)\.\z`)
+	sectionID       = regexp.MustCompile(`\A[0-9a-f]{8}\z`)
+	sourceMarker    = regexp.MustCompile(`\AImported \[\d{4}-\d{2}-\d{2}\] from [a-z]+ \(source ([0-9a-f]{16})\)(` + containerEnding + `)?\.\z`)
+	containerMarker = regexp.MustCompile(`\AImported \[\d{4}-\d{2}-\d{2}\] from ([a-z]+)` + containerEnding + `\.\z`)
 )
+
+const containerEnding = " as a container, with its title only"
 
 // normalTitle is the form two titles are compared in: case-folded, trimmed,
 // with runs of whitespace as one space and without the characters that
@@ -257,15 +317,36 @@ func closedRecord(row record.Record) bool {
 	return row.Truthy("closed") || state == "DONE" || state == "CANCELLED"
 }
 
+// sourceMatch is the task a source key was found on.
+type sourceMatch struct {
+	id, file string
+	// container is true while the task is a parent an import brought along
+	// and nothing has filled it in.
+	container bool
+}
+
 // library is the indexed view of the live and archived records.
 type library struct {
 	byID     map[string]record.Record
 	children map[string]map[string]string // parent id → kind + normalized title → id
-	sources  map[string][2]string         // source key → id, file
+	sources  map[string]sourceMatch       // source key → the task that carries it
+}
+
+// projectContainer is the format a live project was brought along from, or ""
+// when the project is not a container waiting to be filled in.
+func projectContainer(row record.Record) string {
+	if row.String("type") != "section" {
+		return ""
+	}
+	first, _, _ := strings.Cut(row.String("body"), "\n")
+	if match := containerMarker.FindStringSubmatch(first); match != nil {
+		return match[1]
+	}
+	return ""
 }
 
 func indexLibrary(source Library) *library {
-	index := &library{byID: map[string]record.Record{}, children: map[string]map[string]string{}, sources: map[string][2]string{}}
+	index := &library{byID: map[string]record.Record{}, children: map[string]map[string]string{}, sources: map[string]sourceMatch{}}
 	scan := func(rows []record.Record, file string) {
 		for _, row := range rows {
 			if row.String("type") != "task" {
@@ -277,7 +358,7 @@ func indexLibrary(source Library) *library {
 			first, _, _ := strings.Cut(row.String("body"), "\n")
 			if match := sourceMarker.FindStringSubmatch(first); match != nil {
 				if _, seen := index.sources[match[1]]; !seen {
-					index.sources[match[1]] = [2]string{row.String("id"), file}
+					index.sources[match[1]] = sourceMatch{id: row.String("id"), file: file, container: match[2] != ""}
 				}
 			}
 		}
@@ -408,6 +489,9 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 	}
 
 	nativeSeen := map[string]*entry{}
+	// filling is the item that fills each container. A second item of the
+	// file that matches the same one repeats the first.
+	filling := map[string]*entry{}
 	siblings := map[*entry]map[string]*entry{}
 	occurrences := map[string]int{}
 	var refusalFound *Refusal
@@ -468,22 +552,54 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 
 			live, archive := "live", "archive"
 			switch {
-			case !item.project && index.sources[current.sourceKey][0] != "":
+			case !item.project && index.sources[current.sourceKey].id != "":
 				match := index.sources[current.sourceKey]
-				id := match[0]
+				id := match.id
 				in := &live
-				if match[1] == "archive" {
+				if match.file == "archive" {
 					in = &archive
 				} else if index.hosts(id) {
 					current.host = id
 				}
-				view.Duplicate = &Duplicate{Of: "library", Reason: "source_id", MatchedID: &id, MatchedIn: in}
+				switch {
+				case match.container && current.host != "" && filling[id] != nil:
+					current.twin = filling[id]
+					view.Duplicate = &Duplicate{Of: "file", Reason: "source_id", MatchedRef: &current.twin.ref}
+				case match.container && current.host != "":
+					// A container is a placeholder the importer made. The
+					// item is the rest of it, not a copy of it.
+					current.fill = plan.fillTask(current, index.byID[id])
+					filling[id] = current
+				default:
+					view.Duplicate = &Duplicate{Of: "library", Reason: "source_id", MatchedID: &id, MatchedIn: in}
+					if match.container {
+						// The person has closed it, archived it or put it
+						// out of use since. It is theirs now.
+						why := ContainerUnavailable
+						switch {
+						case match.file == "archive":
+							why = ContainerArchived
+						case closedRecord(index.byID[id]):
+							why = ContainerClosed
+						}
+						view.Duplicate.Container = &why
+					}
+				}
 			case known && index.children[under][key] != "":
 				id := index.children[under][key]
 				if index.hosts(id) {
 					current.host = id
 				}
-				view.Duplicate = &Duplicate{Of: "library", Reason: "title", MatchedID: &id, MatchedIn: &live}
+				switch {
+				case item.project && current.host != "" && projectContainer(index.byID[id]) == doc.format && filling[id] != nil:
+					current.twin = filling[id]
+					view.Duplicate = &Duplicate{Of: "file", Reason: "title", MatchedRef: &current.twin.ref}
+				case item.project && current.host != "" && projectContainer(index.byID[id]) == doc.format:
+					current.fill = plan.fillProject(current, index.byID[id])
+					filling[id] = current
+				default:
+					view.Duplicate = &Duplicate{Of: "library", Reason: "title", MatchedID: &id, MatchedIn: &live}
+				}
 			case !item.project && item.nativeID != "" && nativeSeen[item.nativeID] != nil:
 				current.twin = nativeSeen[item.nativeID]
 				current.host = current.twin.host
@@ -497,6 +613,12 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 				view.Duplicate = &Duplicate{Of: "file", Reason: "title", MatchedRef: &current.twin.ref}
 			}
 			current.duplicate = view.Duplicate != nil
+			if current.fill != nil {
+				view.Fills = &Fill{ID: current.fill.id, Sets: current.fill.sets, Kept: current.fill.kept}
+				// What the file has and the container keeps its own value for
+				// is a loss of this item like any other.
+				view.Losses = append(append([]Loss{}, view.Losses...), current.fill.losses...)
+			}
 			if !item.project && item.nativeID != "" && nativeSeen[item.nativeID] == nil {
 				nativeSeen[item.nativeID] = current
 			}
@@ -595,8 +717,26 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 		reason := skipped.Reason
 		plan.Proposal.Items[position[skipped.Ref]].Outcome = Outcome{Action: ActionSkip, Reason: &reason}
 	}
+	plan.Proposal.Counts.WillFill = len(dry.Filled)
+	for _, filled := range dry.Filled {
+		current := plan.entries[position[filled.Ref]]
+		outcome := Outcome{Action: ActionFill}
+		if !current.node.project {
+			state := current.fill.row.String("state")
+			outcome.State = &state
+		}
+		plan.Proposal.Items[position[filled.Ref]].Outcome = outcome
+	}
 	for _, created := range dry.Created {
+		current := plan.entries[position[created.Ref]]
 		outcome := Outcome{Action: ActionCreate, Detached: created.Detached}
+		if !current.node.project {
+			state := plan.state(current)
+			if created.Carried {
+				state = plan.containerState(current)
+			}
+			outcome.State = &state
+		}
 		if created.Carried {
 			outcome.Action = ActionCarry
 			reason := created.CarriedFor
@@ -683,6 +823,15 @@ func (p *Plan) state(current *entry) string {
 	case item.completed:
 		return "DONE"
 	case p.inbox && current.parent == nil && item.start == nil && item.due == nil:
+		return "INBOX"
+	}
+	return "TODO"
+}
+
+// containerState is the state a carried parent is created in. It is open
+// whatever the source said, because it holds open work.
+func (p *Plan) containerState(current *entry) string {
+	if p.inbox && current.parent == nil {
 		return "INBOX"
 	}
 	return "TODO"

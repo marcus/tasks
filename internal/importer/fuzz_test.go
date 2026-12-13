@@ -1,6 +1,7 @@
 package importer
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -74,6 +75,9 @@ func sound(t testing.TB, source []byte, options Options) {
 		if result := check.CheckText([]byte(text)); !result.OK() {
 			t.Fatalf("the built store is invalid: %+v\n%.2000s", result.Errors, text)
 		}
+		if index == 0 {
+			partThenRest(t, source, options, last, text)
+		}
 		for _, row := range build.Records {
 			for _, key := range []string{"title", "body"} {
 				for _, char := range row.String(key) {
@@ -91,6 +95,78 @@ func sound(t testing.TB, source []byte, options Options) {
 				}
 			}
 		}
+	}
+}
+
+// partThenRest is the property of an import made in two steps. The last item
+// is imported alone, which brings its parents along as containers; then the
+// whole file is. The second import must do what its preview says, build a
+// store the checker accepts, and leave the same tasks and projects, field for
+// field, as importing the whole file at once: nothing a container stood for
+// may be left behind.
+func partThenRest(t testing.TB, source []byte, options Options, last []string, atOnce string) {
+	t.Helper()
+	first, refusal := Preview(source, options, testEnv, Library{})
+	if refusal != nil {
+		t.Fatalf("a second read refused: %+v", refusal)
+	}
+	part, refusal := first.Build(Selection{Refs: last}, nil, minter())
+	if refusal != nil {
+		t.Fatalf("the part was refused: %+v", refusal)
+	}
+	text, _ := record.Dump(part.Records)
+	lib := Library{Live: record.Parse([]byte(text)).Records, Revision: "s1.part"}
+	plan, refusal := Preview(source, options, testEnv, lib)
+	if refusal != nil {
+		t.Fatalf("the whole file was refused after a part of it: %+v", refusal)
+	}
+	counter := 0
+	rest, refusal := plan.Build(Selection{}, lib.Live, func() string {
+		counter++
+		return fmt.Sprintf("cccc%04x", counter)
+	})
+	if refusal != nil {
+		t.Fatalf("preview accepted the rest and build refuses it: %+v", refusal)
+	}
+	filled, made := map[string]bool{}, map[string]bool{}
+	for _, entry := range rest.Filled {
+		filled[entry.Ref] = true
+	}
+	for _, entry := range rest.Created {
+		made[entry.Ref] = true
+	}
+	titleCopies := false
+	for _, item := range plan.Proposal.Items {
+		writes := item.Outcome.Action == ActionCreate || item.Outcome.Action == ActionCarry
+		if (item.Outcome.Action == ActionFill) != filled[item.Ref] || writes != made[item.Ref] {
+			t.Fatalf("item %s: previewed %+v, filled %v, created %v", item.Ref, item.Outcome, filled[item.Ref], made[item.Ref])
+		}
+		if item.Outcome.Action == ActionFill && (item.Fills == nil || len(item.Fills.Kept) != 0) {
+			t.Fatalf("item %s fills a container nobody touched and keeps something back: %+v", item.Ref, item.Fills)
+		}
+		// Two tasks of one title are two tasks in one file, but a task
+		// whose title is already in the library under the same parent is a
+		// likely copy. Importing one of the two first therefore leaves the
+		// other out, as a stated duplicate; that is not this property.
+		if item.Kind == "task" && item.Duplicate != nil && item.Duplicate.Of == "library" && item.Duplicate.Reason == "title" {
+			titleCopies = true
+		}
+	}
+	whole, err := record.Dump(rest.Records)
+	if err != nil {
+		t.Fatalf("unserializable record: %v", err)
+	}
+	if result := check.CheckText([]byte(whole)); !result.OK() {
+		t.Fatalf("part and then the rest is an invalid store: %+v\n%.2000s", result.Errors, whole)
+	}
+	for _, row := range rest.Records {
+		first, _, _ := strings.Cut(row.String("body"), "\n")
+		if match := sourceMarker.FindStringSubmatch(first); !titleCopies && ((match != nil && match[2] != "") || projectContainer(row) != "") {
+			t.Fatalf("a container was left unfilled by an import of the whole file:\n%.2000s", whole)
+		}
+	}
+	if !titleCopies && substance(whole) != substance(atOnce) {
+		t.Fatalf("part and then the rest differs from the whole.\npart, rest:\n%.3000s\nat once:\n%.3000s", substance(whole), substance(atOnce))
 	}
 }
 

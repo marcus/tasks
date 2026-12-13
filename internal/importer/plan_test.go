@@ -335,7 +335,7 @@ func TestLimitsRefuseRatherThanTruncate(t *testing.T) {
 func TestTokenBindsEveryInput(t *testing.T) {
 	source := []byte("- [ ] a\n")
 	base := Token(source, Options{}, testEnv, "s1.a")
-	if !strings.HasPrefix(base, "i2.") || len(base) != 67 || base != Token(source, Options{}, testEnv, "s1.a") {
+	if !strings.HasPrefix(base, "i3.") || len(base) != 67 || base != Token(source, Options{}, testEnv, "s1.a") {
 		t.Fatalf("token %q", base)
 	}
 	tomorrow, shallow, elsewhere := testEnv, testEnv, testEnv

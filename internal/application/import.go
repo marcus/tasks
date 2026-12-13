@@ -22,12 +22,13 @@ func (a *Application) Import(request store.ImportRequest) store.ImportResult {
 // ImportApplied is the document every surface returns for an applied import:
 // what was created and where, what was skipped and why, and the selection it
 // was applied with. Carried counts the parents created as open containers
-// for the items under them, and detached the items filed away from their
-// parent in the file.
+// for the items under them, detached the items filed away from their parent
+// in the file, and filled the containers an earlier import brought along that
+// this one gave the rest of their item.
 func ImportApplied(result store.ImportResult) map[string]any {
 	ids := []string{}
 	counts := map[string]int{"created": len(result.Created), "skipped": len(result.Skipped),
-		"created_tasks": 0, "created_projects": 0, "carried": 0, "detached": 0}
+		"created_tasks": 0, "created_projects": 0, "carried": 0, "detached": 0, "filled": len(result.Filled)}
 	for _, created := range result.Created {
 		ids = append(ids, created.ID)
 		if created.Kind == "project" {
@@ -48,6 +49,7 @@ func ImportApplied(result store.ImportResult) map[string]any {
 		"created":          result.Created,
 		"created_ids":      ids,
 		"created_headings": result.Headings,
+		"filled":           result.Filled,
 		"skipped":          result.Skipped,
 		"counts":           counts,
 	}

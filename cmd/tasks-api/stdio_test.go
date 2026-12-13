@@ -30,7 +30,10 @@ func TestStdio(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer socket.Close()
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	// The deadline ends a subprocess that hangs. It is not a measure of the
+	// work: under the race detector on a busy machine the large import below
+	// alone has taken most of fifteen seconds.
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestStdio$")
 	cmd.Env = []string{
@@ -156,6 +159,38 @@ func TestStdio(t *testing.T) {
 	}
 	send(`{"method":"POST","path":"/api/v1/projects","body":{"title":"Without a pin"}}`, 201)
 
+	// Frames carry the two-step import: a part of a small file, whose parent
+	// comes along as a container, and then the whole of it, which fills the
+	// container in and says so in both answers. It runs while the library is
+	// still small; the large import below is what takes the time.
+	nested := func(path string, members map[string]any) string {
+		members["source"] = "- Plan the stdio trip @due(2027-03-14)\n  - Pack the stdio bags\n"
+		body, _ := json.Marshal(members)
+		return fmt.Sprintf(`{"method":"POST","path":%q,"body":%s}`, path, body)
+	}
+	token := func(answered reply) string {
+		var document struct{ Data struct{ Token string } }
+		if err := json.Unmarshal(answered.Body, &document); err != nil || document.Data.Token == "" {
+			t.Fatalf("no token: %.300s", answered.Body)
+		}
+		return document.Data.Token
+	}
+	child := map[string]any{"refs": []string{"2"}}
+	part := send(nested("/api/v1/imports/preview", map[string]any{"select": child}), 200)
+	if !bytes.Contains(part.Body, []byte(`"outcome":{"action":"carry","reason":"not_selected"`)) || !bytes.Contains(part.Body, []byte(`"detached":false,"state":"INBOX"}`)) {
+		t.Fatalf("import preview of a part: %.900s", part.Body)
+	}
+	send(nested("/api/v1/imports", map[string]any{"select": child, "token": token(part)}), 200)
+	whole := send(nested("/api/v1/imports/preview", map[string]any{}), 200)
+	if !bytes.Contains(whole.Body, []byte(`"sets":["state","deadline"],"kept":[]}`)) ||
+		!bytes.Contains(whole.Body, []byte(`"outcome":{"action":"fill","reason":null,"under":null,"detached":false,"state":"TODO"}`)) ||
+		!bytes.Contains(whole.Body, []byte(`"will_fill":1`)) {
+		t.Fatalf("import preview of the whole after a part: %.1200s", whole.Body)
+	}
+	if filled := send(nested("/api/v1/imports", map[string]any{"token": token(whole)}), 200); !bytes.Contains(filled.Body, []byte(`"kind":"task","sets":["state","deadline"],"kept":[]}]`)) ||
+		!bytes.Contains(filled.Body, []byte(`"filled":1`)) || !bytes.Contains(filled.Body, []byte(`"changed":true`)) {
+		t.Fatalf("import apply that fills a container: %.600s", filled.Body)
+	}
 	// An import frame carries a whole source file, so it alone may exceed the
 	// ordinary line limit. The same frames preview, apply and find the
 	// duplicates on a second look. The file opens with the same title
@@ -195,7 +230,7 @@ func TestStdio(t *testing.T) {
 	// the selection and what it does with every item.
 	chosen := send(importFrame("/api/v1/imports/preview", map[string]any{"select": map[string]any{"refs": []string{"1"}, "ancestors": "flat"}}), 200)
 	if !bytes.Contains(chosen.Body, []byte(`"selection":{"refs":["1"],"duplicates":"skip","completed":"include","ancestors":"flat"}`)) ||
-		!bytes.Contains(chosen.Body, []byte(`"outcome":{"action":"skip","reason":"not_selected","under":null,"detached":false}`)) ||
+		!bytes.Contains(chosen.Body, []byte(`"outcome":{"action":"skip","reason":"not_selected","under":null,"detached":false,"state":null}`)) ||
 		!bytes.Contains(chosen.Body, []byte(`"token":"`+proposal.Data.Token+`"`)) {
 		t.Fatalf("import preview of a selection: %.600s", chosen.Body)
 	}

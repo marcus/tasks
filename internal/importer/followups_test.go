@@ -88,26 +88,29 @@ func TestAChosenSubtaskBringsItsParentsOrSaysItLandsFlat(t *testing.T) {
 		t.Fatalf("created:\n%s", strings.Join(created, "\n"))
 	}
 	// A carried parent is an open container: its title and where it came
-	// from, and nothing else of its own. It was finished in the source and
-	// had a priority and notes; none of that was chosen.
+	// from, marked as a container, and nothing else of its own. It was
+	// finished in the source and had a priority and notes; none of that was
+	// chosen.
 	rows := map[string]record.Record{}
 	for _, row := range record.Parse([]byte(text)).Records {
 		rows[row.String("title")] = row
 	}
 	trip := rows["Plan the trip"]
 	if trip.String("state") != "INBOX" || trip.Has("priority") || trip.Has("closed") ||
-		trip.String("body") != SourceLine("2026-12-12", FormatJSON, hashKey(FormatJSON, "id", "trip")) {
+		trip.String("body") != ContainerLine("2026-12-12", FormatJSON, hashKey(FormatJSON, "id", "trip")) {
 		t.Fatalf("carried parent: %s", text)
 	}
-	if house := rows["House"]; house.String("type") != "section" || house.Has("body") {
+	if house := rows["House"]; house.String("type") != "section" || house.String("body") != ProjectContainerLine("2026-12-12", FormatJSON) {
 		t.Fatalf("carried project: %s", text)
 	}
 
-	// Importing the whole file afterwards finds the carried parents and
-	// files the rest under them instead of making them a second time.
+	// Importing the whole file afterwards finds the carried parents, files
+	// the rest under them instead of making them a second time, and fills
+	// them in (TestALaterImportFillsInWhatWasBroughtAlong has the detail).
+	// Only what was imported as itself is a duplicate.
 	later := libraryOf(t, text)
 	again := mustPreview(t, source, Options{}, later)
-	if got := duplicates(again.Proposal); got != "1:library/source_id=bbbb0001 2:library/source_id=bbbb0002 3:library/source_id=bbbb0003 5:library/title=bbbb0004 6:library/source_id=bbbb0005" {
+	if got := duplicates(again.Proposal); got != "3:library/source_id=bbbb0003 6:library/source_id=bbbb0005" {
 		t.Fatalf("a later import: %q", got)
 	}
 	minted := 0

@@ -247,7 +247,7 @@ func TestImportRefusesAStaleToken(t *testing.T) {
 		{"the file changed", func(_ *Store, request *ImportRequest) { request.Source = []byte("- [ ] Alpha\n- [ ] Beta\n") }},
 		{"the options changed", func(_ *Store, request *ImportRequest) { request.Options.Into = "1a2b3c01" }},
 		{"the day changed", func(_ *Store, request *ImportRequest) { request.Today = importDay.AddDays(1) }},
-		{"the token is not this proposal's", func(_ *Store, request *ImportRequest) { request.Token = "i2." + strings.Repeat("0", 64) }},
+		{"the token is not this proposal's", func(_ *Store, request *ImportRequest) { request.Token = "i3." + strings.Repeat("0", 64) }},
 		{"no token", func(_ *Store, request *ImportRequest) { request.Token = "" }},
 	}
 	for _, test := range cases {
@@ -524,5 +524,95 @@ func TestTheSameTokenAppliesAgainAfterUndo(t *testing.T) {
 	// The second apply writes the same tasks under new ids.
 	if len(*s.FileSnapshot().Org) != len(*imported.Org) {
 		t.Fatal("the second apply wrote something else")
+	}
+}
+
+// Part of a file, then all of it. The parent that came along as a container
+// is filled in by the second import, in the same single write and journal
+// step as everything that import creates: one Undo puts back the bytes the
+// first import left, container and all.
+func TestALaterImportFillsInAContainerInOneUndoStep(t *testing.T) {
+	s, _ := writerFixture(t, fixtureStore)
+	source := importFixture(t, "todoist-project.csv")
+	request := importRequest(source, importer.Options{})
+	request.Selection = importer.Selection{Refs: []string{"2", "5"}}
+	first := importApply(t, s, request)
+	if first.Status != MutationOK || len(first.Created) != 4 {
+		t.Fatalf("first: %+v created %+v", first.MutationResult, first.Created)
+	}
+	beds, _ := recordFor(t, s.org, "Plan the garden beds")
+	if beds.Has("priority") || beds.Has("deadline") || !strings.HasSuffix(beds.String("body"), "as a container, with its title only.") {
+		t.Fatalf("the carried parent: %+v", beds)
+	}
+	partly := s.FileSnapshot()
+
+	// The preview says it before anything is written.
+	request.Selection = importer.Selection{}
+	preview := importPreview(t, s, request)
+	if item := preview.Proposal.Items[0]; item.Outcome.Action != importer.ActionFill || item.Duplicate != nil ||
+		item.Fills == nil || item.Fills.ID != beds.String("id") || strings.Join(item.Fills.Sets, ",") != "state,priority,tags,deadline,notes" {
+		t.Fatalf("preview of the parent: %+v %+v", item.Outcome, item.Fills)
+	}
+
+	second := importApply(t, s, request)
+	if second.Status != MutationOK || len(second.Filled) != 2 || len(second.Created) != preview.Proposal.Counts.WillCreate ||
+		second.Filled[0].ID != beds.String("id") {
+		t.Fatalf("second: %+v filled %+v", second.MutationResult, second.Filled)
+	}
+	beds, _ = recordFor(t, s.org, "Plan the garden beds")
+	if beds.String("priority") != "A" || beds.String("deadline") != "2027-03-14" || beds.String("state") != "TODO" ||
+		beds.String("updated") == "" || strings.Contains(beds.String("body"), "as a container") ||
+		!strings.Contains(beds.String("body"), "\nSketch the layout first.") {
+		t.Fatalf("the parent was not filled in: %+v", beds)
+	}
+	if chores, _ := recordFor(t, s.org, "Weekly chores"); chores.String("body") != "Things that repeat." {
+		t.Fatalf("the project was not filled in: %q", chores.String("body"))
+	}
+	if !check.CheckStore(s.org, s.archive).OK() {
+		t.Fatal("the store fails check")
+	}
+	touched := strings.Join(second.TouchedIDs, " ")
+	if !strings.Contains(touched, second.Filled[0].ID) || !strings.Contains(touched, second.Filled[1].ID) {
+		t.Fatalf("the filled records are not reported as touched: %s", touched)
+	}
+	if peek := s.PeekHistory(); peek.Undo == nil || *peek.Undo != fmt.Sprintf("import: %d tasks, 2 filled in from Todoist CSV", len(second.Created)) {
+		t.Fatalf("history label %v", *peek.Undo)
+	}
+	whole := s.FileSnapshot()
+	if status, _ := s.HistoryStep(-1); status != HistoryOK || !sameSnapshot(partly, s.FileSnapshot()) {
+		t.Fatal("one undo did not restore the bytes the first import left")
+	}
+	if status, _ := s.HistoryStep(1); status != HistoryOK || !sameSnapshot(whole, s.FileSnapshot()) {
+		t.Fatal("redo did not restore the filled bytes")
+	}
+	if status, _ := s.HistoryStep(-1); status != HistoryOK || !sameSnapshot(partly, s.FileSnapshot()) {
+		t.Fatal("undo after redo")
+	}
+
+	// Filling in is a write even when nothing is created, and a value the
+	// person set on the container in between is kept and reported.
+	expected, _ := s.ExpectedFor(beds.String("id"), FieldPriority)
+	if result := s.PatchTask(beds.String("id"), FieldPriority, "C", expected, "", "2026-12-12"); !result.OK() {
+		t.Fatalf("priority: %+v", result)
+	}
+	request.Selection = importer.Selection{Refs: []string{"1"}}
+	only := importApply(t, s, request)
+	if only.Status != MutationOK || !only.Changed() || len(only.Created) != 0 || len(only.Filled) != 1 ||
+		strings.Join(only.Filled[0].Kept, ",") != "priority" {
+		t.Fatalf("filling alone: %+v filled %+v", only.MutationResult, only.Filled)
+	}
+	if peek := s.PeekHistory(); peek.Undo == nil || *peek.Undo != "import: 1 filled in from Todoist CSV" {
+		t.Fatalf("history label %v", *peek.Undo)
+	}
+	beds, _ = recordFor(t, s.org, "Plan the garden beds")
+	if beds.String("priority") != "C" || beds.String("deadline") != "2027-03-14" {
+		t.Fatalf("the person's priority was written over: %+v", beds)
+	}
+	lost := false
+	for _, loss := range only.Proposal.Items[0].Losses {
+		lost = lost || (loss.Field == "priority" && loss.Value == "A" && strings.Contains(loss.Reason, "priority C"))
+	}
+	if !lost {
+		t.Fatalf("the file's priority is not reported as not applied: %+v", only.Proposal.Items[0].Losses)
 	}
 }

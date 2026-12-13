@@ -226,7 +226,9 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"                           --select 1,4,7 · --duplicates skip|keep" + "\n" +
 	"                           --completed include|exclude: preview that choice" + "\n" +
 	"                           --ancestors carry|flat: a chosen item brings its" + "\n" +
-	"                           unchosen parents as open containers, or lands flat" + "\n" +
+	"                           unchosen parents as open containers, or lands flat;" + "\n" +
+	"                           importing such a parent later fills it in and keeps" + "\n" +
+	"                           what you set on it since" + "\n" +
 	"  import apply <file> --token T   write that proposal in one undo step, with" + "\n" +
 	"                           the same options; after `undo` the token applies again" + "\n" +
 	"" + "\n" +

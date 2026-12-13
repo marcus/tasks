@@ -23,6 +23,8 @@ const importUsage = "usage: tasks import preview <file|-> [--format " + importFo
 	"A preview with --select says what applying that choice does with every item and where\n" +
 	"each lands. A chosen item whose parent is not chosen brings the parent along as an open\n" +
 	"container (--ancestors carry, the default); --ancestors flat leaves the parents out.\n" +
+	"Importing that parent itself later fills the container in, and keeps anything you have\n" +
+	"set on it since.\n" +
 	"The token is the same for any choice. It stops matching when the library, the file, the\n" +
 	"options or the day change. Undo puts the library back as it was, so after `tasks undo`\n" +
 	"the same token applies again: undoing an import does not use the proposal up."
@@ -264,15 +266,41 @@ func printImportPreview(proposal importer.Proposal, applyArgs []string) {
 		}
 		indents[item.Ref] = indent
 		line := fmt.Sprintf("%5s  %s", item.Ref, strings.Repeat("  ", indent))
+		// The line shows what would be written. A carried item is written
+		// with its title only, in an open state, and a filled container is
+		// given only the fields it does not already have; the rest of what
+		// the file says about either is not shown as if it were.
+		state, shows := "", func(string) bool { return true }
+		if item.State != nil {
+			state = *item.State
+		}
+		switch item.Outcome.Action {
+		case importer.ActionCarry:
+			shows = func(string) bool { return false }
+		case importer.ActionFill:
+			sets := map[string]bool{}
+			for _, field := range item.Fills.Sets {
+				sets[field] = true
+			}
+			shows = func(field string) bool { return sets[field] }
+		}
+		if item.Outcome.State != nil {
+			state = *item.Outcome.State
+		}
 		if item.Kind == "project" {
 			line += importVisible(item.Title) + "/"
 		} else {
-			line += *item.State + " " + importVisible(item.Title)
-			if item.Priority != nil {
+			line += state + " " + importVisible(item.Title)
+			if item.Priority != nil && shows("priority") {
 				line += "  [" + *item.Priority + "]"
 			}
-			line += importWhen("start", item.Scheduled) + importWhen("due", item.Deadline)
-			if item.Recurrence != nil {
+			if shows("scheduled") {
+				line += importWhen("start", item.Scheduled)
+			}
+			if shows("deadline") {
+				line += importWhen("due", item.Deadline)
+			}
+			if item.Recurrence != nil && shows("recurrence") {
 				// A repeat counted from completion has no dates of its own;
 				// the three shown are what on-time completion would give.
 				assumed := ""
@@ -283,7 +311,9 @@ func printImportPreview(proposal importer.Proposal, applyArgs []string) {
 					"; next " + strings.Join(item.Recurrence.Next, ", ") + assumed + ")"
 			}
 			for _, tag := range item.Tags {
-				line += " +" + importVisible(strings.TrimPrefix(tag, "+"))
+				if shows("tags") {
+					line += " +" + importVisible(strings.TrimPrefix(tag, "+"))
+				}
 			}
 		}
 		if item.Duplicate != nil {
@@ -291,7 +321,17 @@ func printImportPreview(proposal importer.Proposal, applyArgs []string) {
 			case item.Kind == "project":
 				line += "  [joins the existing project " + *item.Duplicate.MatchedID + "]"
 			case item.Duplicate.Of == "library":
-				line += "  [duplicate of " + *item.Duplicate.MatchedID + ": " + *item.Duplicate.MatchedIn + ", by " + strings.ReplaceAll(item.Duplicate.Reason, "_", " ") + "]"
+				line += "  [duplicate of " + *item.Duplicate.MatchedID + ": " + *item.Duplicate.MatchedIn + ", by " + strings.ReplaceAll(item.Duplicate.Reason, "_", " ")
+				if item.Duplicate.Container != nil {
+					// It was a container once. What was done with it since
+					// makes it the person's own, so it is not filled in.
+					line += "; an earlier import brought it along with its title only, and " + map[string]string{
+						importer.ContainerClosed:      "it has been closed since",
+						importer.ContainerArchived:    "it has been archived since",
+						importer.ContainerUnavailable: "it or something above it has since been closed, proposed, or made part of a chain or a flow",
+					}[*item.Duplicate.Container] + ", so it is not filled in"
+				}
+				line += "]"
 			default:
 				line += "  [duplicate of item " + *item.Duplicate.MatchedRef + " in this file]"
 			}
@@ -302,14 +342,31 @@ func printImportPreview(proposal importer.Proposal, applyArgs []string) {
 		case outcome.Action == importer.ActionCarry:
 			line += "  [brought along to hold what is under it: created open, with its title only; " +
 				strings.ReplaceAll(*outcome.Reason, "_", " ") + "]"
+		case outcome.Action == importer.ActionFill:
+			what := "nothing more to set"
+			if len(item.Fills.Sets) > 0 {
+				what = "sets " + strings.Join(item.Fills.Sets, ", ")
+			}
+			if len(item.Fills.Kept) > 0 {
+				what += "; keeps its own " + strings.Join(item.Fills.Kept, ", ")
+			}
+			line += "  [fills in " + item.Fills.ID + ", which an earlier import brought along with its title only: " + what + "]"
 		case outcome.Action == importer.ActionSkip && item.Duplicate == nil:
-			line += "  [not imported: " + strings.ReplaceAll(*outcome.Reason, "_", " ") + "]"
+			line += "  [not imported: " + strings.ReplaceAll(*outcome.Reason, "_", " ")
+			if item.Fills != nil {
+				line += "; choosing it would fill in " + item.Fills.ID + ", which an earlier import brought along with its title only"
+			}
+			line += "]"
 		case outcome.Detached && outcome.Under != nil:
 			line += "  [lands under " + importQuoted(outcome.Under.Title) + ", away from its parent in the file]"
 		}
 		out(line)
+		// Beneath a carried item only what concerns its title is said: the
+		// title is all of it that is written, and a line about its notes or
+		// its date would describe something this import does not do.
+		carried := item.Outcome.Action == importer.ActionCarry
 		for _, loss := range item.Losses {
-			if everywhere[loss.Field+"\x00"+loss.Kind] {
+			if everywhere[loss.Field+"\x00"+loss.Kind] || (carried && loss.Field != "title") {
 				continue
 			}
 			verb := "not imported"
@@ -320,6 +377,9 @@ func printImportPreview(proposal importer.Proposal, applyArgs []string) {
 				importQuoted(loss.Value), verb, importVisible(loss.Reason)))
 		}
 		for _, warning := range item.Warnings {
+			if carried && warning.Field != "title" {
+				continue
+			}
 			out(fmt.Sprintf("       %s  ? %s", strings.Repeat("  ", indent), importVisible(warning.Message)))
 		}
 	}
@@ -356,7 +416,12 @@ func printImportPreview(proposal importer.Proposal, applyArgs []string) {
 		out(fmt.Sprintf("Likely duplicates: %d (%d already in the library, %d repeated in the file). Skipped unless you pass --duplicates keep.",
 			counts.Duplicates, counts.DuplicatesInLibrary, counts.DuplicatesInFile))
 	}
-	out(fmt.Sprintf("Applying creates %d of %s. Nothing has been written.", counts.WillCreate, pluralize(counts.Items, "item")))
+	fills := ""
+	if counts.WillFill > 0 {
+		fills = fmt.Sprintf(" and fills in %d that an earlier import brought along with %s only", counts.WillFill,
+			pluralWord(counts.WillFill, "its title", "their titles"))
+	}
+	out(fmt.Sprintf("Applying creates %d of %s%s. Nothing has been written.", counts.WillCreate, pluralize(counts.Items, "item"), fills))
 	if counts.WillCarry > 0 {
 		out(fmt.Sprintf("%d of those %s not chosen and %s, so what was chosen keeps its place. Pass --ancestors flat to leave %s out.",
 			counts.WillCarry, pluralWord(counts.WillCarry, "is a parent that was", "are parents that were"),
@@ -410,14 +475,35 @@ func printImportApplied(result store.ImportResult) {
 	if projects > 0 {
 		created += " and " + pluralize(projects, "project")
 	}
-	out(fmt.Sprintf("imported %s from %s%s. `tasks undo` reverts all of it.",
-		created, importer.FormatLabel(result.Proposal.Format), skipped))
-	// Where the result is not what the outline alone would suggest, say so:
-	// parents that came along unasked, and items that lost their parent.
+	if tasks+projects == 0 {
+		// Only containers were filled in. "0 tasks" would read as a failure.
+		created = "nothing new"
+	}
 	titles := map[string]string{}
 	for _, item := range result.Proposal.Items {
 		titles[item.Ref] = item.Title
 	}
+	// Containers an earlier import brought along and this one filled in are
+	// changed, not created, and are said apart from what was created.
+	filled, kept := []string{}, []string{}
+	for _, entry := range result.Filled {
+		filled = append(filled, importQuoted(titles[entry.Ref]))
+		if len(entry.Kept) > 0 {
+			kept = append(kept, importQuoted(titles[entry.Ref])+" keeps its own "+strings.Join(entry.Kept, ", "))
+		}
+	}
+	also := ""
+	if len(filled) > 0 {
+		also = fmt.Sprintf(", and filled in %d that an earlier import brought along with %s only (%s)", len(filled),
+			pluralWord(len(filled), "its title", "their titles"), importSome(filled))
+	}
+	out(fmt.Sprintf("imported %s from %s%s%s. `tasks undo` reverts all of it.",
+		created, importer.FormatLabel(result.Proposal.Format), also, skipped))
+	if len(kept) > 0 {
+		out(fmt.Sprintf("Where a filled-in task had a value of its own, that was kept and the file's was not applied: %s.", importSome(kept)))
+	}
+	// Where the result is not what the outline alone would suggest, say so:
+	// parents that came along unasked, and items that lost their parent.
 	carried, detached := []string{}, []string{}
 	for _, entry := range result.Created {
 		if entry.Carried {

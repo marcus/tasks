@@ -137,7 +137,12 @@ type id parent state priority title tags scheduled scheduled_time deadline deadl
   empty. Notes, links, and context live here. A task brought in by `tasks
   import` starts with `Imported [YYYY-MM-DD] from <format> (source <id>).`,
   the body-line counterpart of a capture's `Captured [date].`. That line is
-  how a later import of the same file recognises the task; see
+  how a later import of the same file recognises the task. A parent that
+  was brought along as a container, with its title only, has the same line
+  ending `… (source <id>) as a container, with its title only.` until a
+  later import fills it in, and a project brought along the same way has
+  `Imported [YYYY-MM-DD] from <format> as a container, with its title
+  only.` as the first line of its `body`; see
   [Importing tasks from other apps](import-format.md#source-identifiers).
 
 ### Hierarchy and order

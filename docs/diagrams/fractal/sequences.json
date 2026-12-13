@@ -347,7 +347,7 @@
       "id": "bulk-import",
       "title": "Preview a File, Then Import It in One Undo Step",
       "description": "A person brings tasks from another app. The file is read before any lock is taken. The preview shows what would be created, lost and duplicated, says where each chosen item lands, and writes nothing. The apply places the file again under the write lock and refuses if anything moved.",
-      "provenance": "Authored from internal/api/import.go, internal/application/import.go, internal/store/import.go, internal/importer/importer.go, internal/importer/plan.go, internal/importer/build.go and internal/store/import_test.go.",
+      "provenance": "Authored from internal/api/import.go, internal/application/import.go, internal/store/import.go, internal/importer/importer.go, internal/importer/plan.go, internal/importer/build.go, internal/importer/fill_test.go and internal/store/import_test.go.",
       "status": "current",
       "participants": [
         { "id": "client", "element": "external.http_client", "title": "Local Client" },
@@ -365,13 +365,13 @@
         { "type": "message", "id": "read", "from": "app", "to": "store", "title": "Import: the file first, then both library files", "kind": "call" },
         { "type": "message", "id": "parse", "from": "store", "to": "importer", "title": "Read the bytes with no lock held, one row, line or item at a time; refuse at the first limit passed", "kind": "call" },
         { "type": "message", "id": "plan", "from": "store", "to": "importer", "title": "Under the shared lock, place it against the records and say what the selection does with each item", "kind": "call" },
-        { "type": "message", "id": "proposal", "from": "importer", "to": "store", "title": "Items, losses, duplicates, outcomes and a token", "kind": "return" },
+        { "type": "message", "id": "proposal", "from": "importer", "to": "store", "title": "Items, losses, duplicates, containers to fill in, outcomes and a token", "kind": "return" },
         { "type": "message", "id": "summary", "from": "store", "to": "app", "title": "Proposal and library revision, nothing written", "kind": "return" },
         { "type": "message", "id": "inspect", "from": "api", "to": "client", "title": "Show what would be created, what would be lost and where each chosen item lands", "kind": "return" },
         { "type": "message", "id": "post", "from": "client", "to": "api", "title": "POST the same text with the token and a selection", "kind": "call" },
         { "type": "message", "id": "apply", "from": "api", "to": "app", "title": "Apply", "kind": "call" },
         { "type": "message", "id": "guard", "from": "app", "to": "store", "title": "Read the file again with no lock held; then recompute the token under an exclusive lock and refuse if stale", "kind": "call" },
-        { "type": "message", "id": "build", "from": "store", "to": "importer", "title": "Build the records for the selection with fresh ids, carrying unchosen parents as open containers", "kind": "call" },
+        { "type": "message", "id": "build", "from": "store", "to": "importer", "title": "Build the records for the selection with fresh ids, carrying unchosen parents as open containers and filling in the containers an earlier import left", "kind": "call" },
         { "type": "message", "id": "write", "from": "store", "to": "atomic", "title": "Replace the live file once and validate it", "kind": "call" },
         { "type": "message", "id": "history", "from": "store", "to": "journal", "title": "Record the whole import as one undo step", "kind": "call" }
       ]

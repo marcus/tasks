@@ -112,7 +112,28 @@ try {
   assert.equal(request({method:'POST', path:'/api/v1/history/undo', body:{store_revision:reapplied.body.meta.store_revision}}).status, 200);
   assert.deepEqual(readFileSync(file('tasks.jsonl')), library);
 
-  console.log(JSON.stringify({ok:true, target:'wasip1', refusedLock:denied.status, stale:412, imported:imported.body.data.counts.created}));
+  // A part, then the whole. The parent that came along as a container is
+  // filled in by the second import, which says so, and each undo takes back
+  // exactly one of the two.
+  const part = request({method:'POST', path:'/api/v1/imports', body:{source, token:chosen.body.data.token, select:{refs:['2']}}});
+  assert.equal(part.status, 200);
+  assert.equal(part.body.data.counts.carried, 1);
+  const partly = readFileSync(file('tasks.jsonl'));
+  const rest = request({method:'POST', path:'/api/v1/imports/preview', body:{source}});
+  assert.equal(rest.body.data.items[0].outcome.action, 'fill');
+  assert.deepEqual(rest.body.data.items[0].fills.sets, ['state', 'priority', 'tags', 'deadline', 'notes']);
+  assert.equal(rest.body.data.items[0].duplicate, null);
+  assert.equal(rest.body.data.counts.will_fill, 1);
+  const filled = request({method:'POST', path:'/api/v1/imports', body:{source, token:rest.body.data.token}});
+  assert.equal(filled.status, 200);
+  assert.equal(filled.body.data.counts.filled, 1);
+  assert.equal(filled.body.data.filled[0].id, part.body.data.created[0].id);
+  assert.equal(request({method:'POST', path:'/api/v1/history/undo', body:{store_revision:filled.body.meta.store_revision}}).status, 200);
+  assert.deepEqual(readFileSync(file('tasks.jsonl')), partly);
+  assert.equal(request({method:'POST', path:'/api/v1/history/undo', body:{store_revision:part.body.meta.store_revision}}).status, 200);
+  assert.deepEqual(readFileSync(file('tasks.jsonl')), library);
+
+  console.log(JSON.stringify({ok:true, target:'wasip1', refusedLock:denied.status, stale:412, imported:imported.body.data.counts.created, filled:filled.body.data.counts.filled}));
 } finally {
   rmSync(dir, {recursive:true, force:true});
 }

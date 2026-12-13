@@ -871,7 +871,7 @@ and applied with any:
 | `--select 1,4,7` | Import only these proposal refs. Without it, every item. |
 | `--duplicates skip\|keep` | `skip` (the default) leaves out tasks flagged as likely duplicates. Projects are never duplicated: an existing open project of the same name takes the new tasks. |
 | `--completed include\|exclude` | `include` (the default) imports completed and cancelled tasks as closed. |
-| `--ancestors carry\|flat` | What happens to the parents of an imported item that are not imported themselves. `carry` (the default) creates each one as an open container with its title only, so the item keeps its place. `flat` files the item under the nearest parent that is imported or exists, and failing that at the destination. A parent that matches a task or project already in the library is never carried: the item goes under the existing one. |
+| `--ancestors carry\|flat` | What happens to the parents of an imported item that are not imported themselves. `carry` (the default) creates each one as an open container with its title only, so the item keeps its place. `flat` files the item under the nearest parent that is imported or exists, and failing that at the destination. A parent that matches a task or project already in the library is never carried: the item goes under the existing one. A carried parent is filled in when a later import includes the parent itself. |
 
 For `apply` only:
 
@@ -891,8 +891,10 @@ For `apply` only:
   `duplicates_in_library`, `duplicates_in_file`, `items_with_losses`,
   `losses`, `warnings`, `will_create` (how many records applying the
   selection creates, carried parents included), `will_carry` (how many of
-  those are carried parents) and `will_detach` (how many items would be
-  filed away from their parent in the file)
+  those are carried parents), `will_detach` (how many items would be
+  filed away from their parent in the file) and `will_fill` (how many
+  containers an earlier import brought along are filled in; they are
+  changed, not created, and are not part of `will_create`)
 - `limits`: `max_bytes`, `max_items`, `max_depth`
 - `mapping`: `[{source, target, rule}]`, the rules this format was read by,
   in words
@@ -908,13 +910,23 @@ For `apply` only:
   `source_id`, `line`, `depth`, `losses` (`[{field, value, kind, reason}]`
   with `kind` `dropped` or `changed`), `warnings` (`[{code, message, field,
   value, line}]`), `duplicate` (`{of, reason, matched_id, matched_in,
-  matched_ref}` or `null`; `of` is `library` or `file`, `reason` is
-  `source_id` or `title`) and `outcome` (`{action, reason, under,
-  detached}`: `action` is `create`, `skip` or `carry`; `reason` says why a
+  matched_ref, container}` or `null`; `of` is `library` or `file`, `reason`
+  is `source_id` or `title`, and `container` is `closed`, `archived` or
+  `unavailable` when the matched task is a container an earlier import
+  brought along that is no longer filled in, and `null` otherwise), `fills`
+  (`{id, sets, kept}` or `null`: set when the item is the rest of a
+  container an earlier import brought along with its title only; `sets`
+  names the fields the container would be given and `kept` the fields it
+  keeps its own value for, each of which is also one of the item's
+  `losses`) and `outcome` (`{action, reason, under, detached, state}`:
+  `action` is `create`, `skip`, `carry` or `fill`; `reason` says why a
   skipped or carried item is not imported as itself; `under` is `{kind, ref,
   id, title}` with `kind` `item`, `existing` or `heading`, or `null` for a
-  skipped item; `detached` is true when the item is filed away from its
-  parent in the file)
+  skipped item and for one that fills a container; `detached` is true when
+  the item is filed away from its parent in the file; `state` is the state
+  the task has once the selection is applied, which for a carried item is
+  the open state it is created in whatever the item's own `state` says,
+  and is `null` for a project and for a skipped item)
 - `losses`: `[{field, kind, count, reasons: [{reason, count, example}]}]`,
   every loss counted by field, with every distinct reason for that field
   and how often
@@ -927,11 +939,14 @@ carried_for?, detached}]`: `parent_ref` is the proposal item the parent was
 created for, `carried` marks a parent created as an open container, and
 `detached` an item filed away from its parent in the file), `created_ids`,
 `created_headings` (`[{id, title}]` for a destination heading it had to
-create), `skipped` (`[{ref, reason}]`; `reason` is `duplicate`, `completed`,
-`not_selected`, `merged_into_existing_project` or `empty_project`), `counts`
-(`created`, `created_tasks`, `created_projects`, `skipped`, `carried`,
-`detached`), `selection` and `format`. When every item is skipped nothing is
-written, `changed` is false and no undo step is recorded.
+create), `filled` (`[{ref, id, kind, sets, kept}]`: the containers an
+earlier import brought along that this one filled in, which are changed
+records and not in `created`), `skipped` (`[{ref, reason}]`; `reason` is
+`duplicate`, `completed`, `not_selected`, `merged_into_existing_project` or
+`empty_project`), `counts` (`created`, `created_tasks`, `created_projects`,
+`skipped`, `carried`, `detached`, `filled`), `selection` and `format`. When
+nothing is created and nothing is filled in, nothing is written, `changed`
+is false and no undo step is recorded.
 
 Without `--json`, `preview` prints the proposal as an outline with each
 item's losses and warnings beneath it, the losses counted by field with
@@ -939,15 +954,23 @@ every reason for a field and how often, and the exact `apply` command, with
 the preview's options, the selection and the path quoted for a shell. A loss
 that affects most of the file is listed once in the summary. An item that is
 not created where the outline shows it says so on its line: brought along as
-an open container, not imported and why, or landing away from its parent.
+an open container, filling in a container an earlier import brought along
+(with the fields it sets and the fields the task keeps), not imported and
+why, or landing away from its parent. A line shows what would be written:
+a carried item's line has its open state and its title and none of the
+priority, dates, repeat or tags the file gives it, with only what concerns
+the title beneath it, and the line of an item that fills a container shows
+only the fields it sets. A duplicate of a container the person has closed
+or archived says that it is not filled in.
 The dates of a repeat counted from completion end with `if each is completed
 on the day it is due`. Control characters and characters that reorder or
 hide text (bidirectional controls, zero-width spaces) are printed as escapes
 such as `\u{202e}`, and a line break or a tab inside a value as `\n` or
 `\t`, because a loss quotes the file's original value and a value must not
 be able to start a line of its own. `--json` carries the text unchanged.
-`apply` prints one line with what was created and skipped, and one more for
-carried parents and for detached items when there are any.
+`apply` prints one line with what was created, filled in and skipped, and
+one more each for values a filled-in task kept as its own, for carried
+parents and for detached items when there are any.
 
 The token covers the file's bytes, the options, the day and time zone the
 dates were read in, the nesting limit and the revision of both library files.
@@ -968,7 +991,13 @@ refuse the whole file, as it is read. Nothing is truncated.
 Every imported task carries `Imported [date] from <format> (source <id>).`
 as the first line of its notes. A later import of the same file finds those
 tasks by that identifier, in the live file or the archive, even after they
-were renamed or moved. HTTP offers the same two operations as `POST
+were renamed or moved. A parent brought along as a container has that line
+ending `as a container, with its title only.` until a later import that
+includes the parent fills it in: each field the file has is set where the
+container has none, a field a person set on it since is kept and the file's
+value reported as a loss, and one `undo` puts the container back. See
+[Filling in a carried parent](import-format.md#filling-in-a-carried-parent).
+HTTP offers the same two operations as `POST
 /imports/preview` and `POST /imports`, with the file's text in `source`. The
 `data` documents are identical and a token from one surface applies on the
 other.
@@ -1560,7 +1589,7 @@ than what would be nicer.
 | `activate` | ✅ | `{touched: [task]}` |
 | `archive` | ✅ | `{roots, records, moved_ids}` — `roots` is what the human line counts, `records` the whole swept subtree (what `moved_ids` lists). Deliberately not named `archived`: the sibling `project archive --json` uses that word for its record count. `--dry-run`: the preview `{roots, descendants, records, candidate_ids, open_descendants, blocked: [{root_id, root_title, open_ids, open_titles}], fingerprint}`, exit 0 even when roots are blocked. Refusals: `conflict` with `reason` = `open_descendants` (carrying `blocked` + `open_descendants`), `archive_conflict` (carrying `conflicting_ids`), `preview_changed` (the store changed while the sweep was being prepared — retry; under `--fingerprint` it also carries the current `fingerprint`), or `write_failed`; `unsupported_schema_version` on a store whose declared schema version this build does not implement. |
 | `import preview` | ✅ | `{data: <proposal>, meta: {store_revision}}`; see [Import from other apps](#import-from-other-apps) |
-| `import apply` | ✅ | `{data: {format, selection, created, created_ids, created_headings, skipped, counts}, meta: {store_revision, changed}}` |
+| `import apply` | ✅ | `{data: {format, selection, created, created_ids, created_headings, filled, skipped, counts}, meta: {store_revision, changed}}` |
 | `repair` | ✅ | `{action: "repair", ok, status, dry_run, written, fixes: [{file, line, kind, message, id?}], blockers: [{file, line, message}]}`. `kind` is `minted_id` or `dropped_temporal_keys`; `message` restates the `check` error the fix answers, so the two reports read line for line. `id` appears only on a pass that actually wrote — a dry run and a refused pass both mint an id to prove the file would validate and then discard it. Errors: `unrepairable` (carrying the same `fixes`/`blockers` document), `unsupported_schema_version`. |
 | `history` | ✅ | `{undo, redo, store_revision}` — each label a string or `null`; errors `unavailable`, `unsupported_schema_version` |
 | `undo` | ✅ | `{action: "undo", label, store_revision}` (the revision after the step); errors `empty`, `conflict` (`reason` = `journal_conflict` carrying `label`, or `stale_store_revision` carrying the current `store_revision`), `unsupported_schema_version` |
@@ -1894,7 +1923,7 @@ no fuzzy refs (a transport difference per design rule 7). See
 | `archive` | `x` | ✅ | Sweep each DONE/CANCELLED subtree to `archive.jsonl` (root drops `parent`, gains `archived`). Refuses with exit 1 when any candidate root has a non-closed descendant, including PROPOSED, and explains how to resolve it. Persistence is retry-safe across interruption: the archive is installed first, and live records are removed only when the archive contains exactly one canonical copy of every moved ID; partial or conflicting overlap refuses without deleting live data. In the TUI, `x` previews root and descendant counts and requires `y` confirmation; the Store validates that exact candidate-ID/content fingerprint under the sweep lock, while `n`/`esc` cancels without writing. `--json` emits `{roots, records, moved_ids}` (`roots` matches the human count; `records` is the whole swept subtree); because only a pre-sweep preview knows which records move, the JSON form pins the sweep to that preview and refuses if the store changed in between. `--dry-run` prints that preview and writes nothing — counts, the ids that would move, every blocked root with its open children, and a `fingerprint` — and exits 0 even when roots are blocked. `--fingerprint FP` sweeps only while the preview still carries `FP` (the two-step contract of `GET /api/v1/archive-preview` + `POST /api/v1/archive-sweeps`), refusing `preview_changed` otherwise; it cannot be combined with `--dry-run`. Every refusal is an error object on stdout: `conflict` with `reason` = `open_descendants`, `archive_conflict`, `preview_changed`, or `write_failed`, or `unsupported_schema_version` on a store whose declared schema version this build does not implement. Stray positional arguments are now a usage error (exit 1). |
 | `delete <ref>` | | ✅ | Undoable **hard delete** of a task's subtree from the live file — not an alias for `CANCELLED`, and it never touches `archive.jsonl`. A leaf deletes directly; a task that still has descendants is refused (exit 1) unless `--cascade` removes the whole contiguous subtree as one journal entry. Deleting never hoists or reparents children. To protect descendant notes and other content, take the `store_revision` from `tasks history --json` before reviewing the subtree and pass `--store-revision REV` when deleting it. The optional guard rejects any intervening library edit while holding the delete lock. HTTP uses the `store_revision` query parameter alongside the task’s required If-Match. PROPOSED and accepted open tasks resolve directly; `--include-done` additionally widens to closed live tasks. Archived-only ids are not found (exit 2 via ref resolution / `not_found`); a section id is rejected (delete targets tasks). Reports every removed task's pre-delete headline (`--json` → `{deleted: [..]}`); `--dry-run` prints what would be deleted, including the descendant count when cascading, and writes nothing. Undoable via `tasks undo` (restores the exact prior bytes). Cancellation/archival is usually the right call — `delete` is for genuine mistakes. In the TUI, `#` / Delete always confirm first (cascade confirm when the selection has descendants); same domain outcome and shared journal. |
 | `import preview <file>` | | ✅ | Show what a task file from another app would create, what it would lose or change, likely duplicates and counts, with a token for exactly that proposal. Writes nothing. With `--select`, `--duplicates`, `--completed` and `--ancestors` it also says what applying that choice does with every item and where each lands. Formats: Todoist CSV, the `tasks-import/1` JSON interchange, iCalendar to-dos, generic CSV and text checklists. See [Import from other apps](#import-from-other-apps). |
-| `import apply <file> --token T` | | ✅ | Write a previewed proposal in one journal step, so one `undo` restores both files byte for byte. Refuses when the file, the options, the day or the library changed since the preview. `--select`, `--duplicates`, `--completed` and `--ancestors` choose what is written; a chosen item brings its unchosen parents as open containers unless `--ancestors flat`. After an `undo` the same token applies again. |
+| `import apply <file> --token T` | | ✅ | Write a previewed proposal in one journal step, so one `undo` restores both files byte for byte. Refuses when the file, the options, the day or the library changed since the preview. `--select`, `--duplicates`, `--completed` and `--ancestors` choose what is written; a chosen item brings its unchosen parents as open containers unless `--ancestors flat`, and importing such a parent later fills its container in, keeping what was set on it since. After an `undo` the same token applies again. |
 | `repair [--dry-run] [--json]` | `fix` | ✅ | Converge a store `check` refuses, in **one pass, one write**. It is the only command that can: every mutation validates the whole file, so the per-record repairs the code already documents cannot land while a second instance of the same defect is present, and the store is readable but unwritable (see Converging a wedged store below). Repairs, across `tasks.jsonl` **and** `archive.jsonl`: a record with no `id` (one is minted, from a pool spanning both files); an unknown key inside `scheduled_time`/`deadline_time` (dropped, the repair `Format::NESTED_FORWARD_COMPAT` documents). Anything else is a **blocker**: the pass refuses with exit 1, reports every blocker with `check`'s own wording, and writes nothing — it never leaves a partially repaired file. A file with an unparseable line or invalid UTF-8 always refuses, since writing would delete the line this build could not read. `--dry-run` reports the same plan and writes nothing. Never touches `updated` (see below). Journaled as a **repair** step, so `undo` faithfully restores the malformed bytes. `--json`: `{action, ok, status, dry_run, written, fixes: [{file, line, kind, message, id?}], blockers: [{file, line, message}]}`; a refusal is the standard error envelope with `error` = `unrepairable` or `unsupported_schema_version`. |
 | `history [--json]` | | ✅ | Peek at the shared journal without moving it: the label the next `undo` would revert and the next `redo` would replay (`nothing to undo` / `null` when a direction is empty), plus the `store_revision` both were read at. `--json` → `{undo, redo, store_revision}`, the same document as `GET /api/v1/history`. A label is the journal's plan: a store edited out-of-band after the journal's tip still shows one, and the step itself then refuses. |
 | `undo [--store-revision REV] [--json]` | | ✅ | Revert the last mutation via the on-disk journal (`internal/journal`, under `$XDG_STATE_HOME/tasks/journal/`), shared with the TUI and across CLI runs. Refuses (exit 1) if `tasks.jsonl` changed out-of-band since that edit — resolve with `git diff` / `git checkout -- tasks.jsonl`. `--store-revision REV` pins the step to the revision `tasks history` reported, refusing (`reason: stale_store_revision`, nothing written) when any write landed since — the precondition `POST /api/v1/history/undo` requires; an empty value is a usage error. `--json` emits `{action: "undo", label, store_revision}` naming the mutation it reverted and the revision it left, or an `empty`/`conflict` error object. |

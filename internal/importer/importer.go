@@ -70,7 +70,7 @@ const (
 	// tokenVersion changes whenever a mapping rule changes, so a proposal
 	// made by one build is never applied by another that reads the file
 	// differently.
-	tokenVersion = "i2"
+	tokenVersion = "i3"
 )
 
 // Refusal codes. Adapters map them onto exit codes and HTTP statuses.
@@ -462,6 +462,7 @@ func Read(source []byte, options Options, env Environment) (*Source, *Refusal) {
 			"unknown format %q. Supported formats: %s.", format, strings.Join(Formats, ", "))
 	}
 	if refusal == nil {
+		ownFirstLines(doc.roots)
 		refusal = p.over()
 	}
 	if refusal != nil {
@@ -473,6 +474,31 @@ func Read(source []byte, options Options, env Environment) (*Source, *Refusal) {
 	doc.format = format
 	read.doc = doc
 	return read, nil
+}
+
+// ownFirstLines keeps a file from writing the one line of notes that means
+// something to a later import. A project that is brought along as a
+// container is marked by the first line of its notes, and a project's notes
+// are the file's own text; a file whose notes open with that very line would
+// make a project that a later import takes for a container and fills in. The
+// line keeps its words and loses its full stop, which is reported, so it
+// reads the same to a person and is no longer the marker. A task needs no
+// such care: the first line of its notes is always the import's own.
+func ownFirstLines(nodes []*node) {
+	for _, item := range nodes {
+		if item.project && len(item.notes) > 0 {
+			first, rest, more := strings.Cut(item.notes[0], "\n")
+			if containerMarker.MatchString(first) {
+				item.lose("notes", first, LossChanged,
+					"the line is the one Tasks writes on a project it brought along as a container; its full stop was removed so a later import does not take this project for one")
+				item.notes[0] = strings.TrimSuffix(first, ".")
+				if more {
+					item.notes[0] += "\n" + rest
+				}
+			}
+		}
+		ownFirstLines(item.children)
+	}
 }
 
 // Format is the format the source was read as.

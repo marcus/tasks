@@ -67,7 +67,9 @@ gives none, on the day of the import (with a warning).
 An item is a likely duplicate when:
 
 - a task already in the library carries the same source identifier (see
-  below), in the live file or the archive; or
+  below), in the live file or the archive, unless that task is a container
+  waiting to be filled in (see
+  [Filling in a carried parent](#filling-in-a-carried-parent)); or
 - the library parent it would be filed under already has a task or project
   with the same title; or
 - an earlier item in the same file has the same source id.
@@ -102,20 +104,78 @@ own at the top of the Inbox is not what the file said:
   parent above it that is not imported either. A carried task has no dates,
   priority, tags, notes or repeat of its own, and is open even when the
   source had it finished, because it holds open work. It keeps its source
-  identifier, so importing the whole file later finds it and files the rest
-  under it.
+  identifier, marked as a container, so importing the whole file later
+  finds it, files the rest under it and fills it in.
 - With `ancestors: flat`, parents are not carried. The item is filed under
   the nearest parent that is imported or exists, and failing that at the
   destination. Such an item is reported as **detached**.
 
 A preview that is given the selection says all of this per item
-(`outcome`): `create`, `skip` with the reason, or `carry` with the reason
-the parent is not imported as itself; what the item is filed under; and
-whether it is detached. The counts say how many records would be created,
-how many of them are carried, and how many items would be detached. The
-apply result reports the same for what it wrote. The same rule applies
-whatever kept the parent out: not selected, finished and excluded, or a
-duplicate of something that cannot take new subtasks (an archived task).
+(`outcome`): `create`, `skip` with the reason, `carry` with the reason
+the parent is not imported as itself, or `fill` (below); what the item is
+filed under; whether it is detached; and the `state` the task has once the
+selection is applied. That state is the open one a carried parent is created
+in, whatever the item itself shows: a carried item's own state, dates,
+priority, tags, notes and repeat are not written, and the CLI's outline
+does not print them. The counts say how many records would be created, how
+many of them are carried, how many items would be detached and how many
+containers would be filled in. The apply result reports the same for what
+it wrote. The same rule applies whatever kept the parent out: not selected,
+finished and excluded, or a duplicate of something that cannot take new
+subtasks (an archived task).
+
+### Filling in a carried parent
+
+A carried parent is a placeholder the import made. It has the parent's
+title and nothing else of it, so an import that later includes the parent
+itself does not treat it as a duplicate: it **fills it in**. The item's
+`fills` names the container (`id`), the fields that would be set on it
+(`sets`) and the fields that would not (`kept`), and when the item is
+chosen its outcome is `fill`. Nothing is created for it. The container is
+changed where it stands, in the same write and the same journal step as
+everything else the import does, so one Undo puts it back byte for byte.
+
+- **Each field is set only where the container has none.** A container is
+  created with a title and nothing else, so anything else it holds now, a
+  person put there. That value is kept. The file's value for the field is
+  reported on the item as a loss (`kind: dropped`, with the file's value
+  and a reason that names what the task holds), and the field is listed in
+  `fills.kept`. Nothing is written over without saying so. Notes follow
+  the same rule: notes written under the source line are kept, and the
+  file's notes are reported.
+- **A repeat is set only on a task with no date and no repeat of its own**,
+  because a repeat is counted from the task's dates. A date is not set
+  beside a date that has a lead time, which stands in for a second date.
+- **The state follows the file only from `INBOX` or `TODO`**, the states a
+  container is created in. A finished item closes the container on the
+  file's day. A container still in `INBOX` that is given a date becomes
+  `TODO`, as any Inbox item does. Any other state is one a person chose,
+  and a task that was handed to someone is not closed under them: both are
+  kept and reported.
+- **It happens only when the item is chosen.** An item that is not
+  selected, or is finished while finished items are excluded, leaves the
+  container as it is, and the preview still says what choosing it would
+  do. `duplicates: keep` makes no difference: the container is not a copy
+  of the item, so no second task is made.
+- **Once filled in, it is an imported task like any other.** Its source
+  line loses the container marking, and a later import finds it as an
+  ordinary duplicate.
+- **A container a person closed or archived is theirs.** The item is then
+  a duplicate like any other, `duplicate.container` says why it is not
+  filled in (`closed`, `archived`, or `unavailable` when it or something
+  above it is closed, proposed, or part of a chain or a flow), and none of
+  the item's fields are written to it. A container that was deleted leaves
+  nothing to find, so its item is new again, as for any deleted task.
+
+A carried *project* is filled in the same way. A project has only a name
+and notes, so the notes are what is set, and notes a person wrote on it
+since are kept. A project is found by its name under the same parent, and
+is filled in only from the format it was brought along from.
+
+The fields named in `sets` and `kept` are `state`, `priority`, `tags`,
+`scheduled`, `deadline`, `recurrence`, `links` and `notes`. `kept` also
+names `title` when the task was renamed: the new name stays, and the
+file's title is reported like any other kept value.
 
 ### Source identifiers
 
@@ -137,8 +197,32 @@ it quoted further down (for example in notes brought in from a file) never
 identifies anything. Deleting that line, or writing other text above it,
 makes the task invisible to this check, and title matching is what is left.
 
-There is no schema field for this. It lives in the notes so that existing
-files, older binaries and the merge driver see nothing new.
+A parent that was brought along as a container carries the same line with
+the marking before its full stop, and a project that was brought along,
+which has no identifier of its own, carries a line that names only the
+format:
+
+```
+Imported [2026-12-12] from todoist (source 88997bcc79e987ce) as a container, with its title only.
+Imported [2026-12-12] from todoist as a container, with its title only.
+```
+
+The marking is what tells a container from an imported task, and it goes
+when the container is filled in: a task's line becomes the plain one, with
+the day it was filled in, and a project's line is removed. A plain line
+reads as it always did. A line written before containers were marked is a
+plain line, so a container made by a build older than this marking is an
+ordinary duplicate and is not filled in. A build older than the marking
+does not take a marked line for a source line and falls back to matching
+by title.
+
+A project's notes are the file's own text, first line included, so a file
+could otherwise write the project line itself. When a project's notes in a
+file open with exactly that line, the line is stored without its full stop
+and the item reports the change.
+
+There is no schema field for any of this. It lives in the notes so that
+existing files, older binaries and the merge driver see nothing new.
 
 ### Text hygiene
 

@@ -3697,14 +3697,24 @@ paths:
         library files.
 
         With `select`, the proposal says what applying that selection does
-        with every item (`items[].outcome`): created, skipped and why, or
-        carried, and where each created item is filed. A chosen item whose
-        parent is not chosen brings the parent along as an open container
-        (`ancestors: carry`, the default) so it keeps its place;
-        `ancestors: flat` leaves the parents out, and the items that then
-        land away from their parent are marked `detached`. The token is the
-        same for every selection, so one proposal can be previewed with
-        several and applied with any.
+        with every item (`items[].outcome`): created, skipped and why,
+        carried, or filling in a container, and where each created item is
+        filed. A chosen item whose parent is not chosen brings the parent
+        along as an open container (`ancestors: carry`, the default) so it
+        keeps its place; `ancestors: flat` leaves the parents out, and the
+        items that then land away from their parent are marked `detached`.
+        The token is the same for every selection, so one proposal can be
+        previewed with several and applied with any.
+
+        A container is a placeholder: it has the parent's title and nothing
+        else of it. When a later import includes that parent itself, the
+        item is not a duplicate. Its `fills` names the container and the
+        fields that would be set on it, and its outcome is `fill` when the
+        item is chosen. A field the person has set on the container since
+        is kept: it is listed in `fills.kept`, and the file's value is one
+        of the item's `losses` with the reason. A container the person has
+        closed or archived is theirs, and the item is an ordinary duplicate
+        whose `duplicate.container` says which.
 
         The file is read before the store is locked, so a large file does
         not keep a writer waiting. At most two import requests are read at
@@ -3765,10 +3775,11 @@ paths:
         the source, the options, the day or either library file changed since
         the preview. Preview again in that case.
 
-        Everything created lands in one write and one journal entry, so one
-        `POST /history/undo` restores both files byte for byte. When the
-        selection leaves nothing to create the answer is `200` with
-        `meta.changed: false` and no journal entry.
+        Everything created, and every container filled in, lands in one
+        write and one journal entry, so one `POST /history/undo` restores
+        both files byte for byte. When the selection leaves nothing to
+        create or fill in the answer is `200` with `meta.changed: false`
+        and no journal entry.
 
         Undo puts the library back at the revision the token was made for,
         so after an undo the same token applies again. That is intended: a
@@ -3780,7 +3791,9 @@ paths:
         The answer states the placement the preview stated: each created
         item names what it is filed under, `carried` marks a parent created
         as an open container for a chosen item, and `detached` marks an
-        item filed away from its parent in the file.
+        item filed away from its parent in the file. `filled` lists the
+        containers an earlier import brought along that this one filled in,
+        with the fields set and the fields kept as the preview named them.
 
         No `If-Match` is needed: the token already covers the store revision.
         CLI equivalent: `tasks import apply FILE --token T --json`. A token
@@ -3794,11 +3807,11 @@ paths:
               everything:
                 value:
                   source: "- [ ] Post the parcel\n- [x] Buy stamps\n"
-                  token: "i2.40e04c2a4583e6526eb90457ec6de24ff2a65d80ed88897780d5470aa53b5109"
+                  token: "i3.40e04c2a4583e6526eb90457ec6de24ff2a65d80ed88897780d5470aa53b5109"
               chosen:
                 value:
                   source: "- [ ] Post the parcel\n- [x] Buy stamps\n"
-                  token: "i2.40e04c2a4583e6526eb90457ec6de24ff2a65d80ed88897780d5470aa53b5109"
+                  token: "i3.40e04c2a4583e6526eb90457ec6de24ff2a65d80ed88897780d5470aa53b5109"
                   select:
                     refs: ["1"]
                     duplicates: "keep"
@@ -4373,7 +4386,7 @@ components:
             checklist:
               value:
                 data:
-                  token: "i2.40e04c2a4583e6526eb90457ec6de24ff2a65d80ed88897780d5470aa53b5109"
+                  token: "i3.40e04c2a4583e6526eb90457ec6de24ff2a65d80ed88897780d5470aa53b5109"
                   format: "text"
                   format_detected: true
                   destination:
@@ -4395,6 +4408,7 @@ components:
                     will_create: 1
                     will_carry: 0
                     will_detach: 0
+                    will_fill: 0
                   limits: { max_bytes: 8388608, max_items: 10000, max_depth: 4 }
                   mapping:
                     - source: "- [ ] and - [x]"
@@ -4427,7 +4441,9 @@ components:
                         matched_id: "aaaa0002"
                         matched_in: "live"
                         matched_ref: null
-                      outcome: { action: "skip", reason: "duplicate", under: null, detached: false }
+                        container: null
+                      fills: null
+                      outcome: { action: "skip", reason: "duplicate", under: null, detached: false, state: null }
                     - ref: "2"
                       parent_ref: null
                       kind: "task"
@@ -4462,11 +4478,13 @@ components:
                           field: "[x]"
                           line: 2
                       duplicate: null
+                      fills: null
                       outcome:
                         action: "create"
                         reason: null
                         under: { kind: "existing", ref: null, id: "aaaa0001", title: "Inbox" }
                         detached: false
+                        state: "DONE"
                   losses:
                     - field: "@estimate"
                       kind: "dropped"
@@ -4500,9 +4518,10 @@ components:
                     - { ref: "2", id: "eeee0001", kind: "task", parent_id: "aaaa0001", parent_ref: null, carried: false, detached: false }
                   created_ids: ["eeee0001"]
                   created_headings: []
+                  filled: []
                   skipped:
                     - { ref: "1", reason: "duplicate" }
-                  counts: { created: 1, created_tasks: 1, created_projects: 0, skipped: 1, carried: 0, detached: 0 }
+                  counts: { created: 1, created_tasks: 1, created_projects: 0, skipped: 1, carried: 0, detached: 0, filled: 0 }
                 meta:
                   store_revision: "s1.9d41c7e2"
                   changed: true
@@ -5077,7 +5096,8 @@ components:
             nearest parent that is imported or already exists, and failing
             that at the destination; such an item is reported as `detached`.
             A parent that matches a task or project already in the library
-            is never carried: the item is filed under the existing one.
+            is never carried: the item is filed under the existing one. A
+            carried parent is filled in when a later import includes it.
 
     ImportApplyRequest:
       type: object
@@ -5163,7 +5183,7 @@ components:
     ImportItem:
       type: object
       additionalProperties: false
-      required: [ref, parent_ref, kind, title, state, priority, tags, scheduled, deadline, recurrence, notes, links, completed, closed, source_id, line, depth, losses, warnings, duplicate, outcome]
+      required: [ref, parent_ref, kind, title, state, priority, tags, scheduled, deadline, recurrence, notes, links, completed, closed, source_id, line, depth, losses, warnings, duplicate, fills, outcome]
       properties:
         ref:
           type: string
@@ -5173,7 +5193,11 @@ components:
         title: { type: string }
         state:
           type: [string, "null"]
-          description: The state the task would take. Null for a project.
+          description: |
+            The state the task takes when it is imported as itself. Null for
+            a project. `outcome.state` is the state the record has once the
+            previewed selection is applied, which differs for a carried
+            item and may differ for one that fills a container.
         priority: { type: [string, "null"], enum: [A, B, C, null] }
         tags: { type: array, items: { type: string } }
         scheduled:
@@ -5252,23 +5276,71 @@ components:
             matched_ref:
               type: [string, "null"]
               description: The earlier item in the same file this repeats.
+            container:
+              type: [string, "null"]
+              enum: [closed, archived, unavailable, null]
+              description: |
+                Set when the matched task is a container an earlier import
+                brought along with its title only, and it is not filled in
+                because of what was done with it since: `closed`,
+                `archived`, or `unavailable` when it or something above it
+                is closed, proposed, or part of a chain or a flow. The item
+                is a duplicate like any other and none of its fields are
+                written to that task.
+        fills:
+          type: [object, "null"]
+          additionalProperties: false
+          required: [id, sets, kept]
+          description: |
+            Set when the item is the rest of a container the library already
+            holds: a parent an earlier import brought along, open and with
+            its title only. Such an item is not a duplicate. It does not
+            depend on the selection; the container is filled in only when
+            the item is chosen (`outcome.action: fill`).
+          properties:
+            id:
+              $ref: "#/components/schemas/TaskId"
+              description: The container.
+            sets:
+              type: array
+              description: |
+                The fields the container is given, by their names on this
+                item. Show these, and not the item's other fields, as what
+                the import writes.
+              items:
+                type: string
+                enum: [state, priority, tags, scheduled, deadline, recurrence, links, notes]
+            kept:
+              type: array
+              description: |
+                The fields the file has a value for that are not applied,
+                because the container was given one of its own after it was
+                brought along. Each is also one of the item's `losses`
+                (`kind: dropped`), with the file's value and the reason.
+                `title` is among them when the task was renamed.
+              items:
+                type: string
+                enum: [title, state, priority, tags, scheduled, deadline, recurrence, links, notes]
         outcome: { $ref: "#/components/schemas/ImportOutcome" }
 
     ImportOutcome:
       type: object
       additionalProperties: false
-      required: [action, reason, under, detached]
+      required: [action, reason, under, detached, state]
       description: |
         What applying the previewed selection does with the item, worked out
         by the code that applies it.
       properties:
         action:
           type: string
-          enum: [create, carry, skip]
+          enum: [create, carry, fill, skip]
           description: |
             `create` writes the item. `skip` does not. `carry` writes it as
             an open container, with its title only, because it was not
-            imported as itself and holds an item that is.
+            imported as itself and holds an item that is. `fill` creates
+            nothing: the library already holds such a container for this
+            item, and the fields named in the item's `fills.sets` are set
+            on it.
         reason:
           type: [string, "null"]
           enum: [duplicate, completed, not_selected, merged_into_existing_project, empty_project, null]
@@ -5277,7 +5349,7 @@ components:
           type: [object, "null"]
           additionalProperties: false
           required: [kind, ref, id, title]
-          description: Where a created or carried item is filed. Null for a skipped one.
+          description: Where a created or carried item is filed. Null for a skipped item and for one that fills a container, which stays where it is.
           properties:
             kind:
               type: string
@@ -5295,6 +5367,17 @@ components:
             True when the item is filed away from its parent in the file,
             and not under what that parent stands for in the library. Only
             `ancestors: flat` produces it.
+        state:
+          type: [string, "null"]
+          description: |
+            The state the task has once the selection is applied: the
+            item's own state when it is created, the open state (`INBOX` or
+            `TODO`) a carried container is created in whatever the file
+            says, and the state a filled container ends in. Null for a
+            project and for a skipped item. A carried item is written with
+            its title only: its own state, dates, priority, tags, notes and
+            repeat are not written, so a client should not show them as if
+            they were.
 
     ImportProposal:
       type: object
@@ -5328,7 +5411,7 @@ components:
         counts:
           type: object
           additionalProperties: false
-          required: [items, tasks, projects, completed, duplicates, duplicates_in_library, duplicates_in_file, items_with_losses, losses, warnings, will_create, will_carry, will_detach]
+          required: [items, tasks, projects, completed, duplicates, duplicates_in_library, duplicates_in_file, items_with_losses, losses, warnings, will_create, will_carry, will_detach, will_fill]
           properties:
             items: { type: integer, minimum: 0 }
             tasks: { type: integer, minimum: 0 }
@@ -5352,6 +5435,13 @@ components:
               type: integer
               minimum: 0
               description: How many items would be filed away from their parent in the file.
+            will_fill:
+              type: integer
+              minimum: 0
+              description: |
+                How many containers an earlier import brought along are
+                filled in. They are changed, not created, and are not part
+                of `will_create`.
         limits:
           type: object
           additionalProperties: false
@@ -5419,7 +5509,7 @@ components:
     ImportResult:
       type: object
       additionalProperties: false
-      required: [format, selection, created, created_ids, created_headings, skipped, counts]
+      required: [format, selection, created, created_ids, created_headings, filled, skipped, counts]
       properties:
         format: { type: string }
         selection:
@@ -5473,6 +5563,28 @@ components:
             properties:
               id: { $ref: "#/components/schemas/TaskId" }
               title: { type: string }
+        filled:
+          type: array
+          description: |
+            Containers an earlier import brought along with their titles
+            only, filled in by this one. They are changed records, not
+            created ones, and are not in `created`.
+          items:
+            type: object
+            additionalProperties: false
+            required: [ref, id, kind, sets, kept]
+            properties:
+              ref: { type: string }
+              id: { $ref: "#/components/schemas/TaskId" }
+              kind: { type: string, enum: [task, project] }
+              sets:
+                type: array
+                description: The fields that were set, as the preview's `fills.sets` named them.
+                items: { type: string }
+              kept:
+                type: array
+                description: The fields left as the person set them, as the preview's `fills.kept` named them.
+                items: { type: string }
         skipped:
           type: array
           items:
@@ -5487,7 +5599,7 @@ components:
         counts:
           type: object
           additionalProperties: false
-          required: [created, created_tasks, created_projects, skipped, carried, detached]
+          required: [created, created_tasks, created_projects, skipped, carried, detached, filled]
           properties:
             created: { type: integer, minimum: 0 }
             created_tasks: { type: integer, minimum: 0 }
@@ -5495,6 +5607,7 @@ components:
             skipped: { type: integer, minimum: 0 }
             carried: { type: integer, minimum: 0 }
             detached: { type: integer, minimum: 0 }
+            filled: { type: integer, minimum: 0 }
 
     LibrarySnapshot:
       type: object

@@ -240,7 +240,7 @@ model {
     }
 
     importer = component 'Import Core' {
-      description 'Reads a task file from another app into a proposal: items, per-field losses, warnings, likely duplicates, what applying a selection does with each item, and a token bound to the bytes, options, day and library revision. Read takes the file a row, line or item at a time and refuses at the first limit passed; Plan places it against the records. Pure: it opens no file or socket. Todoist CSV, tasks-import/1, iCalendar to-dos, CSV and text checklists.'
+      description 'Reads a task file from another app into a proposal: items, per-field losses, warnings, likely duplicates, what applying a selection does with each item, and a token bound to the bytes, options, day and library revision. Read takes the file a row, line or item at a time and refuses at the first limit passed; Plan places it against the records. A parent brought along as a container, with its title only, is marked in its notes, and a later import of that parent fills it in where it stands, keeping what a person set on it since. Pure: it opens no file or socket. Todoist CSV, tasks-import/1, iCalendar to-dos, CSV and text checklists.'
       metadata { uid 'importer' fractalColor '#739886' evidence ['internal/importer/importer.go', 'internal/importer/plan.go', 'internal/importer/build.go', 'internal/importer/recurrence.go', 'internal/importer/todoist.go', 'internal/importer/interchange.go', 'internal/importer/ics.go', 'internal/importer/csv.go', 'internal/importer/text.go', 'internal/importer/lines.go', 'internal/importer/fields.go', 'docs/import-format.md'] }
     }
   }

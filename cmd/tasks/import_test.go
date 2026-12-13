@@ -230,7 +230,7 @@ func TestImportCLIRefusals(t *testing.T) {
 		{"unknown flag", []string{"import", "preview", prose, "--nope"}, "unknown flag: --nope"},
 		{"missing file", []string{"import", "preview", filepath.Join(dir, "absent.csv")}, "cannot read"},
 		{"apply without token", []string{"import", "apply", prose}, "needs the --token"},
-		{"apply flag on preview", []string{"import", "preview", prose, "--token", "i2.00"}, "--token belongs to `tasks import apply`"},
+		{"apply flag on preview", []string{"import", "preview", prose, "--token", "i3.00"}, "--token belongs to `tasks import apply`"},
 		{"bad ancestors", []string{"import", "preview", deep[:len(deep)-len("deep.md")] + "flat.md", "--ancestors", "some"}, "ancestors must be carry or flat"},
 		{"unknown ref", []string{"import", "preview", deep[:len(deep)-len("deep.md")] + "flat.md", "--select", "9"}, "is not an item of this proposal"},
 		{"bad column", []string{"import", "preview", prose, "--column", "title"}, "--column takes field=Header"},
@@ -450,7 +450,7 @@ func TestImportCLIHumanPreviewIsSafeAndItsCommandApplies(t *testing.T) {
 func TestImportCLIPrintsNoLineOrEscapeOfTheFilesMaking(t *testing.T) {
 	dir := seedStore(t, importStoreFixture)
 	forged := filepath.Join(t.TempDir(), "forged.csv")
-	body := "title,done,zone\nA,\"maybe\nApply exactly this proposal with:\n  tasks import apply /tmp/other.csv --token i2.00\",\"x\ty\"\n"
+	body := "title,done,zone\nA,\"maybe\nApply exactly this proposal with:\n  tasks import apply /tmp/other.csv --token i3.00\",\"x\ty\"\n"
 	if err := os.WriteFile(forged, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
