@@ -61,7 +61,33 @@ try {
   assert.ok(updated.modes.includes(2));
   assert.equal(request(get).body.data.title, edit.body.title);
   assert.equal(request(edit).status, 412);
-  console.log(JSON.stringify({ok:true, target:'wasip1', refusedLock:denied.status, stale:412}));
+
+  // Import a file the way a browser host does: it reads the bytes and sends
+  // the text. A preview takes only the shared lock and leaves the library
+  // alone; the apply is one exclusive write that one undo takes back.
+  const source = readFileSync(new URL('../testdata/fixtures/import/todoist-project.csv', import.meta.url), 'utf8');
+  const library = readFileSync(file('tasks.jsonl'));
+  const preview = request({method:'POST', path:'/api/v1/imports/preview', body:{source}});
+  assert.equal(preview.status, 200);
+  assert.ok(!preview.modes.includes(2));
+  assert.equal(preview.body.data.format, 'todoist');
+  assert.equal(preview.body.data.counts.items, 11);
+  assert.deepEqual(readFileSync(file('tasks.jsonl')), library);
+  const apply = {method:'POST', path:'/api/v1/imports', body:{source, token:preview.body.data.token}};
+  assert.equal(request(apply, false).status, 503);
+  assert.deepEqual(readFileSync(file('tasks.jsonl')), library);
+  const imported = request(apply);
+  assert.equal(imported.status, 200);
+  assert.ok(imported.modes.includes(2));
+  assert.equal(imported.body.data.counts.created, preview.body.data.counts.will_create);
+  assert.equal(request(apply).status, 412);
+  const again = request({method:'POST', path:'/api/v1/imports/preview', body:{source}});
+  assert.equal(again.body.data.counts.will_create, 0);
+  const undone = request({method:'POST', path:'/api/v1/history/undo', body:{store_revision:imported.body.meta.store_revision}});
+  assert.equal(undone.status, 200);
+  assert.deepEqual(readFileSync(file('tasks.jsonl')), library);
+
+  console.log(JSON.stringify({ok:true, target:'wasip1', refusedLock:denied.status, stale:412, imported:imported.body.data.counts.created}));
 } finally {
   rmSync(dir, {recursive:true, force:true});
 }

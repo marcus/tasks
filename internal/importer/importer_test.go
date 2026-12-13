@@ -1,6 +1,8 @@
 package importer
 
 import (
+	goparser "go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"strings"
@@ -300,5 +302,36 @@ func TestAggregateLossesAndWarnings(t *testing.T) {
 	}
 	if !zone {
 		t.Fatal("an unknown TZID was not flagged")
+	}
+}
+
+// The core must stay usable where there is no filesystem or network of its
+// own to reach: the browser build and the embedded engine pass it bytes. This
+// fails the moment a non-test file here imports a package that could open one.
+func TestTheCoreOpensNoFilesOrSockets(t *testing.T) {
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	forbidden := map[string]bool{"os": true, "os/exec": true, "net": true, "net/http": true, "io/ioutil": true, "io/fs": true, "path/filepath": true, "syscall": true}
+	checked := 0
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		parsed, err := goparser.ParseFile(token.NewFileSet(), name, nil, goparser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checked++
+		for _, spec := range parsed.Imports {
+			if path := strings.Trim(spec.Path.Value, `"`); forbidden[path] {
+				t.Errorf("%s imports %s", name, path)
+			}
+		}
+	}
+	if checked < 8 {
+		t.Fatalf("only %d source files were checked", checked)
 	}
 }
