@@ -253,8 +253,8 @@ model {
     }
 
     lock = component 'Advisory Store Lock' {
-      description 'flock on .tasks.jsonl.lock: exclusive for writers, shared for reads. Waits at most 5s, then refuses naming the holder pid and time.'
-      metadata { uid 'store.lock' fractalColor '#89A579' evidence ['internal/store/lock.go', 'docs/adr/0007-concurrency-and-revisions.md'] }
+      description 'Native flock protects the sidecar with a 5s timeout. WebAssembly requires explicit host locks inside a private storage transaction.'
+      metadata { uid 'store.lock' fractalColor '#89A579' evidence ['internal/store/lock.go', 'internal/store/lock_native.go', 'internal/store/lock_wasip1.go', 'docs/api/stdio.md', 'docs/adr/0007-concurrency-and-revisions.md'] }
     }
 
     snapshot = component 'Snapshots & Checked Reads' {
@@ -510,8 +510,8 @@ model {
 
   // Store internals
   persistence.core .calls persistence.merge 'In-memory Merge for private sync' { metadata { uid 'core-sync-merge' } }
-  persistence.core .calls persistence.lock 'Exclusive flock for every mutation' { metadata { uid 'core-lock' } }
-  persistence.snapshot .calls persistence.lock 'Shared flock for every snapshot' { metadata { uid 'snapshot-lock' } }
+  persistence.core .calls persistence.lock 'Exclusive lock for every mutation' { metadata { uid 'core-lock' } }
+  persistence.snapshot .calls persistence.lock 'Shared lock for every snapshot' { metadata { uid 'snapshot-lock' } }
   persistence.core .reads persistence.record 'Re-reads records under the lock' { metadata { uid 'core-record-read' } }
   persistence.core .writes persistence.record 'Serializes the planned record set canonically' { metadata { uid 'core-record-emit' } }
   persistence.core .calls persistence.check 'Preflight and post-write validation; failure rolls back' { metadata { uid 'core-check' } }

@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-labelledby="sequence-title sequence-description" data-theme="grove" data-theme-appearance="light">
+  <title id="sequence-title">Edit a Task in a Private WebAssembly Mount</title><desc id="sequence-description">One guarded edit runs inside an exclusive host transaction. The caller sees success only after the host commits the library and journal.</desc><metadata>{&quot;journeyId&quot;:&quot;wasi-edit&quot;,&quot;provenance&quot;:&quot;Host contract from docs/api/stdio.md. Engine path from scripts/test-wasi.mjs, cmd/tasks-api/stdio.go, internal/store/lock_wasip1.go and internal/store/mutation.go. The fixture tests lock refusal and stale writes. The outer transaction belongs to the caller.&quot;,&quot;hiddenLanes&quot;:[],&quot;rows&quot;:[{&quot;id&quot;:&quot;edit&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;edit&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;host&quot;,&quot;pipe&quot;]},{&quot;id&quot;:&quot;route&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;route&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;pipe&quot;,&quot;api&quot;]},{&quot;id&quot;:&quot;apply&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;apply&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;api&quot;,&quot;store&quot;]},{&quot;id&quot;:&quot;acquire&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;acquire&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;lock&quot;]},{&quot;id&quot;:&quot;host-lock&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;host-lock&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;lock&quot;,&quot;host&quot;]},{&quot;id&quot;:&quot;granted&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;granted&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;host&quot;,&quot;lock&quot;]},{&quot;id&quot;:&quot;locked&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;locked&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;lock&quot;,&quot;store&quot;]},{&quot;id&quot;:&quot;release&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;release&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;lock&quot;]},{&quot;id&quot;:&quot;unlock&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;unlock&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;lock&quot;,&quot;host&quot;]},{&quot;id&quot;:&quot;success&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;success&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;api&quot;]},{&quot;id&quot;:&quot;reply&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;reply&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;api&quot;,&quot;pipe&quot;]},{&quot;id&quot;:&quot;commit&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;commit&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;pipe&quot;,&quot;host&quot;]}]}</metadata>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#84948b"/></marker>
+    <marker id="arrow-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10" fill="none" stroke="#84948b" stroke-width="1.5"/></marker>
+  </defs>
+  <rect width="1920" height="1080" fill="#fafbf8"/>
+  <g font-family="Arial, Helvetica, sans-serif" data-export-layer="title">
+    <text x="70" y="43" font-size="11" letter-spacing="2.5" fill="#607c69">FRACTAL / SEQUENCE JOURNEY</text>
+    <text x="70" y="88" text-anchor="start" font-size="34" fill="#243b34"><tspan x="70" dy="0">Edit a Task in a Private WebAssembly Mount</tspan></text>
+    <text x="70" y="126" text-anchor="start" font-size="15" fill="#6e7d72"><tspan x="70" dy="0">One guarded edit runs inside an exclusive host transaction. The caller sees success only after the host commits the library and journal.</tspan></text>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" transform="translate(349.5582329317268 190) scale(0.7630522088353414)"><g data-column="host" data-members="host" data-elements="">
+    <rect x="102" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#267566" stroke-width="2"/>
+    <text x="224" y="59" text-anchor="middle" font-size="15" fill="#243b34"><tspan x="224" dy="0">Isolated Host</tspan></text>
+    <path d="M224 76V926" stroke="#dce2db" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="pipe" data-members="pipe" data-elements="api.stdio">
+    <rect x="390" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
+    <text x="512" y="59" text-anchor="middle" font-size="15" fill="#243b34"><tspan x="512" dy="0">Private Frames</tspan></text>
+    <path d="M512 76V926" stroke="#dce2db" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="api" data-members="api" data-elements="api.routes">
+    <rect x="678" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
+    <text x="800" y="59" text-anchor="middle" font-size="15" fill="#243b34"><tspan x="800" dy="0">Task Route</tspan></text>
+    <path d="M800 76V926" stroke="#dce2db" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="store" data-members="store" data-elements="store.core">
+    <rect x="966" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="1088" y="59" text-anchor="middle" font-size="15" fill="#243b34"><tspan x="1088" dy="0">Store Transaction</tspan></text>
+    <path d="M1088 76V926" stroke="#dce2db" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="lock" data-members="lock" data-elements="store.lock">
+    <rect x="1254" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="1376" y="59" text-anchor="middle" font-size="15" fill="#243b34"><tspan x="1376" dy="0">Host Lock</tspan></text>
+    <path d="M1376 76V926" stroke="#dce2db" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-row-id="edit" data-message-ids="edit" data-participant-ids="host,pipe" data-row-type="message" data-kind="call">
+      <rect x="188" y="118" width="360" height="49" rx="7" fill="#fafbf8"/>
+      <text x="368" y="141" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="368" dy="0">Mount a private copy under an exclusive</tspan><tspan x="368" dy="17">transaction and send a guarded PATCH</tspan></text>
+
+      <path d="M224 172H504" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="route" data-message-ids="route" data-participant-ids="pipe,api" data-row-type="message" data-kind="call">
+      <rect x="476" y="197" width="360" height="49" rx="7" fill="#fafbf8"/>
+      <text x="656" y="220" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="656" dy="0">Dispatch the request through the in-memory HTTP</tspan><tspan x="656" dy="17">handler</tspan></text>
+
+      <path d="M512 251H792" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="apply" data-message-ids="apply" data-participant-ids="api,store" data-row-type="message" data-kind="call">
+      <rect x="764" y="276" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="944" y="299" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="944" dy="0">Request the edit with its revision</tspan></text>
+
+      <path d="M800 315H1080" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="acquire" data-message-ids="acquire" data-participant-ids="store,lock" data-row-type="message" data-kind="call">
+      <rect x="1052" y="340" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="1232" y="363" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="1232" dy="0">Acquire exclusive access to the sidecar</tspan></text>
+
+      <path d="M1088 379H1368" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="host-lock" data-message-ids="host-lock" data-participant-ids="lock,host" data-row-type="message" data-kind="call">
+      <rect x="620" y="404" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="800" y="427" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="800" dy="0">tasks.lock with the descriptor and mode 2</tspan></text>
+
+      <path d="M1376 443H232" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="granted" data-message-ids="granted" data-participant-ids="host,lock" data-row-type="message" data-kind="return">
+      <rect x="620" y="468" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="800" y="491" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="800" dy="0">Return 1 to grant the lock on this private copy</tspan></text>
+
+      <path d="M224 507H1368" fill="none" stroke="#84948b" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="locked" data-message-ids="locked" data-participant-ids="lock,store" data-row-type="message" data-kind="return">
+      <rect x="1052" y="532" width="360" height="49" rx="7" fill="#fafbf8"/>
+      <text x="1232" y="555" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="1232" dy="0">Check the revision, write the edit and update</tspan><tspan x="1232" dy="17">history</tspan></text>
+
+      <path d="M1376 586H1096" fill="none" stroke="#84948b" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="release" data-message-ids="release" data-participant-ids="store,lock" data-row-type="message" data-kind="call">
+      <rect x="1052" y="611" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="1232" y="634" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="1232" dy="0">Release the sidecar</tspan></text>
+
+      <path d="M1088 650H1368" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="unlock" data-message-ids="unlock" data-participant-ids="lock,host" data-row-type="message" data-kind="call">
+      <rect x="620" y="675" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="800" y="698" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="800" dy="0">tasks.unlock with the matching descriptor</tspan></text>
+
+      <path d="M1376 714H232" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="success" data-message-ids="success" data-participant-ids="store,api" data-row-type="message" data-kind="return">
+      <rect x="764" y="739" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="944" y="762" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="944" dy="0">Return the updated task and revision</tspan></text>
+
+      <path d="M1088 778H808" fill="none" stroke="#84948b" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="reply" data-message-ids="reply" data-participant-ids="api,pipe" data-row-type="message" data-kind="return">
+      <rect x="476" y="803" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="656" y="826" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="656" dy="0">Send the successful response</tspan></text>
+
+      <path d="M800 842H520" fill="none" stroke="#84948b" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="commit" data-message-ids="commit" data-participant-ids="pipe,host" data-row-type="message" data-kind="return">
+      <rect x="188" y="867" width="360" height="49" rx="7" fill="#fafbf8"/>
+      <text x="368" y="890" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="368" dy="0">After a clean exit, commit all files before</tspan><tspan x="368" dy="17">reporting success</tspan></text>
+
+      <path d="M512 921H232" fill="none" stroke="#84948b" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g></g>
+  <g font-family="Arial, Helvetica, sans-serif" data-export-layer="footer">
+    <path d="M70 992H1850" stroke="#dce2db"/>
+    <text x="70" y="1027" font-size="12" font-weight="600" letter-spacing="1" fill="#607c69">CURRENT · 12 INTERACTIONS</text>
+    <text x="620" y="1027" font-size="11" fill="#78867c">SOURCE · Host contract from docs/api/stdio.md. Engine path from scripts/test-wasi.mjs, cmd/tasks-api/stdio.go, internal/store/lock_wasip1.go and internal/store/mutation.go. The fixture tests lock refusal and stale writes. Th…</text>
+  </g>
+  </svg>

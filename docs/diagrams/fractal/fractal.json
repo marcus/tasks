@@ -119,7 +119,7 @@
     {
       "id": "persistence-and-invariants",
       "title": "Persistence and Invariants",
-      "description": "The shared store guards chains, follow-ups, open limits, paired restore, revisions and journal entries. Its lock, validation and atomic replacement keep a handoff together. The chain completion journey follows both task records.",
+      "description": "The shared store guards chains, follow-ups, open limits, paired restore, revisions and journal entries. Native targets use flock. WebAssembly imports locks from a host that commits the entire private mount.",
       "scope": "store",
       "expanded": [
         "store"

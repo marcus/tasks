@@ -478,6 +478,137 @@
       ]
     },
     {
+      "id": "wasi-edit",
+      "title": "Edit a Task in a Private WebAssembly Mount",
+      "description": "One guarded edit runs inside an exclusive host transaction. The caller sees success only after the host commits the library and journal.",
+      "provenance": "Host contract from docs/api/stdio.md. Engine path from scripts/test-wasi.mjs, cmd/tasks-api/stdio.go, internal/store/lock_wasip1.go and internal/store/mutation.go. The fixture tests lock refusal and stale writes. The outer transaction belongs to the caller.",
+      "status": "current",
+      "participants": [
+        {
+          "id": "host",
+          "title": "Isolated Host"
+        },
+        {
+          "id": "pipe",
+          "title": "Private Frames",
+          "element": "api.stdio"
+        },
+        {
+          "id": "api",
+          "title": "Task Route",
+          "element": "api.routes"
+        },
+        {
+          "id": "store",
+          "title": "Store Transaction",
+          "element": "store.core"
+        },
+        {
+          "id": "lock",
+          "title": "Host Lock",
+          "element": "store.lock"
+        }
+      ],
+      "steps": [
+        {
+          "type": "message",
+          "id": "edit",
+          "from": "host",
+          "to": "pipe",
+          "title": "Mount a private copy under an exclusive transaction and send a guarded PATCH",
+          "kind": "call"
+        },
+        {
+          "type": "message",
+          "id": "route",
+          "from": "pipe",
+          "to": "api",
+          "title": "Dispatch the request through the in-memory HTTP handler",
+          "kind": "call"
+        },
+        {
+          "type": "message",
+          "id": "apply",
+          "from": "api",
+          "to": "store",
+          "title": "Request the edit with its revision",
+          "kind": "call"
+        },
+        {
+          "type": "message",
+          "id": "acquire",
+          "from": "store",
+          "to": "lock",
+          "title": "Acquire exclusive access to the sidecar",
+          "kind": "call"
+        },
+        {
+          "type": "message",
+          "id": "host-lock",
+          "from": "lock",
+          "to": "host",
+          "title": "tasks.lock with the descriptor and mode 2",
+          "kind": "call"
+        },
+        {
+          "type": "message",
+          "id": "granted",
+          "from": "host",
+          "to": "lock",
+          "title": "Return 1 to grant the lock on this private copy",
+          "kind": "return"
+        },
+        {
+          "type": "message",
+          "id": "locked",
+          "from": "lock",
+          "to": "store",
+          "title": "Check the revision, write the edit and update history",
+          "kind": "return"
+        },
+        {
+          "type": "message",
+          "id": "release",
+          "from": "store",
+          "to": "lock",
+          "title": "Release the sidecar",
+          "kind": "call"
+        },
+        {
+          "type": "message",
+          "id": "unlock",
+          "from": "lock",
+          "to": "host",
+          "title": "tasks.unlock with the matching descriptor",
+          "kind": "call"
+        },
+        {
+          "type": "message",
+          "id": "success",
+          "from": "store",
+          "to": "api",
+          "title": "Return the updated task and revision",
+          "kind": "return"
+        },
+        {
+          "type": "message",
+          "id": "reply",
+          "from": "api",
+          "to": "pipe",
+          "title": "Send the successful response",
+          "kind": "return"
+        },
+        {
+          "type": "message",
+          "id": "commit",
+          "from": "pipe",
+          "to": "host",
+          "title": "After a clean exit, commit all files before reporting success",
+          "kind": "return"
+        }
+      ]
+    },
+    {
       "id": "stdio-change-check",
       "title": "Checking for Changes over a Private Pipe",
       "description": "A desktop app already has the latest task files and server description. A conditional meta request confirms that without parsing tasks or opening a port.",

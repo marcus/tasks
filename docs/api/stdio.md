@@ -68,3 +68,32 @@ Streaming `/api/v1/events` is available only over HTTP. On the pipe, request
 A 304 means the backing files and server description are unchanged. Refresh
 date-sensitive views when time advances even if the files stay the same.
 The API description still identifies the underlying handler as `loopback`.
+
+## Private WebAssembly host
+
+Build the same entry point for WASI Preview 1 with embedded time zones.
+
+```sh
+GOOS=wasip1 GOARCH=wasm go build -trimpath -tags timetzdata -o tasks.wasm ./cmd/tasks-api
+```
+
+Run with `--stdio`, an explicit `TASKS_DIR`, `HOME`, `XDG_STATE_HOME` and
+`TASKS_TIMEZONE`. Mount only that library. The host must implement two
+additional synchronous imports. The module cannot start without them.
+
+| Import | Contract |
+| --- | --- |
+| `tasks.lock(fd: i32, mode: i32) -> i32` | Acquire the sidecar descriptor for shared reading (1) or exclusive writing (2). Return 1 on success. Any other result refuses the operation immediately. |
+| `tasks.unlock(fd: i32)` | Release that descriptor. Abort the run if the host cannot release it safely. |
+
+For an isolated in-memory mount, start an exclusive storage transaction
+**before** loading the library. Keep it across the engine call. Track locks
+on this private copy, run one frame, then commit the live file, archive
+and local journal together only after a successful response and clean exit.
+Discard the mount on failure. Report success only after storage commits.
+A per-instance flag alone cannot protect a library shared by multiple tabs.
+Do not use this private-copy strategy for a directory other processes can
+write directly. Native builds keep the existing kernel locks and timeout.
+
+To check lock refusal, a successful edit and a stale retry against a temporary
+fixture, run `node scripts/test-wasi.mjs tasks.wasm` with Node 22 or newer.

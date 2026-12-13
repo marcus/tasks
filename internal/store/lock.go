@@ -7,7 +7,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -76,11 +75,11 @@ func mutationUnavailable(err error) MutationResult {
 	return MutationResult{Status: MutationUnavailable, Errors: []string{UnavailableMessage(err)}}
 }
 
-// withLock serializes mutations across processes on an exclusive sidecar flock.
-// Acquire times out so a stuck holder cannot stall every other command;
+// withLock serializes mutations on an exclusive sidecar lock.
+// Native acquisition times out so a stuck holder cannot stall every other command;
 // leftover sidecar bytes are diagnostics, not the lock.
 func (s *Store) withLock(body func() error) error {
-	return s.withFlock(syscall.LOCK_EX, body)
+	return s.withFileLock(lockExclusive, body)
 }
 
 // withSharedLock is the snapshot/read counterpart: many readers may hold it at
@@ -88,10 +87,10 @@ func (s *Store) withLock(body func() error) error {
 // a torn file; the shared lock only keeps a write from starting while a
 // snapshot is mid-read.
 func (s *Store) withSharedLock(body func() error) error {
-	return s.withFlock(syscall.LOCK_SH, body)
+	return s.withFileLock(lockShared, body)
 }
 
-func (s *Store) withFlock(how int, body func() error) error {
+func (s *Store) withFileLock(how int, body func() error) error {
 	file, err := os.OpenFile(s.LockPath(), os.O_RDWR|os.O_CREATE, 0o644)
 	if err != nil {
 		s.recordLockError(err)
@@ -127,59 +126,6 @@ func (s *Store) clearLockError() {
 	s.rollbackMu.Lock()
 	defer s.rollbackMu.Unlock()
 	s.lastLockError = ""
-}
-
-func acquireLock(file *os.File, how int) error {
-	deadline := time.Now().Add(lockWaitTimeout)
-	backoff := lockBackoffMin
-	fd := int(file.Fd())
-	for {
-		err := tryLock(fd, how)
-		if err == nil {
-			return nil
-		}
-		if !isLockBusy(err) {
-			return err
-		}
-		remaining := time.Until(deadline)
-		if remaining <= 0 {
-			return readLockTimeout(file)
-		}
-		if backoff > remaining {
-			backoff = remaining
-		}
-		time.Sleep(backoff)
-		backoff *= 2
-		if backoff > lockBackoffMax {
-			backoff = lockBackoffMax
-		}
-	}
-}
-
-func tryLock(fd int, how int) error {
-	for {
-		err := syscall.Flock(fd, how|syscall.LOCK_NB)
-		if err == syscall.EINTR {
-			continue
-		}
-		return err
-	}
-}
-
-func releaseLock(file *os.File) {
-	clearLockHolder(file)
-	fd := int(file.Fd())
-	for {
-		err := syscall.Flock(fd, syscall.LOCK_UN)
-		if err == syscall.EINTR {
-			continue
-		}
-		return
-	}
-}
-
-func isLockBusy(err error) bool {
-	return errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EAGAIN)
 }
 
 func writeLockHolder(file *os.File) {
