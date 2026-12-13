@@ -24,6 +24,8 @@ info:
     - JSON request bodies are limited to 65536 bytes (64 KiB). Larger bodies
       are rejected with `413` / `payload_too_large` before JSON parsing.
       DELETE has no request body; a non-empty body is rejected.
+      The two `/imports` routes carry a whole source file and accept up to
+      16842752 bytes instead; the file itself is limited to 8 MiB.
     - Unknown request fields are rejected (`422` / `validation_failed`), never
       silently ignored.
     - Successful responses use the envelope `{ "data": ..., "meta": { ... } }`.
@@ -77,6 +79,8 @@ tags:
     description: Shared undo/redo journal.
   - name: archive
     description: Archive sweep preview and application.
+  - name: import
+    description: Preview and apply a task file from another app.
   - name: events
     description: Store-change invalidation stream.
   - name: health
@@ -195,6 +199,7 @@ paths:
                         archive_fallback: true
                         chains: true
                         flows: true
+                        import: true
                     meta:
                       store_revision: "s1.6f2a9c0b"
         "503":
@@ -3676,6 +3681,108 @@ paths:
         "503":
           $ref: "#/components/responses/StoreInvalid"
 
+  /imports/preview:
+    post:
+      tags: [import]
+      operationId: previewImport
+      summary: Show what a task file from another app would create, lose and duplicate.
+      description: |
+        Reads the file in `source` and answers with a proposal. Nothing is
+        written, no id is minted and no destination heading is created. The
+        proposal's `token` binds it to the exact source text, the options,
+        the reader's day and zone, the nesting limit and the revision of both
+        library files.
+
+        Formats, what each one keeps and loses, and the `tasks-import/1`
+        interchange format are in `docs/import-format.md`. CLI equivalent:
+        `tasks import preview FILE --json`, whose `data` is this document.
+
+        A file that cannot be imported at all is refused, never truncated:
+        `422 import_refused` with `details.reason` of `malformed_source`,
+        `unsupported_format`, `too_many_items` or `invalid_options`;
+        `413 payload_too_large` (`too_large`); `409 too_deep`; and
+        `404 not_found` (`unknown_destination`). Each carries the reason in
+        `details.reason` and the source line in `details.line` when there
+        is one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ImportRequest" }
+            examples:
+              checklist:
+                value:
+                  source: "- [ ] Post the parcel\n- [x] Buy stamps\n"
+              csvWithMapping:
+                value:
+                  source: "What;When\nPaint the fence;03/04/2027\n"
+                  format: "csv"
+                  into: "aaaa0009"
+                  date_order: "dmy"
+                  columns:
+                    title: "What"
+                    due: "When"
+      responses:
+        "200": { $ref: "#/components/responses/ImportProposal" }
+        "400": { $ref: "#/components/responses/MalformedRequest" }
+        "403": { $ref: "#/components/responses/ForbiddenOrigin" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/ImportTooDeep" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/ImportRefused" }
+        "503": { $ref: "#/components/responses/StoreInvalid" }
+
+  /imports:
+    post:
+      tags: [import]
+      operationId: applyImport
+      summary: Write a previewed import in one undo step.
+      description: |
+        Send the same `source` and options as the preview, with its `token`.
+        The server makes the plan again under the write lock and refuses with
+        `412 stale_revision` unless the token still matches, which fails when
+        the source, the options, the day or either library file changed since
+        the preview. Preview again in that case.
+
+        Everything created lands in one write and one journal entry, so one
+        `POST /history/undo` restores both files byte for byte. When the
+        selection leaves nothing to create the answer is `200` with
+        `meta.changed: false` and no journal entry.
+
+        No `If-Match` is needed: the token already covers the store revision.
+        CLI equivalent: `tasks import apply FILE --token T --json`. A token
+        from either surface applies on the other.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ImportApplyRequest" }
+            examples:
+              everything:
+                value:
+                  source: "- [ ] Post the parcel\n- [x] Buy stamps\n"
+                  token: "i1.40e04c2a4583e6526eb90457ec6de24ff2a65d80ed88897780d5470aa53b5109"
+              chosen:
+                value:
+                  source: "- [ ] Post the parcel\n- [x] Buy stamps\n"
+                  token: "i1.40e04c2a4583e6526eb90457ec6de24ff2a65d80ed88897780d5470aa53b5109"
+                  select:
+                    refs: ["1"]
+                    duplicates: "keep"
+                    completed: "exclude"
+      responses:
+        "200": { $ref: "#/components/responses/ImportApplied" }
+        "400": { $ref: "#/components/responses/MalformedRequest" }
+        "403": { $ref: "#/components/responses/ForbiddenOrigin" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/ImportTooDeep" }
+        "412": { $ref: "#/components/responses/StaleRevision" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/ImportRefused" }
+        "503": { $ref: "#/components/responses/StoreInvalid" }
+
   /events:
     get:
       tags: [events]
@@ -3902,7 +4009,10 @@ components:
                   details: {}
                   request_id: "req_2c3d"
     PayloadTooLarge:
-      description: The JSON request body exceeded the 65536-byte limit.
+      description: |
+        The JSON request body exceeded the 65536-byte limit. On the import
+        routes: the body exceeded 16842752 bytes, or the source exceeded
+        8 MiB (`details.reason: too_large`).
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorEnvelope" }
@@ -4213,6 +4323,189 @@ components:
                     items: { $ref: "#/components/schemas/TaskId" }
               meta: { $ref: "#/components/schemas/ResponseMeta" }
 
+    ImportProposal:
+      description: The proposal, read at the returned store revision. Nothing was written.
+      headers:
+        ETag:
+          schema: { type: string }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data, meta]
+            properties:
+              data: { $ref: "#/components/schemas/ImportProposal" }
+              meta: { $ref: "#/components/schemas/ResponseMeta" }
+          examples:
+            checklist:
+              value:
+                data:
+                  token: "i1.40e04c2a4583e6526eb90457ec6de24ff2a65d80ed88897780d5470aa53b5109"
+                  format: "text"
+                  format_detected: true
+                  destination:
+                    default: true
+                    tasks: { id: "aaaa0001", title: "Inbox", exists: true }
+                    projects: { id: null, title: "Projects", exists: false }
+                  counts:
+                    items: 2
+                    tasks: 2
+                    projects: 0
+                    completed: 1
+                    duplicates: 1
+                    duplicates_in_library: 1
+                    duplicates_in_file: 0
+                    items_with_losses: 0
+                    losses: 0
+                    warnings: 1
+                    will_create: 1
+                  limits: { max_bytes: 8388608, max_items: 10000, max_depth: 4 }
+                  mapping:
+                    - source: "- [ ] and - [x]"
+                      target: "tasks"
+                      rule: "a checkbox line is a task; [x] is DONE"
+                  columns: []
+                  items:
+                    - ref: "1"
+                      parent_ref: null
+                      kind: "task"
+                      title: "Post the parcel"
+                      state: "INBOX"
+                      priority: null
+                      tags: []
+                      scheduled: null
+                      deadline: null
+                      recurrence: null
+                      notes: ""
+                      links: []
+                      completed: false
+                      closed: null
+                      source_id: "text:38678154b2648ded"
+                      line: 1
+                      depth: 1
+                      losses: []
+                      warnings: []
+                      duplicate:
+                        of: "library"
+                        reason: "title"
+                        matched_id: "aaaa0002"
+                        matched_in: "live"
+                        matched_ref: null
+                    - ref: "2"
+                      parent_ref: null
+                      kind: "task"
+                      title: "Buy stamps"
+                      state: "DONE"
+                      priority: null
+                      tags: []
+                      scheduled: null
+                      deadline: { date: "2027-01-15", time: "17:00", timezone: "Europe/London" }
+                      recurrence:
+                        source: "FREQ=WEEKLY;BYDAY=MO"
+                        rule: "w:mon"
+                        description: "every Monday"
+                        next: ["2027-01-18", "2027-01-25", "2027-02-01"]
+                      notes: ""
+                      links: [{ url: "https://example.com/stamps" }]
+                      completed: true
+                      closed: "2026-12-12"
+                      source_id: "text:4118ff036a2fc727"
+                      line: 2
+                      depth: 1
+                      losses:
+                        - field: "@estimate"
+                          value: "2h"
+                          kind: "dropped"
+                          reason: "Tasks has no duration field"
+                      warnings:
+                        - code: "completion_date_unknown"
+                          message: "the file does not say when this was completed; it is closed as of today"
+                          field: "[x]"
+                          line: 2
+                      duplicate: null
+                  losses:
+                    - field: "@estimate"
+                      kind: "dropped"
+                      count: 1
+                      reason: "Tasks has no duration field"
+                      example: "2h"
+                  file_losses: []
+                  warnings: []
+                meta:
+                  store_revision: "s1.6f2a9c0b"
+    ImportApplied:
+      description: What the import created and skipped, with the new store revision.
+      headers:
+        ETag:
+          schema: { type: string }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data, meta]
+            properties:
+              data: { $ref: "#/components/schemas/ImportResult" }
+              meta: { $ref: "#/components/schemas/ResponseMeta" }
+          examples:
+            applied:
+              value:
+                data:
+                  format: "text"
+                  created:
+                    - { ref: "2", id: "eeee0001", kind: "task", parent_id: "aaaa0001" }
+                  created_ids: ["eeee0001"]
+                  created_headings: []
+                  skipped:
+                    - { ref: "1", reason: "duplicate" }
+                  counts: { created: 1, created_tasks: 1, created_projects: 0, skipped: 1 }
+                meta:
+                  store_revision: "s1.9d41c7e2"
+                  changed: true
+    ImportRefused:
+      description: |
+        The source cannot be imported (`import_refused`, with
+        `details.reason`), or the request body is invalid
+        (`validation_failed`).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          examples:
+            malformed:
+              value:
+                error:
+                  code: "import_refused"
+                  message: "items[0]: title is required"
+                  details: { reason: "malformed_source" }
+                  request_id: "req_4a5b"
+            unsupported:
+              value:
+                error:
+                  code: "import_refused"
+                  message: "could not tell which format this file is in. Declare one of: todoist, json, ics, csv, text."
+                  details: { reason: "unsupported_format" }
+                  request_id: "req_4a5c"
+            invalidBody:
+              value:
+                error:
+                  code: "validation_failed"
+                  message: "One or more fields are invalid."
+                  details:
+                    fields:
+                      source: ["must be the text of the file to import"]
+                  request_id: "req_4a5d"
+    ImportTooDeep:
+      description: The file nests tasks deeper than the library allows. Nothing was imported.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+          examples:
+            tooDeep:
+              value:
+                error:
+                  code: "too_deep"
+                  message: "\"e\" is nested 5 tasks deep and this library allows 4 (max_depth). Raise the limit or flatten the file; nothing was imported."
+                  details: { reason: "too_deep", line: 5, max_depth: 4 }
+                  request_id: "req_4a5e"
     StoreInvalid:
       description: |
         The operation could not proceed against the backing store: the store is
@@ -4661,6 +4954,357 @@ components:
             outline:
               type: boolean
               description: "`GET /views/outline`."
+            import:
+              type: boolean
+              description: "`POST /imports/preview` and `POST /imports`."
+
+    ImportRequest:
+      type: object
+      additionalProperties: false
+      required: [source]
+      properties:
+        source:
+          type: string
+          description: |
+            The whole text of the file to import, UTF-8, at most 8 MiB. Send
+            it again, unchanged, when applying.
+        format:
+          type: string
+          enum: [todoist, json, ics, csv, text]
+          description: |
+            Declares the format. Omit it to detect the format from the file's
+            structure. One task per line with no bullets is never detected
+            and must be declared as `text`.
+        into:
+          $ref: "#/components/schemas/TaskId"
+          description: |
+            The id of the live section everything is filed under. Omit it for
+            the default: tasks to Inbox, source lists as projects under
+            Projects.
+        columns:
+          type: object
+          description: |
+            Generic CSV only. Maps an import field (`title`, `notes`,
+            `project`, `tags`, `priority`, `start`, `due`, `completed`, `url`,
+            `id`) to a column header. `"-"` leaves a field unmapped. Fields
+            left out are matched by their usual header names.
+          additionalProperties: { type: string }
+        date_order:
+          type: string
+          enum: [mdy, dmy]
+          description: How an all-numeric date is read. Defaults to the configured `date_order`.
+
+    ImportApplyRequest:
+      type: object
+      additionalProperties: false
+      required: [source, token]
+      properties:
+        source: { type: string }
+        format: { type: string, enum: [todoist, json, ics, csv, text] }
+        into: { $ref: "#/components/schemas/TaskId" }
+        columns:
+          type: object
+          additionalProperties: { type: string }
+        date_order: { type: string, enum: [mdy, dmy] }
+        token:
+          type: string
+          description: The `data.token` of the proposal being applied.
+        select:
+          type: object
+          additionalProperties: false
+          description: What to write. Omit it to write every item, skipping likely duplicates.
+          properties:
+            refs:
+              type: array
+              description: |
+                Proposal refs to import. Omit for every item. A task chosen
+                without its parent is filed at the destination.
+              items: { type: string }
+            duplicates:
+              type: string
+              enum: [skip, keep]
+              default: skip
+              description: |
+                `keep` also creates tasks flagged as likely duplicates. A
+                project matching an existing open project is never
+                duplicated: the new tasks are filed in the existing one.
+            completed:
+              type: string
+              enum: [include, exclude]
+              default: include
+
+    ImportWhen:
+      type: object
+      additionalProperties: false
+      required: [date]
+      properties:
+        date: { $ref: "#/components/schemas/IsoDateOnly" }
+        time:
+          type: string
+          description: Local wall time, `HH:MM`. Absent for an all-day value.
+        timezone:
+          type: string
+          description: IANA zone of a fixed time. Absent for a floating time.
+
+    ImportLoss:
+      type: object
+      additionalProperties: false
+      required: [field, value, kind, reason]
+      properties:
+        field: { type: string, description: The source's own name for the field. }
+        value: { type: string, description: The original value, as the source spelled it. }
+        kind:
+          type: string
+          enum: [dropped, changed]
+          description: "`dropped` is not imported. `changed` is imported in another shape."
+        reason: { type: string }
+
+    ImportWarning:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: |
+            `ambiguous_date`, `relative_date`, `unknown_column`,
+            `recurrence_start_assumed`, `recurrence_month_end`,
+            `unknown_timezone`, `completion_date_unknown`, `untitled`,
+            `structure`, `skipped_components`, `priority_scale_assumed` or
+            `unreadable_value`. Unknown codes must be shown, not dropped.
+        message: { type: string }
+        field: { type: string }
+        value: { type: string }
+        line: { type: integer, minimum: 1 }
+
+    ImportPlace:
+      type: object
+      additionalProperties: false
+      required: [id, title, exists]
+      properties:
+        id:
+          type: [string, "null"]
+          description: Null when the heading does not exist yet; applying creates it.
+        title: { type: string }
+        exists: { type: boolean }
+
+    ImportItem:
+      type: object
+      additionalProperties: false
+      required: [ref, parent_ref, kind, title, state, priority, tags, scheduled, deadline, recurrence, notes, links, completed, closed, source_id, line, depth, losses, warnings, duplicate]
+      properties:
+        ref:
+          type: string
+          description: Names this item within the proposal, for `select.refs`.
+        parent_ref: { type: [string, "null"] }
+        kind: { type: string, enum: [task, project] }
+        title: { type: string }
+        state:
+          type: [string, "null"]
+          description: The state the task would take. Null for a project.
+        priority: { type: [string, "null"], enum: [A, B, C, null] }
+        tags: { type: array, items: { type: string } }
+        scheduled:
+          oneOf:
+            - { $ref: "#/components/schemas/ImportWhen" }
+            - { type: "null" }
+        deadline:
+          oneOf:
+            - { $ref: "#/components/schemas/ImportWhen" }
+            - { type: "null" }
+        recurrence:
+          type: [object, "null"]
+          additionalProperties: false
+          required: [source, rule, description, next]
+          properties:
+            source: { type: string, description: The repeat as the source wrote it. }
+            rule: { type: string, description: The stored recurrence value. }
+            description: { type: string }
+            next:
+              type: array
+              description: The next three dates the engine would roll the task to.
+              items: { $ref: "#/components/schemas/IsoDateOnly" }
+        notes: { type: string }
+        links:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [url]
+            properties:
+              url: { type: string }
+              label: { type: string }
+        completed: { type: boolean }
+        closed:
+          oneOf:
+            - { $ref: "#/components/schemas/IsoDateOnly" }
+            - { type: "null" }
+        source_id:
+          type: [string, "null"]
+          description: |
+            `<format>:<digest>`, recorded in the imported task's notes so a
+            later import finds it again. Null for a project.
+        line:
+          type: integer
+          minimum: 0
+          description: The 1-based source line, or 0 when the format has none.
+        depth: { type: integer, minimum: 0 }
+        losses: { type: array, items: { $ref: "#/components/schemas/ImportLoss" } }
+        warnings: { type: array, items: { $ref: "#/components/schemas/ImportWarning" } }
+        duplicate:
+          type: [object, "null"]
+          additionalProperties: false
+          required: [of, reason, matched_id, matched_in, matched_ref]
+          properties:
+            of: { type: string, enum: [library, file] }
+            reason: { type: string, enum: [source_id, title] }
+            matched_id:
+              type: [string, "null"]
+              description: The library task or section this matches.
+            matched_in:
+              type: [string, "null"]
+              enum: [live, archive, null]
+            matched_ref:
+              type: [string, "null"]
+              description: The earlier item in the same file this repeats.
+
+    ImportProposal:
+      type: object
+      additionalProperties: false
+      required: [token, format, format_detected, destination, counts, limits, mapping, columns, items, losses, file_losses, warnings]
+      properties:
+        token: { type: string }
+        format: { type: string, enum: [todoist, json, ics, csv, text] }
+        format_detected: { type: boolean }
+        destination:
+          type: object
+          additionalProperties: false
+          required: [default, tasks, projects]
+          properties:
+            default: { type: boolean }
+            tasks: { $ref: "#/components/schemas/ImportPlace" }
+            projects: { $ref: "#/components/schemas/ImportPlace" }
+        counts:
+          type: object
+          additionalProperties: false
+          required: [items, tasks, projects, completed, duplicates, duplicates_in_library, duplicates_in_file, items_with_losses, losses, warnings, will_create]
+          properties:
+            items: { type: integer, minimum: 0 }
+            tasks: { type: integer, minimum: 0 }
+            projects: { type: integer, minimum: 0 }
+            completed: { type: integer, minimum: 0 }
+            duplicates: { type: integer, minimum: 0 }
+            duplicates_in_library: { type: integer, minimum: 0 }
+            duplicates_in_file: { type: integer, minimum: 0 }
+            items_with_losses: { type: integer, minimum: 0 }
+            losses: { type: integer, minimum: 0 }
+            warnings: { type: integer, minimum: 0 }
+            will_create:
+              type: integer
+              minimum: 0
+              description: What applying with no `select` creates.
+        limits:
+          type: object
+          additionalProperties: false
+          required: [max_bytes, max_items, max_depth]
+          properties:
+            max_bytes: { type: integer }
+            max_items: { type: integer }
+            max_depth: { type: integer }
+        mapping:
+          type: array
+          description: The rules this format was read by, in words.
+          items:
+            type: object
+            additionalProperties: false
+            required: [source, target, rule]
+            properties:
+              source: { type: string }
+              target: { type: string }
+              rule: { type: string }
+        columns:
+          type: array
+          description: Generic CSV only. Every column and the field it feeds.
+          items:
+            type: object
+            additionalProperties: false
+            required: [column, field]
+            properties:
+              column: { type: string }
+              field: { type: [string, "null"], description: Null for a column that is not imported. }
+        items: { type: array, items: { $ref: "#/components/schemas/ImportItem" } }
+        losses:
+          type: array
+          description: Every loss counted by field, with one example.
+          items:
+            type: object
+            additionalProperties: false
+            required: [field, kind, count, reason, example]
+            properties:
+              field: { type: string }
+              kind: { type: string, enum: [dropped, changed] }
+              count: { type: integer, minimum: 1 }
+              reason: { type: string }
+              example: { type: string }
+        file_losses:
+          type: array
+          description: Losses that belong to no single item.
+          items: { $ref: "#/components/schemas/ImportLoss" }
+        warnings:
+          type: array
+          description: Warnings about the file as a whole.
+          items: { $ref: "#/components/schemas/ImportWarning" }
+
+    ImportResult:
+      type: object
+      additionalProperties: false
+      required: [format, created, created_ids, created_headings, skipped, counts]
+      properties:
+        format: { type: string }
+        created:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [ref, id, kind, parent_id]
+            properties:
+              ref: { type: string }
+              id: { $ref: "#/components/schemas/TaskId" }
+              kind: { type: string, enum: [task, project] }
+              parent_id: { $ref: "#/components/schemas/TaskId" }
+        created_ids:
+          type: array
+          items: { $ref: "#/components/schemas/TaskId" }
+        created_headings:
+          type: array
+          description: Destination headings (Inbox, Projects) the import had to create.
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, title]
+            properties:
+              id: { $ref: "#/components/schemas/TaskId" }
+              title: { type: string }
+        skipped:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [ref, reason]
+            properties:
+              ref: { type: string }
+              reason:
+                type: string
+                enum: [duplicate, completed, not_selected, merged_into_existing_project, empty_project]
+        counts:
+          type: object
+          additionalProperties: false
+          required: [created, created_tasks, created_projects, skipped]
+          properties:
+            created: { type: integer, minimum: 0 }
+            created_tasks: { type: integer, minimum: 0 }
+            created_projects: { type: integer, minimum: 0 }
+            skipped: { type: integer, minimum: 0 }
 
     LibrarySnapshot:
       type: object
@@ -6060,7 +6704,8 @@ components:
         store_invalid, unavailable), the delegation-specific
         `claim_conflict` refinement of `conflict`, plus transport
         errors (malformed_request, unsupported_media_type, payload_too_large,
-        missing_precondition, forbidden_origin). `ok`/`no_change` are successes,
+        missing_precondition, forbidden_origin) and `import_refused` for a
+        source file the import cannot read. `ok`/`no_change` are successes,
         not errors, and are not listed here.
       enum:
         - malformed_request
@@ -6072,6 +6717,7 @@ components:
         - too_deep
         - stale_revision
         - payload_too_large
+        - import_refused
         - unsupported_media_type
         - validation_failed
         - missing_precondition

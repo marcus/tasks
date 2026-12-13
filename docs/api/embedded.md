@@ -44,8 +44,9 @@ object with `status`, optional `etag` and `body`, including on errors.
   `if_match` and `if_none_match` tokens as stdio. Streaming events require
   HTTP. Use conditional `/api/v1/meta` polls to detect external changes.
 
-The same entry point accepts [private sync frames](private-sync.md)
-without a second ABI. The host authenticates remote data before use.
+[Import frames](stdio.md#import-from-another-app) work the same way and may
+be as large as a sync frame. The same entry point accepts
+[private sync frames](private-sync.md) without a second ABI. The host authenticates remote data before use.
 
 The host can exercise the bridge with fixture data on macOS via
 `CGO_ENABLED=1 go test -tags daymark_embed ./cmd/tasks-api -run Daymark`.

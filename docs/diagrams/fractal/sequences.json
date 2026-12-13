@@ -344,6 +344,37 @@
       ]
     },
     {
+      "id": "bulk-import",
+      "title": "Preview a File, Then Import It in One Undo Step",
+      "description": "A person brings tasks from another app. The preview shows what would be created, lost and duplicated and writes nothing. The apply repeats the plan under the write lock and refuses if anything moved.",
+      "provenance": "Authored from internal/api/import.go, internal/application/import.go, internal/store/import.go, internal/importer/plan.go, internal/importer/build.go and internal/store/import_test.go.",
+      "status": "current",
+      "participants": [
+        { "id": "client", "element": "external.http_client", "title": "Local Client" },
+        { "id": "api", "element": "api.routes", "title": "Import API" },
+        { "id": "app", "element": "application.commands", "title": "Application" },
+        { "id": "store", "element": "store.core", "title": "Checked Store" },
+        { "id": "importer", "element": "importer", "title": "Import Core" },
+        { "id": "atomic", "element": "store.atomic", "title": "File Replacement" },
+        { "id": "journal", "element": "store.journal", "title": "Undo Journal" }
+      ],
+      "steps": [
+        { "type": "message", "id": "preview", "from": "client", "to": "api", "title": "POST the file’s text for a preview", "kind": "call" },
+        { "type": "message", "id": "request-plan", "from": "api", "to": "app", "title": "Preview with the reader’s day and zone", "kind": "call" },
+        { "type": "message", "id": "read", "from": "app", "to": "store", "title": "Read both files under a shared lock", "kind": "call" },
+        { "type": "message", "id": "plan", "from": "store", "to": "importer", "title": "Parse the bytes and place them against the records", "kind": "call" },
+        { "type": "message", "id": "proposal", "from": "importer", "to": "store", "title": "Items, losses, duplicates and a token", "kind": "return" },
+        { "type": "message", "id": "summary", "from": "store", "to": "app", "title": "Proposal and library revision, nothing written", "kind": "return" },
+        { "type": "message", "id": "inspect", "from": "api", "to": "client", "title": "Show what would be created and what would be lost", "kind": "return" },
+        { "type": "message", "id": "post", "from": "client", "to": "api", "title": "POST the same text with the token and a selection", "kind": "call" },
+        { "type": "message", "id": "apply", "from": "api", "to": "app", "title": "Apply", "kind": "call" },
+        { "type": "message", "id": "guard", "from": "app", "to": "store", "title": "Recompute the token under an exclusive lock; refuse if stale", "kind": "call" },
+        { "type": "message", "id": "build", "from": "store", "to": "importer", "title": "Build the records for the selection with fresh ids", "kind": "call" },
+        { "type": "message", "id": "write", "from": "store", "to": "atomic", "title": "Replace the live file once and validate it", "kind": "call" },
+        { "type": "message", "id": "history", "from": "store", "to": "journal", "title": "Record the whole import as one undo step", "kind": "call" }
+      ]
+    },
+    {
       "id": "flow-completion",
       "title": "Two Branches Can Create the Same Follow-Up",
       "description": "A has already created B and C. Each branch points to template D. Without an open limit both completions produce distinct tasks.",

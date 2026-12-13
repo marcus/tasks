@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Features
+
+- **Bring your tasks from another app.** `tasks import preview FILE` shows what a file would create, which fields Tasks cannot keep and which tasks you already have. `tasks import apply FILE --token …` then writes that proposal, and one undo removes it. It reads Todoist CSV, iCalendar to-dos, CSV with a header row, Markdown and plain-text checklists, OmniFocus TaskPaper outlines and a JSON interchange format for apps. Repeats are kept only when Tasks has an exact equivalent, and the preview lists the next three dates of each. The API offers the same two steps as `POST /api/v1/imports/preview` and `POST /api/v1/imports`. See [Importing tasks from other apps](docs/import-format.md).
+
 ## [1.21.0] - 2026-12-12
 
 ### Features

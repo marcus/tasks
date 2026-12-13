@@ -134,7 +134,11 @@ type id parent state priority title tags scheduled scheduled_time deadline deadl
 - **`delegation`** — optional object naming who holds the next action; absent
   means not delegated. See [Delegation](#delegation).
 - **`body`** — free-text notes as a single `\n`-joined string; omitted when
-  empty. Notes, links, and context live here.
+  empty. Notes, links, and context live here. A task brought in by `tasks
+  import` starts with `Imported [YYYY-MM-DD] from <format> (source <id>).`,
+  the body-line counterpart of a capture's `Captured [date].`. That line is
+  how a later import of the same file recognises the task; see
+  [Importing tasks from other apps](import-format.md#source-identifiers).
 
 ### Hierarchy and order
 

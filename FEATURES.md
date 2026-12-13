@@ -125,6 +125,22 @@ the human-readable tour of that contract.
 - [Restore options](docs/cli-spec.md#restore-an-archived-task-or-section)
   include retaining closed status and guarding against a stale preview.
 
+## Import from other apps
+
+- `tasks import preview export.csv` shows what a file would create before
+  anything changes: every task and project, each field Tasks cannot keep
+  with its original value, likely duplicates, and the next three dates of
+  every repeat.
+- `tasks import apply export.csv --token …` writes exactly that proposal.
+  One undo removes the whole import. If the library or the file changed
+  since the preview, it refuses.
+- Reads Todoist CSV, iCalendar to-dos, any CSV with a header row, Markdown
+  and plain-text checklists, TaskPaper outlines from OmniFocus, and a JSON
+  interchange format apps can produce (Daymark uses it for Apple Reminders).
+- Importing the same file again finds the tasks it already brought in, even
+  renamed, moved or archived ones.
+- [What each format keeps and loses](docs/import-format.md).
+
 ## Branching follow-ups
 
 - `tasks flow set <id> --file graph.json` attaches follow-ups. When a task
@@ -415,6 +431,9 @@ the human-readable tour of that contract.
   does; `/meta` publishes `date_order` and the link configuration.
 - `GET /history`, `POST /history/undo`, `POST /history/redo`.
 - Archive preview and sweep.
+- `POST /imports/preview` and `POST /imports`: the same bulk import as the
+  CLI, with the file's text in the body. These two routes accept up to
+  16 MiB.
 - `/events` for store-change invalidation.
 - `/healthz` and `/readyz` outside `/api/v1`.
 - JSON only, 64 KiB bodies, unknown fields rejected, revision

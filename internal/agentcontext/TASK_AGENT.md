@@ -178,6 +178,12 @@ task merely because it also contains task text.
                       the destination, selected root state and descendant
                       count. Use `--if-match` with the preview revision when
                       applying. `--keep-closed` preserves the root status.
+  - import a file from another app: `tasks import preview <file> --json`
+                      shows what it would create, lose and duplicate, and
+                      writes nothing. Read `data.losses`, `data.warnings` and
+                      `data.counts` and tell the owner before applying with
+                      `tasks import apply <file> --token <data.token>`. Use
+                      the same options on both calls. One undo reverts it.
   - start follow-ups on completion: `tasks flow show <id> --json` inspects
                       the rules. `tasks flow set <id> --file -` takes a graph
                       with current_id and steps. Each step names id, title

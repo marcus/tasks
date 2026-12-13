@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/marcus/tasks/internal/importer"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 func importSource(t *testing.T, name string) string {
@@ -231,5 +232,56 @@ func TestImportAPIRefusals(t *testing.T) {
 	assertError(t, h.json("POST", "/api/v1/tasks", `{"title":"`+strings.Repeat("x", bodyLimit)+`"}`, nil), 413, "payload_too_large")
 	if !ImportPath(importPreviewPath) || !ImportPath(importApplyPath+"?x=1") || ImportPath("/api/v1/tasks") {
 		t.Fatal("ImportPath misclassified a route")
+	}
+}
+
+// The documented schemas are closed (`additionalProperties: false`), so this
+// holds every member of a real proposal and a real result to the contract: a
+// field added to the Go types without a schema entry fails here.
+func TestImportResponsesMatchTheOpenAPISchemas(t *testing.T) {
+	compiler := jsonschema.NewCompiler()
+	compiler.DefaultDraft(jsonschema.Draft2020)
+	if err := compiler.AddResource(openAPIResource, loadOpenAPI(t)); err != nil {
+		t.Fatal(err)
+	}
+	compile := func(name string) *jsonschema.Schema {
+		schema, err := compiler.Compile(openAPIResource + "#/components/schemas/" + name)
+		if err != nil {
+			t.Fatalf("compile %s: %v", name, err)
+		}
+		return schema
+	}
+	proposal, result, envelope := compile("ImportProposal"), compile("ImportResult"), compile("ErrorEnvelope")
+	for _, test := range []struct {
+		file    string
+		members map[string]any
+	}{
+		{"todoist-project.csv", nil}, {"reminders.json", nil}, {"todos.ics", nil}, {"generic.csv", nil},
+		{"checklist.md", nil}, {"outline.taskpaper", nil}, {"plain.txt", map[string]any{"format": "text"}},
+	} {
+		t.Run(test.file, func(t *testing.T) {
+			h := newHarness(t)
+			source := importSource(t, test.file)
+			preview := h.importPreview(source, test.members)
+			assertStatus(t, preview, 200)
+			if err := proposal.Validate(preview.Decoded["data"]); err != nil {
+				t.Fatalf("proposal does not match its schema:\n%v", err)
+			}
+			members := map[string]any{"token": preview.dig("data", "token")}
+			for key, value := range test.members {
+				members[key] = value
+			}
+			applied := h.json("POST", importApplyPath, importBody(source, members), nil)
+			assertStatus(t, applied, 200)
+			if err := result.Validate(applied.Decoded["data"]); err != nil {
+				t.Fatalf("result does not match its schema:\n%v", err)
+			}
+		})
+	}
+	h := newHarness(t)
+	for _, source := range []string{"prose", "- a\n  - b\n    - c\n      - d\n        - e\n"} {
+		if err := envelope.Validate(h.importPreview(source, nil).Decoded); err != nil {
+			t.Errorf("refusal does not match the error envelope:\n%v", err)
+		}
 	}
 }

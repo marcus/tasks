@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-labelledby="sequence-title sequence-description" data-theme="graphite" data-theme-appearance="light">
+  <title id="sequence-title">Preview a File, Then Import It in One Undo Step</title><desc id="sequence-description">A person brings tasks from another app. The preview shows what would be created, lost and duplicated and writes nothing. The apply repeats the plan under the write lock and refuses if anything moved.</desc><metadata>{&quot;journeyId&quot;:&quot;bulk-import&quot;,&quot;provenance&quot;:&quot;Authored from internal/api/import.go, internal/application/import.go, internal/store/import.go, internal/importer/plan.go, internal/importer/build.go and internal/store/import_test.go.&quot;,&quot;hiddenLanes&quot;:[],&quot;rows&quot;:[{&quot;id&quot;:&quot;preview&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;preview&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;client&quot;,&quot;api&quot;]},{&quot;id&quot;:&quot;request-plan&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;request-plan&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;api&quot;,&quot;app&quot;]},{&quot;id&quot;:&quot;read&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;read&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;app&quot;,&quot;store&quot;]},{&quot;id&quot;:&quot;plan&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;plan&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;importer&quot;]},{&quot;id&quot;:&quot;proposal&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;proposal&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;importer&quot;,&quot;store&quot;]},{&quot;id&quot;:&quot;summary&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;summary&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;app&quot;]},{&quot;id&quot;:&quot;inspect&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;inspect&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;api&quot;,&quot;client&quot;]},{&quot;id&quot;:&quot;post&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;post&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;client&quot;,&quot;api&quot;]},{&quot;id&quot;:&quot;apply&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;apply&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;api&quot;,&quot;app&quot;]},{&quot;id&quot;:&quot;guard&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;guard&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;app&quot;,&quot;store&quot;]},{&quot;id&quot;:&quot;build&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;build&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;importer&quot;]},{&quot;id&quot;:&quot;write&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;write&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;atomic&quot;]},{&quot;id&quot;:&quot;history&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;history&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;journal&quot;]}]}</metadata>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#85857f"/></marker>
+    <marker id="arrow-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10" fill="none" stroke="#85857f" stroke-width="1.5"/></marker>
+  </defs>
+  <rect width="1920" height="1080" fill="#f8f8f6"/>
+  <g font-family="Arial, Helvetica, sans-serif" data-export-layer="title">
+    <text x="70" y="43" font-size="11" letter-spacing="2.5" fill="#626b6f">FRACTAL / SEQUENCE JOURNEY</text>
+    <text x="70" y="88" text-anchor="start" font-size="34" fill="#292927"><tspan x="70" dy="0">Preview a File, Then Import It in One Undo Step</tspan></text>
+    <text x="70" y="126" text-anchor="start" font-size="15" fill="#74746f"><tspan x="70" dy="0">A person brings tasks from another app. The preview shows what would be created, lost and duplicated and writes nothing. The apply repeats the plan under the write lock and refuses if anything</tspan><tspan x="70" dy="19">moved.</tspan></text>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" transform="translate(251.65048543689318 190) scale(0.7378640776699029)"><g data-column="client" data-members="client" data-elements="external.http_client">
+    <rect x="102.00000000000001" y="32" width="207.42857142857142" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
+    <text x="205.71428571428572" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="205.71428571428572" dy="0">Local Client</tspan></text>
+    <path d="M205.71428571428572 76V960" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="api" data-members="api" data-elements="api.routes">
+    <rect x="353.42857142857144" y="32" width="207.42857142857142" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
+    <text x="457.14285714285717" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="457.14285714285717" dy="0">Import API</tspan></text>
+    <path d="M457.14285714285717 76V960" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="app" data-members="app" data-elements="application.commands">
+    <rect x="604.8571428571429" y="32" width="207.42857142857142" height="44" rx="12" fill="#ffffff" stroke="#739886" stroke-width="2"/>
+    <text x="708.5714285714286" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="708.5714285714286" dy="0">Application</tspan></text>
+    <path d="M708.5714285714286 76V960" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="store" data-members="store" data-elements="store.core">
+    <rect x="856.2857142857142" y="32" width="207.42857142857142" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="959.9999999999999" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="959.9999999999999" dy="0">Checked Store</tspan></text>
+    <path d="M959.9999999999999 76V960" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="importer" data-members="importer" data-elements="importer">
+    <rect x="1107.7142857142858" y="32" width="207.42857142857142" height="44" rx="12" fill="#ffffff" stroke="#739886" stroke-width="2"/>
+    <text x="1211.4285714285716" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1211.4285714285716" dy="0">Import Core</tspan></text>
+    <path d="M1211.4285714285716 76V960" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="atomic" data-members="atomic" data-elements="store.atomic">
+    <rect x="1359.142857142857" y="32" width="207.42857142857142" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="1462.857142857143" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1462.857142857143" dy="0">File Replacement</tspan></text>
+    <path d="M1462.857142857143 76V960" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="journal" data-members="journal" data-elements="store.journal">
+    <rect x="1610.5714285714284" y="32" width="207.42857142857142" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="1714.2857142857142" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1714.2857142857142" dy="0">Undo Journal</tspan></text>
+    <path d="M1714.2857142857142 76V960" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-row-id="preview" data-message-ids="preview" data-participant-ids="client,api" data-row-type="message" data-kind="call">
+      <rect x="151.42857142857144" y="118" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="331.42857142857144" y="141" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="331.42857142857144" dy="0">POST the file’s text for a preview</tspan></text>
+      
+      <path d="M205.71428571428572 157H449.14285714285717" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="request-plan" data-message-ids="request-plan" data-participant-ids="api,app" data-row-type="message" data-kind="call">
+      <rect x="402.8571428571429" y="182" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="582.8571428571429" y="205" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="582.8571428571429" dy="0">Preview with the reader’s day and zone</tspan></text>
+      
+      <path d="M457.14285714285717 221H700.5714285714286" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="read" data-message-ids="read" data-participant-ids="app,store" data-row-type="message" data-kind="call">
+      <rect x="654.2857142857142" y="246" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="834.2857142857142" y="269" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="834.2857142857142" dy="0">Read both files under a shared lock</tspan></text>
+      
+      <path d="M708.5714285714286 285H951.9999999999999" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="plan" data-message-ids="plan" data-participant-ids="store,importer" data-row-type="message" data-kind="call">
+      <rect x="905.7142857142858" y="310" width="360" height="49" rx="7" fill="#f8f8f6"/>
+      <text x="1085.7142857142858" y="333" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1085.7142857142858" dy="0">Parse the bytes and place them against the</tspan><tspan x="1085.7142857142858" dy="17">records</tspan></text>
+      
+      <path d="M959.9999999999999 364H1203.4285714285716" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="proposal" data-message-ids="proposal" data-participant-ids="importer,store" data-row-type="message" data-kind="return">
+      <rect x="905.7142857142858" y="389" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="1085.7142857142858" y="412" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1085.7142857142858" dy="0">Items, losses, duplicates and a token</tspan></text>
+      
+      <path d="M1211.4285714285716 428H967.9999999999999" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="summary" data-message-ids="summary" data-participant-ids="store,app" data-row-type="message" data-kind="return">
+      <rect x="654.2857142857142" y="453" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="834.2857142857142" y="476" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="834.2857142857142" dy="0">Proposal and library revision, nothing written</tspan></text>
+      
+      <path d="M959.9999999999999 492H716.5714285714286" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="inspect" data-message-ids="inspect" data-participant-ids="api,client" data-row-type="message" data-kind="return">
+      <rect x="151.42857142857144" y="517" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="331.42857142857144" y="540" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="331.42857142857144" dy="0">Show what would be created and what would be lost</tspan></text>
+      
+      <path d="M457.14285714285717 556H213.71428571428572" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="post" data-message-ids="post" data-participant-ids="client,api" data-row-type="message" data-kind="call">
+      <rect x="151.42857142857144" y="581" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="331.42857142857144" y="604" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="331.42857142857144" dy="0">POST the same text with the token and a selection</tspan></text>
+      
+      <path d="M205.71428571428572 620H449.14285714285717" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="apply" data-message-ids="apply" data-participant-ids="api,app" data-row-type="message" data-kind="call">
+      <rect x="402.8571428571429" y="645" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="582.8571428571429" y="668" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="582.8571428571429" dy="0">Apply</tspan></text>
+      
+      <path d="M457.14285714285717 684H700.5714285714286" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="guard" data-message-ids="guard" data-participant-ids="app,store" data-row-type="message" data-kind="call">
+      <rect x="654.2857142857142" y="709" width="360" height="49" rx="7" fill="#f8f8f6"/>
+      <text x="834.2857142857142" y="732" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="834.2857142857142" dy="0">Recompute the token under an exclusive lock;</tspan><tspan x="834.2857142857142" dy="17">refuse if stale</tspan></text>
+      
+      <path d="M708.5714285714286 763H951.9999999999999" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="build" data-message-ids="build" data-participant-ids="store,importer" data-row-type="message" data-kind="call">
+      <rect x="905.7142857142858" y="788" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="1085.7142857142858" y="811" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1085.7142857142858" dy="0">Build the records for the selection with fresh ids</tspan></text>
+      
+      <path d="M959.9999999999999 827H1203.4285714285716" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="write" data-message-ids="write" data-participant-ids="store,atomic" data-row-type="message" data-kind="call">
+      <rect x="1031.4285714285713" y="852" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="1211.4285714285713" y="875" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1211.4285714285713" dy="0">Replace the live file once and validate it</tspan></text>
+      
+      <path d="M959.9999999999999 891H1454.857142857143" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="history" data-message-ids="history" data-participant-ids="store,journal" data-row-type="message" data-kind="call">
+      <rect x="1157.142857142857" y="916" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="1337.142857142857" y="939" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1337.142857142857" dy="0">Record the whole import as one undo step</tspan></text>
+      
+      <path d="M959.9999999999999 955H1706.2857142857142" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g></g>
+  <g font-family="Arial, Helvetica, sans-serif" data-export-layer="footer">
+    <path d="M70 992H1850" stroke="#ddddda"/>
+    <text x="70" y="1027" font-size="12" font-weight="600" letter-spacing="1" fill="#626b6f">CURRENT · 13 INTERACTIONS</text>
+    <text x="620" y="1027" font-size="11" fill="#7d7d77">SOURCE · Authored from internal/api/import.go, internal/application/import.go, internal/store/import.go, internal/importer/plan.go, internal/importer/build.go and internal/store/import_test.go.</text>
+  </g>
+  </svg>

@@ -121,10 +121,14 @@ func (s *surfaceContext) importTasks(args []string) int {
 		if result.Refusal != nil && flags["--json"] {
 			// A refusal about the file carries its own reason and line; the
 			// generic mutation document has no place for either.
-			raw, _ := json.Marshal(map[string]any{
+			document := map[string]any{
 				"rolled_back": false, "error": "import_refused", "action": "import",
-				"reason": result.Refusal.Code, "line": result.Refusal.Line, "message": message,
-			})
+				"reason": result.Refusal.Code, "message": message,
+			}
+			if result.Refusal.Line > 0 {
+				document["line"] = result.Refusal.Line
+			}
+			raw, _ := json.Marshal(document)
 			out(string(raw))
 			fmt.Fprintln(os.Stderr, message)
 			return 1

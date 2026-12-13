@@ -2,10 +2,19 @@ package main
 
 import (
 	"encoding/json"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/marcus/tasks/internal/api"
+	"github.com/marcus/tasks/internal/application"
+	"github.com/marcus/tasks/internal/determinism"
+	"github.com/marcus/tasks/internal/journal"
+	"github.com/marcus/tasks/internal/store"
+	"github.com/marcus/tasks/internal/temporal"
 )
 
 const importStoreFixture = `{"type":"meta","version":2}
@@ -259,5 +268,75 @@ func TestImportCLIReadsStandardInput(t *testing.T) {
 	preview := importPreviewJSON(t, dir, "-")
 	if preview.Data.Counts.Items != 1 || preview.Data.Items[0].Title != "From a pipe" {
 		t.Fatalf("preview: %+v", preview.Data)
+	}
+}
+
+// PARITY. `tasks import preview --json` prints the exact `data` document
+// POST /api/v1/imports/preview answers with over the same files and day,
+// token included — so a proposal previewed on one surface applies on the
+// other, and the two cannot drift on what a file means.
+func TestImportPreviewMatchesTheHTTPRouteAndItsTokenAppliesThere(t *testing.T) {
+	dir := seedStore(t, importStoreFixture)
+	org, archive := filepath.Join(dir, "tasks.jsonl"), filepath.Join(dir, "archive.jsonl")
+	journalDir := journal.DirFor(org, determinism.Env{"XDG_STATE_HOME": filepath.Join(dir, "state")})
+	now := time.Date(2026, 7, 20, 12, 0, 0, 0, time.UTC)
+	newStore := func() *store.Store {
+		return store.NewWriter(org, archive, store.Options{JournalDir: journalDir, Now: func() time.Time { return now }, MaxDepth: 4})
+	}
+	context := func() temporal.Context {
+		built, err := temporal.NewContext(now, "UTC", 12)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return built
+	}
+	app, err := application.NewWithStore(newStore, context)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := api.New(api.Options{App: app, Read: api.NewStoreReader(newStore, context), TemporalContext: context, MaxDepth: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	post := func(path string, body map[string]any) (int, json.RawMessage) {
+		raw, _ := json.Marshal(body)
+		request := httptest.NewRequest("POST", path, strings.NewReader(string(raw)))
+		request.Host = "127.0.0.1:4747"
+		request.Header.Set("Content-Type", "application/json")
+		recorder := httptest.NewRecorder()
+		server.ServeHTTP(recorder, request)
+		var envelope struct {
+			Data json.RawMessage `json:"data"`
+		}
+		_ = json.Unmarshal(recorder.Body.Bytes(), &envelope)
+		return recorder.Code, envelope.Data
+	}
+
+	for _, name := range []string{"todoist-project.csv", "reminders.json", "todos.ics", "generic.csv", "checklist.md"} {
+		source, err := os.ReadFile(importFile(t, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		cli := runUnchanged(t, dir, "import", "preview", importFile(t, name), "--json")
+		var envelope struct {
+			Data json.RawMessage `json:"data"`
+		}
+		if err := json.Unmarshal([]byte(cli.stdout), &envelope); err != nil {
+			t.Fatal(err)
+		}
+		status, http := post("/api/v1/imports/preview", map[string]any{"source": string(source)})
+		if status != 200 || string(envelope.Data) != string(http) {
+			t.Errorf("%s: the surfaces disagree (HTTP %d)\n  cli:  %.400s\n  http: %.400s", name, status, envelope.Data, http)
+		}
+	}
+
+	// A token the CLI printed is the token the HTTP route accepts.
+	source, _ := os.ReadFile(importFile(t, "checklist.md"))
+	token := importPreviewJSON(t, dir, importFile(t, "checklist.md")).Data.Token
+	if status, data := post("/api/v1/imports", map[string]any{"source": string(source), "token": token}); status != 200 || !strings.Contains(string(data), `"created_tasks":5`) {
+		t.Fatalf("HTTP apply of a CLI proposal: %d %s", status, data)
+	}
+	if undo := runCLI(t, dir, "undo"); undo.status != 0 || storeBytes(t, dir) != importStoreFixture {
+		t.Fatalf("the CLI could not undo an import applied over HTTP: %+v", undo)
 	}
 }

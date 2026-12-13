@@ -836,6 +836,97 @@ heading. A name collision between sections, duplicate live ID, unusable
 fallback or excessive subtree depth stops the move. One undo restores
 both files.
 
+#### Import from other apps
+
+```sh
+tasks import preview export.csv --json
+tasks import apply export.csv --token "$token" --json
+tasks import apply export.csv --token "$token" --select 1,4,7 --duplicates keep --completed exclude
+```
+
+`import preview <file>` reads a task file from another app and prints a
+proposal. It writes nothing. `import apply <file> --token T` writes exactly
+that proposal in one undo step. Pass `-` to read the file from standard
+input. Formats, what each one loses and the JSON interchange format are in
+[Importing tasks from other apps](import-format.md).
+
+Options for both commands, which must be the same on the preview and the
+apply because the token covers them:
+
+| Option | Meaning |
+|---|---|
+| `--format todoist\|json\|ics\|csv\|text` | Declare the format. Without it the format is detected from the file's structure, and a file that matches none is refused. Plain one-task-per-line text is never detected and must be declared. |
+| `--into <section>` | File everything under this project or section (an id, or a name matched like a capture's `--project`). Without it, tasks go to Inbox and source lists become projects under Projects. |
+| `--column field=Header` | Generic CSV only, repeatable: feed an import field from a named column. `field=-` leaves a field unmapped. |
+| `--date-order mdy\|dmy` | How to read an all-numeric date. Defaults to the configured `date_order`. |
+
+Options for `apply` only:
+
+| Option | Meaning |
+|---|---|
+| `--token T` | Required. The `data.token` a preview printed. |
+| `--select 1,4,7` | Import only these proposal refs. Without it, every item. A task chosen without its parent is filed at the destination. |
+| `--duplicates skip\|keep` | `skip` (the default) leaves out tasks flagged as likely duplicates. Projects are never duplicated: an existing open project of the same name takes the new tasks. |
+| `--completed include\|exclude` | `include` (the default) imports completed and cancelled tasks as closed. |
+
+`import preview --json` prints `{data, meta: {store_revision}}`. `data` holds:
+
+- `token`, `format`, `format_detected`
+- `destination`: `{default, tasks: {id, title, exists}, projects: {…}}`. An
+  `id` of `null` with `exists: false` is a heading the apply will create.
+- `counts`: `items`, `tasks`, `projects`, `completed`, `duplicates`,
+  `duplicates_in_library`, `duplicates_in_file`, `items_with_losses`,
+  `losses`, `warnings`, and `will_create` (what the default selection creates)
+- `limits`: `max_bytes`, `max_items`, `max_depth`
+- `mapping`: `[{source, target, rule}]`, the rules this format was read by,
+  in words
+- `columns`: `[{column, field}]` for generic CSV; `field` is `null` for a
+  column that is not imported
+- `items`: one object per task or project in file order, with `ref`,
+  `parent_ref`, `kind` (`task` or `project`), `title`, `state`, `priority`,
+  `tags`, `scheduled` and `deadline` (`{date, time?, timezone?}` or `null`),
+  `recurrence` (`{source, rule, description, next}`; `next` is the three
+  dates the engine would roll to), `notes`, `links`, `completed`, `closed`,
+  `source_id`, `line`, `depth`, `losses` (`[{field, value, kind, reason}]`
+  with `kind` `dropped` or `changed`), `warnings` (`[{code, message, field,
+  value, line}]`) and `duplicate` (`{of, reason, matched_id, matched_in,
+  matched_ref}` or `null`; `of` is `library` or `file`, `reason` is
+  `source_id` or `title`)
+- `losses`: `[{field, kind, count, reason, example}]`, every loss counted by
+  field
+- `file_losses`: losses that belong to no single item
+- `warnings`: warnings about the file as a whole, such as an unmapped column
+
+`import apply --json` prints `{data, meta: {store_revision, changed}}` with
+`data.created` (`[{ref, id, kind, parent_id}]`), `created_ids`,
+`created_headings` (`[{id, title}]` for a destination heading it had to
+create), `skipped` (`[{ref, reason}]`; `reason` is `duplicate`, `completed`,
+`not_selected`, `merged_into_existing_project` or `empty_project`), `counts`
+and `format`. When every item is skipped nothing is written, `changed` is
+false and no undo step is recorded.
+
+Without `--json`, `preview` prints the proposal as an outline with each
+item's losses and warnings beneath it, the losses counted by field, and the
+exact `apply` command. A loss that affects most of the file is listed once in
+the summary. `apply` prints one line with what was created and skipped.
+
+The token covers the file's bytes, the options, the day and time zone the
+dates were read in, the nesting limit and the revision of both library files.
+An apply whose token no longer matches exits 1 with `error: stale` and writes
+nothing; preview again. A file the engine cannot import exits 1 with `error:
+import_refused` and a `reason` of `too_large`, `too_many_items`, `too_deep`,
+`malformed_source`, `unsupported_format`, `invalid_options` or
+`unknown_destination`, plus the source `line` when there is one. Limits
+refuse the whole file. Nothing is truncated.
+
+Every imported task carries `Imported [date] from <format> (source <id>).`
+as the first line of its notes. A later import of the same file finds those
+tasks by that identifier, in the live file or the archive, even after they
+were renamed or moved. HTTP offers the same two operations as `POST
+/imports/preview` and `POST /imports`, with the file's text in `source`. The
+`data` documents are identical and a token from one surface applies on the
+other.
+
 #### Follow-up tasks
 
 ```sh
@@ -1345,6 +1436,7 @@ commands that emit the error object today:
 | `undo`, `redo` | `empty`, `conflict` (with `reason`: `journal_conflict`, `stale_store_revision`) |
 | `history` | `unavailable` |
 | `open` | `not_found`, `ambiguous`, `unavailable` |
+| `import preview`, `import apply` | `import_refused` (with `reason` and `line`), `stale` (apply only) |
 
 `unsupported_schema_version` is the first row because it is the one refusal
 every `--json` command answers structurally, and CLI coverage tests
@@ -1416,6 +1508,8 @@ than what would be nicer.
 | `someday` | ✅ | `{touched: [task]}` |
 | `activate` | ✅ | `{touched: [task]}` |
 | `archive` | ✅ | `{roots, records, moved_ids}` — `roots` is what the human line counts, `records` the whole swept subtree (what `moved_ids` lists). Deliberately not named `archived`: the sibling `project archive --json` uses that word for its record count. `--dry-run`: the preview `{roots, descendants, records, candidate_ids, open_descendants, blocked: [{root_id, root_title, open_ids, open_titles}], fingerprint}`, exit 0 even when roots are blocked. Refusals: `conflict` with `reason` = `open_descendants` (carrying `blocked` + `open_descendants`), `archive_conflict` (carrying `conflicting_ids`), `preview_changed` (the store changed while the sweep was being prepared — retry; under `--fingerprint` it also carries the current `fingerprint`), or `write_failed`; `unsupported_schema_version` on a store whose declared schema version this build does not implement. |
+| `import preview` | ✅ | `{data: <proposal>, meta: {store_revision}}`; see [Import from other apps](#import-from-other-apps) |
+| `import apply` | ✅ | `{data: {format, created, created_ids, created_headings, skipped, counts}, meta: {store_revision, changed}}` |
 | `repair` | ✅ | `{action: "repair", ok, status, dry_run, written, fixes: [{file, line, kind, message, id?}], blockers: [{file, line, message}]}`. `kind` is `minted_id` or `dropped_temporal_keys`; `message` restates the `check` error the fix answers, so the two reports read line for line. `id` appears only on a pass that actually wrote — a dry run and a refused pass both mint an id to prove the file would validate and then discard it. Errors: `unrepairable` (carrying the same `fixes`/`blockers` document), `unsupported_schema_version`. |
 | `history` | ✅ | `{undo, redo, store_revision}` — each label a string or `null`; errors `unavailable`, `unsupported_schema_version` |
 | `undo` | ✅ | `{action: "undo", label, store_revision}` (the revision after the step); errors `empty`, `conflict` (`reason` = `journal_conflict` carrying `label`, or `stale_store_revision` carrying the current `store_revision`), `unsupported_schema_version` |
@@ -1441,7 +1535,7 @@ the command you reach for when you are already unsure.
 capability that can drift there — what can drift is which capabilities it routes
 at all. `GET /api/v1/meta` advertises that honestly (`capabilities.projects`,
 `.undo`, `.redo`, `.archive_sweep`, `.events`, `.views`, `.activate`,
-`.patch_deltas`, `.date_parse`, `.lead_explain`, `.outline`), and API adapter
+`.patch_deltas`, `.date_parse`, `.lead_explain`, `.outline`, `.import`), and API adapter
 tests hold every flag to an endpoint the adapter really dispatches.
 
 **Manager vocabulary: one set of words on both surfaces.** The history and
@@ -1465,6 +1559,10 @@ question (`cmd/tasks` parity tests drive both over the same files):
 | partial archive overlap | `reason: archive_conflict`, `conflicting_ids` | `details.reason: archive_conflict`, `details.conflicting_ids` |
 | rolled-back sweep | `reason: write_failed` | `503` (`unavailable`, or `store_invalid` for a validation rollback), `details.reason: write_failed` |
 | unreadable schema version | `error: unsupported_schema_version` | `503 unsupported_schema_version` |
+| import proposal | `tasks import preview FILE --json` | `POST /imports/preview` `{source, …}` → `data` is the same document, token included |
+| apply an import | `import apply FILE --token T --json` | `POST /imports` `{source, token, select}` → `data` is the same document |
+| proposal no longer current | `error: stale` | `412 stale_revision` |
+| file cannot be imported | `error: import_refused`, `reason`, `line` | `422 import_refused` (`413 payload_too_large`, `409 too_deep`, `404 not_found` for those reasons), `details.reason`, `details.line` |
 
 The transport differences are deliberate: HTTP spells every refusal as the
 `conflict` code with a `details.reason`, where the CLI keeps its older
@@ -1743,6 +1841,8 @@ no fuzzy refs (a transport difference per design rule 7). See
 |---|---|---|---|
 | `archive` | `x` | ✅ | Sweep each DONE/CANCELLED subtree to `archive.jsonl` (root drops `parent`, gains `archived`). Refuses with exit 1 when any candidate root has a non-closed descendant, including PROPOSED, and explains how to resolve it. Persistence is retry-safe across interruption: the archive is installed first, and live records are removed only when the archive contains exactly one canonical copy of every moved ID; partial or conflicting overlap refuses without deleting live data. In the TUI, `x` previews root and descendant counts and requires `y` confirmation; the Store validates that exact candidate-ID/content fingerprint under the sweep lock, while `n`/`esc` cancels without writing. `--json` emits `{roots, records, moved_ids}` (`roots` matches the human count; `records` is the whole swept subtree); because only a pre-sweep preview knows which records move, the JSON form pins the sweep to that preview and refuses if the store changed in between. `--dry-run` prints that preview and writes nothing — counts, the ids that would move, every blocked root with its open children, and a `fingerprint` — and exits 0 even when roots are blocked. `--fingerprint FP` sweeps only while the preview still carries `FP` (the two-step contract of `GET /api/v1/archive-preview` + `POST /api/v1/archive-sweeps`), refusing `preview_changed` otherwise; it cannot be combined with `--dry-run`. Every refusal is an error object on stdout: `conflict` with `reason` = `open_descendants`, `archive_conflict`, `preview_changed`, or `write_failed`, or `unsupported_schema_version` on a store whose declared schema version this build does not implement. Stray positional arguments are now a usage error (exit 1). |
 | `delete <ref>` | | ✅ | Undoable **hard delete** of a task's subtree from the live file — not an alias for `CANCELLED`, and it never touches `archive.jsonl`. A leaf deletes directly; a task that still has descendants is refused (exit 1) unless `--cascade` removes the whole contiguous subtree as one journal entry. Deleting never hoists or reparents children. To protect descendant notes and other content, take the `store_revision` from `tasks history --json` before reviewing the subtree and pass `--store-revision REV` when deleting it. The optional guard rejects any intervening library edit while holding the delete lock. HTTP uses the `store_revision` query parameter alongside the task’s required If-Match. PROPOSED and accepted open tasks resolve directly; `--include-done` additionally widens to closed live tasks. Archived-only ids are not found (exit 2 via ref resolution / `not_found`); a section id is rejected (delete targets tasks). Reports every removed task's pre-delete headline (`--json` → `{deleted: [..]}`); `--dry-run` prints what would be deleted, including the descendant count when cascading, and writes nothing. Undoable via `tasks undo` (restores the exact prior bytes). Cancellation/archival is usually the right call — `delete` is for genuine mistakes. In the TUI, `#` / Delete always confirm first (cascade confirm when the selection has descendants); same domain outcome and shared journal. |
+| `import preview <file>` | | ✅ | Show what a task file from another app would create, what it would lose or change, likely duplicates and counts, with a token for exactly that proposal. Writes nothing. Formats: Todoist CSV, the `tasks-import/1` JSON interchange, iCalendar to-dos, generic CSV and text checklists. See [Import from other apps](#import-from-other-apps). |
+| `import apply <file> --token T` | | ✅ | Write a previewed proposal in one journal step, so one `undo` restores both files byte for byte. Refuses when the file, the options, the day or the library changed since the preview. `--select`, `--duplicates` and `--completed` choose what is written. |
 | `repair [--dry-run] [--json]` | `fix` | ✅ | Converge a store `check` refuses, in **one pass, one write**. It is the only command that can: every mutation validates the whole file, so the per-record repairs the code already documents cannot land while a second instance of the same defect is present, and the store is readable but unwritable (see Converging a wedged store below). Repairs, across `tasks.jsonl` **and** `archive.jsonl`: a record with no `id` (one is minted, from a pool spanning both files); an unknown key inside `scheduled_time`/`deadline_time` (dropped, the repair `Format::NESTED_FORWARD_COMPAT` documents). Anything else is a **blocker**: the pass refuses with exit 1, reports every blocker with `check`'s own wording, and writes nothing — it never leaves a partially repaired file. A file with an unparseable line or invalid UTF-8 always refuses, since writing would delete the line this build could not read. `--dry-run` reports the same plan and writes nothing. Never touches `updated` (see below). Journaled as a **repair** step, so `undo` faithfully restores the malformed bytes. `--json`: `{action, ok, status, dry_run, written, fixes: [{file, line, kind, message, id?}], blockers: [{file, line, message}]}`; a refusal is the standard error envelope with `error` = `unrepairable` or `unsupported_schema_version`. |
 | `history [--json]` | | ✅ | Peek at the shared journal without moving it: the label the next `undo` would revert and the next `redo` would replay (`nothing to undo` / `null` when a direction is empty), plus the `store_revision` both were read at. `--json` → `{undo, redo, store_revision}`, the same document as `GET /api/v1/history`. A label is the journal's plan: a store edited out-of-band after the journal's tip still shows one, and the step itself then refuses. |
 | `undo [--store-revision REV] [--json]` | | ✅ | Revert the last mutation via the on-disk journal (`internal/journal`, under `$XDG_STATE_HOME/tasks/journal/`), shared with the TUI and across CLI runs. Refuses (exit 1) if `tasks.jsonl` changed out-of-band since that edit — resolve with `git diff` / `git checkout -- tasks.jsonl`. `--store-revision REV` pins the step to the revision `tasks history` reported, refusing (`reason: stale_store_revision`, nothing written) when any write landed since — the precondition `POST /api/v1/history/undo` requires; an empty value is a usage error. `--json` emits `{action: "undo", label, store_revision}` naming the mutation it reverted and the revision it left, or an `empty`/`conflict` error object. |

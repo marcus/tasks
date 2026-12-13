@@ -280,6 +280,16 @@ the returned `meta.store_revision` via `--if-match` when applying. Use
 `--keep-closed` on both calls to retain the root's status. List sections
 with `tasks restore --sections --json`. Restore only the requested subtree.
 
+To bring in tasks from another app, run `tasks import preview <file> --json`
+first. It writes nothing. Report `data.counts`, the losses in `data.losses`
+and any warnings to the owner before applying, because a loss is a field the
+source had that Tasks cannot keep. Apply with `tasks import apply <file>
+--token <data.token>` and the same `--format`, `--into`, `--column` and
+`--date-order` options; add `--select`, `--duplicates keep` or `--completed
+exclude` to change what is written. A refusal with `error: stale` means the
+library or the file changed: preview again. One `tasks undo` reverts the
+whole import. Never import a file the owner did not ask you to import.
+
 For branching follow-ups, inspect `tasks flow show <id> --json`. Use
 `tasks flow set <id> --file -` with a JSON graph of `current_id` and `steps`.
 Each step has `id`, `title`, optional `checklist`, `max_open` and `next` edges

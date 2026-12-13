@@ -51,7 +51,10 @@ Path discovery is never exposed to network clients.
 - Bodyless statuses such as 204 and 304 carry `"body":null`. API errors retain
   `body.error`. Framing errors return 400 or 413 with request ID `stdio`.
   The request line limit is 1 MiB including the newline. The API still limits
-  mutation bodies to 64 KiB. Response lines can be substantially larger.
+  mutation bodies to 64 KiB. The two import routes are the exception: their
+  line may be as long as a sync frame (32 MiB) and their body up to 16 MiB,
+  because they carry a whole source file. Response lines can be
+  substantially larger.
 - If the pipe breaks during a mutation, reload the current data before
   deciding whether to retry. The transaction may have committed.
 
@@ -61,6 +64,33 @@ Example frames, with the task ID and revision supplied by an earlier read.
 {"method":"GET","path":"/api/v1/views/outline?include_closed=true"}
 {"method":"PATCH","path":"/api/v1/tasks/00000001","if_match":"<revision>","body":{"placement":{"parent_id":"root","before_id":null,"store_revision":"<store_revision>"}}}
 ```
+
+## Import from another app
+
+A host imports a task file with the same two routes as HTTP. Read the file
+yourself and send its text; the engine opens no file. Preview first, show the
+person the proposal, then apply with the token it carried and the same
+`source` and options.
+
+```jsonl
+{"method":"POST","path":"/api/v1/imports/preview","body":{"source":"- [ ] Post the parcel\n","format":"text"}}
+{"method":"POST","path":"/api/v1/imports","body":{"source":"- [ ] Post the parcel\n","format":"text","token":"<data.token>","select":{"duplicates":"skip","completed":"include"}}}
+```
+
+- A preview writes nothing, so a private-copy host can discard the mount
+  afterwards. An apply is one write and one journal entry; commit it like
+  any other mutation. `body.meta.changed` is false when there was nothing to
+  create, and no journal entry exists then.
+- Status 412 (`stale_revision`) means the library, the source or the day
+  changed since the preview. Preview again and show the new proposal.
+- Status 422 with `import_refused`, 413, 409 `too_deep` or 404 means the
+  file itself cannot be imported. `body.error.details.reason` says why and
+  `body.error.message` is a sentence to show.
+- To import from a source with no export file, such as Apple Reminders
+  through EventKit, build a `tasks-import/1` document and send it as
+  `source` with `"format":"json"`. The format is specified in
+  [Importing tasks from other apps](../import-format.md#the-tasks-import1-interchange-format).
+- `GET /api/v1/meta` advertises the routes as `capabilities.import`.
 
 ## Private sync
 
