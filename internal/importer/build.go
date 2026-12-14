@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	sections "github.com/marcus/tasks/internal/outline"
 	"github.com/marcus/tasks/internal/record"
 )
 
@@ -252,6 +253,25 @@ func (p *Plan) Build(selection Selection, live []record.Record, mint func() stri
 		return "", false
 	}
 	detached := make([]bool, len(p.entries))
+	// A project the source names as one (kind "project") is marked when it
+	// lands where a project lives: inside an area, or under the Projects
+	// heading. Anywhere else (a project --into a list) it stays a plain list.
+	rootID := sections.RootID(live)
+	newAreas := map[string]bool{}
+	holdsProjects := func(parentID string) bool {
+		if parentID == "" {
+			return false
+		}
+		if newAreas[parentID] || headings["Projects"] == parentID {
+			return true
+		}
+		row, isLive := index.byID[parentID]
+		if !isLive || row.String("type") != "section" || row.Truthy("parent") {
+			return false
+		}
+		kind := sections.TopKind(row, rootID)
+		return kind == sections.Area || kind == sections.ProjectsRoot
+	}
 
 	for position, current := range p.entries {
 		if reasons[position] != "" {
@@ -316,6 +336,12 @@ func (p *Plan) Build(selection Selection, live []record.Record, mint func() stri
 			rows[position] = p.container(current, id, parentID)
 		} else {
 			rows[position] = p.record(current, id, parentID)
+		}
+		if item.area {
+			newAreas[id] = true
+		}
+		if item.explicitProject && holdsProjects(parentID) {
+			rows[position].SetString(sections.RoleKey, sections.Project)
 		}
 	}
 

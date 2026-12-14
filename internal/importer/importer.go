@@ -306,6 +306,9 @@ type node struct {
 	unfiled bool
 	// area is a top-level section: an area of responsibility.
 	area bool
+	// explicitProject is an interchange item of kind "project": a project by
+	// the source's own word, which marks it (role) wherever it may be one.
+	explicitProject bool
 	// heading is a project heading: a section only directly inside a project.
 	heading  bool
 	closedOn string

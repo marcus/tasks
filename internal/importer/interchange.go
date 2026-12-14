@@ -550,6 +550,7 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 		item.project = true
 		item.area = raw.Kind == "area"
 		item.heading = raw.Kind == "heading"
+		item.explicitProject = raw.Kind == "project"
 		if raw.URL != "" || len(raw.Links) > 0 || raw.List != "" || raw.Priority != nil || raw.Flagged ||
 			len(raw.Tags) > 0 || raw.Start != nil || raw.Due != nil || raw.Someday || raw.Unfiled ||
 			raw.Location != "" || len(raw.Recurrence) > 0 || len(raw.Alarms) > 0 || len(raw.Checklist) > 0 {
