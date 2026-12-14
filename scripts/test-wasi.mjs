@@ -4,6 +4,7 @@
 // checks below fail when the zone database is missing.
 import assert from 'node:assert/strict';
 import { closeSync, copyFileSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { WASI } from 'node:wasi';
@@ -11,6 +12,14 @@ import { WASI } from 'node:wasi';
 const module = await WebAssembly.compile(readFileSync(process.argv[2]));
 const dir = mkdtempSync(join(tmpdir(), 'tasks-wasi-'));
 const file = name => join(dir, name);
+
+// store.StoreRevisionForContents for a pair with no archive.
+function revisionOf(live) {
+  const bytes = Buffer.from(live, 'utf8');
+  const size = Buffer.alloc(8);
+  size.writeBigUInt64BE(BigInt(bytes.length));
+  return 's1.' + createHash('sha256').update(size).update(bytes).update(Buffer.alloc(8, 0xff)).digest('hex');
+}
 
 function request(frame, allow = true) {
   writeFileSync(file('request'), JSON.stringify(frame) + '\n');
@@ -133,7 +142,29 @@ try {
   assert.equal(request({method:'POST', path:'/api/v1/history/undo', body:{store_revision:part.body.meta.store_revision}}).status, 200);
   assert.deepEqual(readFileSync(file('tasks.jsonl')), library);
 
-  console.log(JSON.stringify({ok:true, target:'wasip1', refusedLock:denied.status, stale:412, imported:imported.body.data.counts.created, filled:filled.body.data.counts.filled}));
+  // Rejoin after Disconnect: the library renamed the task while this device
+  // was away. Review takes only the shared lock; join and Undo are exclusive.
+  const exported = request({sync:'export'}).body.data;
+  const live = exported.live.replace('"title":"Water the fern"', '"title":"Water the fern weekly"');
+  const remote = {live, archive:null, revision:revisionOf(live)};
+  const reviewed = request({sync:'review', body:{remote}});
+  assert.equal(reviewed.status, 200);
+  assert.ok(!reviewed.modes.includes(2));
+  assert.equal(reviewed.body.data.differs.length, 1);
+  assert.equal(reviewed.body.data.differs[0].fields[0], 'title');
+  const rejoin = {sync:'join', if_match:exported.revision, body:{remote, prefer:'library', token:reviewed.body.data.token}};
+  assert.equal(request({...rejoin, body:{remote, token:reviewed.body.data.token}}).body.error.code, 'sync_conflict');
+  const joined = request(rejoin);
+  assert.equal(joined.status, 200);
+  assert.ok(joined.modes.includes(2));
+  assert.equal(joined.body.data.revision, remote.revision);
+  const recovery = request({sync:'recovery'}).body.data;
+  assert.equal(recovery.undo_available, true);
+  const restored = request({sync:'restore', if_match:remote.revision, body:{rejoin:joined.body.meta.rejoin}});
+  assert.equal(restored.status, 200);
+  assert.equal(readFileSync(file('tasks.jsonl'), 'utf8'), exported.live);
+
+  console.log(JSON.stringify({ok:true, target:'wasip1', rejoined:joined.body.meta.changed, refusedLock:denied.status, stale:412, imported:imported.body.data.counts.created, filled:filled.body.data.counts.filled}));
 } finally {
   rmSync(dir, {recursive:true, force:true});
 }
