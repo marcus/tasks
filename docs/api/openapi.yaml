@@ -5576,7 +5576,7 @@ components:
                 the import writes.
               items:
                 type: string
-                enum: [state, priority, tags, scheduled, deadline, recurrence, links, notes]
+                enum: [state, priority, tags, scheduled, deadline, recurrence, links, checklist, notes]
             kept:
               type: array
               description: |
@@ -5587,7 +5587,7 @@ components:
                 `title` is among them when the task was renamed.
               items:
                 type: string
-                enum: [title, state, priority, tags, scheduled, deadline, recurrence, links, notes]
+                enum: [title, state, priority, tags, scheduled, deadline, recurrence, links, checklist, notes]
         outcome: { $ref: "#/components/schemas/ImportOutcome" }
 
     ImportOutcome:
@@ -5616,7 +5616,7 @@ components:
           type: [object, "null"]
           additionalProperties: false
           required: [kind, ref, id, title]
-          description: Where a created or carried item is filed. Null for a skipped item and for one that fills a container, which stays where it is.
+          description: Where a created or carried item is filed. Null for a skipped item, for one that fills a container, which stays where it is, and for an area or unfiled task created at the library root.
           properties:
             kind:
               type: string
@@ -5848,8 +5848,10 @@ components:
               id: { $ref: "#/components/schemas/TaskId" }
               kind: { type: string, enum: [task, project] }
               parent_id:
-                $ref: "#/components/schemas/TaskId"
-                description: The record the item is filed under.
+                description: The record the item is filed under; null for an area or unfiled task at the library root.
+                oneOf:
+                  - $ref: "#/components/schemas/TaskId"
+                  - type: "null"
               parent_ref:
                 type: [string, "null"]
                 description: The proposal item that record was created for, when it is one of this import's.

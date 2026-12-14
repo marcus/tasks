@@ -149,3 +149,32 @@ func TestChecklistItemwiseWithCancelled(t *testing.T) {
 		t.Fatalf("merged %s", merged)
 	}
 }
+
+// Review qc_882ba8c8: from done, a reopen on one side and a cancel on the
+// other changed one status two ways, which is a conflict.
+func TestChecklistStatusChangedTwoWaysConflicts(t *testing.T) {
+	base := json.RawMessage(`[{"title":"a","done":true}]`)
+	if _, ok := merge.ChecklistItemwise(base, json.RawMessage(`[{"title":"a"}]`), json.RawMessage(`[{"title":"a","cancelled":true}]`)); ok {
+		t.Fatal("reopen and cancel merged")
+	}
+	if got, ok := merge.ChecklistItemwise(base, json.RawMessage(`[{"title":"a"}]`), base); !ok || string(got) != `[{"title":"a"}]` {
+		t.Fatalf("one-sided reopen: %s", got)
+	}
+}
+
+// Review qc_882ba8c8: an all-open checklist rolls with unchanged bytes while
+// the other device cancels an entry of the old occurrence; the roll wins.
+func TestSyncRollWinsWhenItsChecklistWasAlreadyOpen(t *testing.T) {
+	task := func(scheduled, items string) string {
+		return `{"type":"task","id":"aaaa0002","parent":"aaaa0001","state":"TODO","title":"A","scheduled":"` + scheduled +
+			`","recur":"++1d","checklist":[` + items + `]}` + "\n"
+	}
+	base := syncTestPair(syncHead + task("2026-07-15", `{"title":"one"}`))
+	remote := syncTestPair(syncHead + task("2026-07-15", `{"title":"one","cancelled":true}`))
+	s, _ := writerFixture(t, syncHead+task("2026-07-16", `{"title":"one"}`))
+	start := s.SyncLibrary(nil)
+	result := s.SyncLibrary(&SyncMerge{ExpectedRevision: start.Pair.Revision, Base: &base, Remote: remote})
+	if (result.Status != MutationOK && result.Status != MutationNoChange) || !strings.Contains(readStore(t, s), `"checklist":[{"title":"one"}]`) {
+		t.Fatalf("roll vs old cancel: %+v %s", result.Status, readStore(t, s))
+	}
+}

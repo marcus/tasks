@@ -305,7 +305,9 @@ type node struct {
 	// unfiled files a top-level task at the library root instead of Inbox.
 	unfiled bool
 	// area is a top-level section: an area of responsibility.
-	area     bool
+	area bool
+	// heading is a project heading: a section only directly inside a project.
+	heading  bool
 	closedOn string
 	// closedLost is set when the source gave a completion date Tasks cannot
 	// store; that loss already says the task is closed as of today.

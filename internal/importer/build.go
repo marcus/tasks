@@ -746,3 +746,17 @@ func mustItems(raw json.RawMessage) []checklist.Item {
 	items, _ := checklist.Parse(raw)
 	return items
 }
+
+// MarshalJSON writes a root-level creation's parent as null, not "", so the
+// wire keeps parent_id to an id or nothing (OpenAPI ImportCreated).
+func (c Created) MarshalJSON() ([]byte, error) {
+	type plain Created
+	var parent *string
+	if c.ParentID != "" {
+		parent = &c.ParentID
+	}
+	return json.Marshal(struct {
+		plain
+		ParentID *string `json:"parent_id"`
+	}{plain(c), parent})
+}

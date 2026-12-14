@@ -188,12 +188,13 @@ func preservesSyncEdits(base, local, remote, merged []record.Record) bool {
 			}
 			want := left[key]
 			switch {
+			// The rolled side's next occurrence keeps its own checklist, even
+			// where its bytes didn't change (an all-open list); checked first.
+			case key == "checklist" && merge.RolledFields(before, left) && !merge.RolledFields(before, right):
+			case key == "checklist" && merge.RolledFields(before, right) && !merge.RolledFields(before, left):
+				want = right[key]
 			case left[key] == right[key], right[key] == before[key]:
 			case left[key] == before[key]:
-				want = right[key]
-			case key == "checklist" && merge.RolledFields(before, left) && !merge.RolledFields(before, right):
-				// The rolled side's next occurrence keeps its own checklist.
-			case key == "checklist" && merge.RolledFields(before, right) && !merge.RolledFields(before, left):
 				want = right[key]
 			case key == "checklist":
 				// Independent ticks on two devices merge item by item (ADR

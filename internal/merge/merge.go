@@ -699,26 +699,27 @@ func ChecklistItemwise(baseValue, oursValue, theirsValue json.RawMessage) (json.
 			return nil, false
 		}
 		item := base
-		switch {
-		case ours.Done == theirs.Done:
-			item.Done = ours.Done
-		case ours.Done != base.Done:
-			item.Done = ours.Done
-		default:
-			item.Done = theirs.Done
+		// Open, done and cancelled are one status: whichever side changed it
+		// wins, and both changing it differently is a conflict.
+		status := func(entry checklist.Item) int {
+			switch {
+			case entry.Done:
+				return 1
+			case entry.Cancelled:
+				return 2
+			}
+			return 0
 		}
+		was, left, right := status(base), status(ours), status(theirs)
+		pick := ours
 		switch {
-		case ours.Cancelled == theirs.Cancelled:
-			item.Cancelled = ours.Cancelled
-		case ours.Cancelled != base.Cancelled:
-			item.Cancelled = ours.Cancelled
+		case left == right, right == was:
+		case left == was:
+			pick = theirs
 		default:
-			item.Cancelled = theirs.Cancelled
-		}
-		if item.Done && item.Cancelled {
-			// One side ticked it, the other cancelled it: not item-wise.
 			return nil, false
 		}
+		item.Done, item.Cancelled = pick.Done, pick.Cancelled
 		switch {
 		case ours.Note == theirs.Note:
 			item.Note = ours.Note

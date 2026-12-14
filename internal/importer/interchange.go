@@ -3,6 +3,7 @@ package importer
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/marcus/tasks/internal/checklist"
 	"io"
@@ -109,6 +110,8 @@ type xLocation struct {
 type xCheck struct {
 	Title     string `json:"title"`
 	Completed bool   `json:"completed"`
+	// present names the members the entry spelled, exactly, once each.
+	present map[string]bool
 	// Note is the entry's own detail; Heading makes the item a heading that
 	// groups the entries after it (ADR 0018).
 	Note    string `json:"note"`
@@ -387,12 +390,23 @@ func (x *xReader) item(path string, top bool, depth int) (*node, string, *Refusa
 			refusal = x.value(what, &raw.Completed)
 		case "completed_at":
 			refusal = x.value(what, &raw.CompletedAt)
-		case "cancelled":
-			refusal = x.value(what, &raw.Cancelled)
-		case "someday":
-			refusal = x.value(what, &raw.Someday)
-		case "unfiled":
-			refusal = x.value(what, &raw.Unfiled)
+		case "cancelled", "someday", "unfiled":
+			// These are true or false, never null.
+			var flag *bool
+			if refusal = x.value(what, &flag); refusal == nil {
+				if flag == nil {
+					refusal = refuse(RefusalMalformed, "%s must be true or false", what)
+				} else {
+					switch name {
+					case "cancelled":
+						raw.Cancelled = *flag
+					case "someday":
+						raw.Someday = *flag
+					default:
+						raw.Unfiled = *flag
+					}
+				}
+			}
 		case "created_at":
 			refusal = x.value(what, &raw.CreatedAt)
 		case "modified_at":
@@ -529,6 +543,7 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 		}
 		item.project = true
 		item.area = raw.Kind == "area"
+		item.heading = raw.Kind == "heading"
 		if raw.URL != "" || len(raw.Links) > 0 || raw.List != "" || raw.Priority != nil || raw.Flagged ||
 			len(raw.Tags) > 0 || raw.Start != nil || raw.Due != nil || raw.Completed || raw.CompletedAt != "" || raw.Cancelled || raw.Someday || raw.Unfiled ||
 			raw.Location != "" || len(raw.Recurrence) > 0 || len(raw.Alarms) > 0 || len(raw.Checklist) > 0 {
@@ -570,7 +585,7 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 		switch {
 		case entry.Completed && entry.Cancelled:
 			return fail("checklist[%d] is completed or cancelled, not both", index)
-		case heading != "" && (title != "" || entry.Completed || entry.Cancelled || entry.Note != ""):
+		case heading != "" && (entry.present["title"] || entry.present["completed"] || entry.present["cancelled"] || entry.present["note"]):
 			return fail("checklist[%d] is a heading or an entry, not both", index)
 		case heading != "":
 			next := checklist.Item{Heading: singleLine(entry.Heading)}
@@ -596,6 +611,11 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 		item.lose(LostChecklist, "checklist", strconv.Itoa(len(item.checklist))+" entries", LossDropped,
 			"a checklist keeps at most "+strconv.Itoa(checklist.MaxItems)+" entries; the rest are left out")
 		item.checklist = item.checklist[:checklist.MaxItems]
+	}
+	for index, child := range children {
+		if child.heading && raw.Kind != "project" {
+			return fail("children[%d]: a heading belongs directly inside a project", index)
+		}
 	}
 	if projectChild >= 0 && !item.project {
 		return fail("children[%d]: a project cannot be nested under a task", projectChild)
@@ -884,4 +904,60 @@ func (x xRule) rule() (rule, string) {
 // singleLine folds a checklist line's breaks into spaces, as a title is one line.
 func singleLine(text string) string {
 	return strings.Join(strings.Fields(text), " ")
+}
+
+// UnmarshalJSON reads a checklist entry strictly: exact member names, each
+// once, booleans true or false (never null), so a mistyped or repeated member
+// is refused rather than guessed at.
+func (c *xCheck) UnmarshalJSON(raw []byte) error {
+	var fields map[string]json.RawMessage
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
+		return errors.New("must be an object")
+	}
+	fields = map[string]json.RawMessage{}
+	for decoder.More() {
+		token, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		key, _ := token.(string)
+		var value json.RawMessage
+		if err := decoder.Decode(&value); err != nil {
+			return err
+		}
+		if _, seen := fields[key]; seen {
+			return fmt.Errorf("names %q twice", key)
+		}
+		fields[key] = value
+	}
+	c.present = map[string]bool{}
+	for key, value := range fields {
+		c.present[key] = true
+		var target any
+		switch key {
+		case "title":
+			target = &c.Title
+		case "note":
+			target = &c.Note
+		case "heading":
+			target = &c.Heading
+		case "completed", "cancelled":
+			if string(value) != "true" && string(value) != "false" {
+				return fmt.Errorf("%s must be true or false", key)
+			}
+			if key == "completed" {
+				c.Completed = string(value) == "true"
+			} else {
+				c.Cancelled = string(value) == "true"
+			}
+			continue
+		default:
+			return fmt.Errorf("unknown field %q", key)
+		}
+		if err := json.Unmarshal(value, target); err != nil {
+			return fmt.Errorf("%s must be text", key)
+		}
+	}
+	return nil
 }

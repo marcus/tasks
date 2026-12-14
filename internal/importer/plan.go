@@ -893,7 +893,7 @@ func (p *Plan) shows(outcome Outcome) {
 // containerState is the state a carried parent is created in. It is open
 // whatever the source said, because it holds open work.
 func (p *Plan) containerState(current *entry) string {
-	if p.inbox && current.parent == nil {
+	if p.inbox && current.parent == nil && !current.node.unfiled {
 		return "INBOX"
 	}
 	return "TODO"

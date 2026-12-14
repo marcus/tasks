@@ -1,6 +1,7 @@
 package importer
 
 import (
+	"encoding/json"
 	"github.com/marcus/tasks/internal/check"
 	"strconv"
 	"strings"
@@ -496,5 +497,32 @@ func TestInterchangeCancelledChecklistEntry(t *testing.T) {
 	}
 	if _, refusal := Preview([]byte(`{"format":"tasks-import/1","items":[{"title":"T","checklist":[{"title":"x","completed":true,"cancelled":true}]}]}`), Options{}, testEnv, Library{}); refusal == nil {
 		t.Fatal("completed and cancelled together accepted")
+	}
+}
+
+// Review qc_882ba8c8: the import's edges hold.
+func TestInterchangeReviewEdges(t *testing.T) {
+	for _, bad := range []string{
+		`{"kind":"area","title":"A","children":[{"kind":"heading","title":"H"}]}`,
+		`{"kind":"project","title":"P","children":[{"kind":"heading","title":"H","children":[{"kind":"heading","title":"I"}]}]}`,
+		`{"title":"T","someday":null}`,
+		`{"title":"T","checklist":[{"title":"x","Cancelled":true}]}`,
+		`{"title":"T","checklist":[{"title":"x","cancelled":true,"cancelled":false}]}`,
+		`{"title":"T","checklist":[{"heading":"H","cancelled":false}]}`,
+	} {
+		if _, refusal := Preview([]byte(`{"format":"tasks-import/1","items":[`+bad+`]}`), Options{}, testEnv, Library{}); refusal == nil {
+			t.Errorf("%s accepted", bad)
+		}
+	}
+	// A root creation's parent is null on the wire.
+	raw, _ := json.Marshal(Created{Ref: "1", ID: "aaaa0001", Kind: "task"})
+	if !strings.Contains(string(raw), `"parent_id":null`) {
+		t.Fatalf("created %s", raw)
+	}
+	// Two areas of one name in a file: one area.
+	plan := mustPreview(t, []byte(`{"format":"tasks-import/1","items":[{"kind":"area","title":"Home"},{"kind":"area","title":"Home","children":[{"title":"x"}]}]}`), Options{}, Library{})
+	_, written := built(t, plan, Library{}, Selection{})
+	if strings.Count(written, `"title":"Home"`) != 1 {
+		t.Fatalf("two areas: %s", written)
 	}
 }

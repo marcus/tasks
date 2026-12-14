@@ -382,7 +382,9 @@ func printImportPreview(proposal importer.Proposal, applyArgs []string) {
 		}
 		if item.Duplicate != nil {
 			switch {
-			case item.Kind == "project":
+			case item.Kind == "project" && item.Duplicate.Of == "file" && item.Duplicate.MatchedRef != nil:
+				line += "  [joins " + *item.Duplicate.MatchedRef + " above]"
+			case item.Kind == "project" && item.Duplicate.MatchedID != nil:
 				line += "  [joins the existing project " + *item.Duplicate.MatchedID + "]"
 			case item.Duplicate.Of == "library":
 				line += "  [duplicate of " + *item.Duplicate.MatchedID + ": " + *item.Duplicate.MatchedIn + ", by " + strings.ReplaceAll(item.Duplicate.Reason, "_", " ")
