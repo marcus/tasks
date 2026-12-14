@@ -2,7 +2,8 @@ package record
 
 import "strings"
 
-// AgentSlug derives the agent name a display name stands for, so an assistant
+// AgentSlug derives the agent name a display name stands for (callers reach it
+// through AgentFromIdentity, which keeps a name that is already valid), so an assistant
 // that introduces itself as "Claude Code" is the agent `claude-code`. It is the
 // ONE rule every repo applies (Tasks for recent targets, Daymark's MCP layer for
 // the claim worker identity); docs/agent-slug.md states it and
@@ -43,25 +44,37 @@ func AgentSlug(display string) string {
 	return slug
 }
 
-// AgentFromIdentity reads the agent any recorded identity names: a proposal's
-// `proposed_by` name or a claim's worker id. This is the whole contract:
+// IdentitySpace is the exact whitespace AgentFromIdentity trims: ASCII space,
+// tab, newline, vertical tab, form feed and carriage return. It is spelled out
+// so every language trims the same set (no Unicode spaces, no BOM).
+const IdentitySpace = " \t\n\v\f\r"
+
+// AgentFromIdentity reads the agent any identity names: a proposal's
+// `proposed_by` name, a claim's worker id, or an assistant's display name when
+// minting a worker id. This is the whole contract:
 //
-//   - An identity containing `/` is a worker id `<agent>/<model>/<session>`
-//     (`claude-code/claude-opus-5/9a11d0c2`). Its first path segment is the
-//     agent if it is already a valid agent name (whoever minted the worker id
-//     applied AgentSlug), reported lowercase; otherwise there is none. It is
-//     not slugged, so `Claude Code/x/1` names no agent.
-//   - Any other identity is a display name, and AgentSlug decides
-//     (`Claude Code` is `claude-code`, `Pane` is `pane`).
+//  1. Trim IdentitySpace from both ends.
+//  2. An identity containing `/` is a worker id `<agent>/<model>/<session>`
+//     (`claude-code/claude-opus-5/9a11d0c2`). Its first path segment, as is,
+//     is the agent when it is a valid agent name, reported lowercase;
+//     otherwise there is none (`Claude Code/x/1` names no agent).
+//  3. Any other identity that is already a valid agent name is that agent,
+//     lowercase and otherwise unchanged (`Pane` is `pane`, `clara.` stays
+//     `clara.`), so it never splits from a delegation to the same name.
+//  4. Anything else is a display name, and AgentSlug decides (`Claude Code`
+//     is `claude-code`).
 //
 // The answer is "" when the identity names no agent.
 func AgentFromIdentity(identity string) string {
-	identity = strings.TrimSpace(identity)
+	identity = strings.Trim(identity, IdentitySpace)
 	if first, _, worker := strings.Cut(identity, "/"); worker {
 		if AgentNameError(first) != "" {
 			return ""
 		}
 		return strings.ToLower(first)
+	}
+	if AgentNameError(identity) == "" {
+		return strings.ToLower(identity)
 	}
 	return AgentSlug(identity)
 }

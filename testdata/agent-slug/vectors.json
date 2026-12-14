@@ -50,7 +50,7 @@
       "agent": "wren-aerie"
     },
     {
-      "display": "Clàude Côde",
+      "display": "Cl\u00e0ude C\u00f4de",
       "agent": "cl-ude-c-de"
     },
     {
@@ -82,7 +82,7 @@
       "agent": ""
     },
     {
-      "display": "🤖",
+      "display": "\ud83e\udd16",
       "agent": ""
     },
     {
@@ -100,6 +100,26 @@
     {
       "display": "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb xyz",
       "agent": "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+      "display": "\u212aelvin",
+      "agent": "elvin"
+    },
+    {
+      "display": "\u0130Bot",
+      "agent": "bot"
+    },
+    {
+      "display": "Off",
+      "agent": ""
+    },
+    {
+      "display": "pool",
+      "agent": ""
+    },
+    {
+      "display": "Tab\tName",
+      "agent": "tab-name"
     }
   ],
   "identity": [
@@ -153,6 +173,54 @@
     },
     {
       "identity": "Any",
+      "agent": ""
+    },
+    {
+      "identity": "clara.",
+      "agent": "clara."
+    },
+    {
+      "identity": "Claude--Code",
+      "agent": "claude--code"
+    },
+    {
+      "identity": "clara./x",
+      "agent": "clara."
+    },
+    {
+      "identity": " \tClara/x/1\n",
+      "agent": "clara"
+    },
+    {
+      "identity": "Clara /x/1",
+      "agent": ""
+    },
+    {
+      "identity": "\u00a0Clara",
+      "agent": "clara"
+    },
+    {
+      "identity": "\ufeffClara/x",
+      "agent": ""
+    },
+    {
+      "identity": "\u0085Clara/x",
+      "agent": ""
+    },
+    {
+      "identity": "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/x",
+      "agent": "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    {
+      "identity": "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/x",
+      "agent": ""
+    },
+    {
+      "identity": "Off",
+      "agent": ""
+    },
+    {
+      "identity": "pool",
       "agent": ""
     }
   ]

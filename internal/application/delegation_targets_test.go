@@ -162,3 +162,22 @@ func TestApproveAndDelegateRefusesNotes(t *testing.T) {
 		t.Fatal("a refusal wrote")
 	}
 }
+
+// A name that is already a valid agent name is kept as is, so a claim or a
+// proposal by the agent a task was reserved for joins that target rather than
+// a slugged twin.
+func TestDelegationTargetsKeepValidNamesWhole(t *testing.T) {
+	live := []store.Item{
+		markedItem(`{"kind":"agent","mode":"research","status":"claimed","assignee":"clara.","at":"2026-12-14T10:00:00Z","agent":"clara."}`),
+		{ProposedBy: &record.Proposer{Name: "Claude--Code", Kind: "agent"}, Updated: "2026-12-14T09:00:00Z#phone"},
+		markedItem(`{"kind":"agent","mode":"implement","status":"ready","at":"2026-12-13T09:00:00Z","agent":"claude--code"}`),
+	}
+	got := DelegationTargetsFrom(live)
+	want := []DelegationTarget{
+		{Kind: "agent", Agent: "clara.", Mode: "research", At: "2026-12-14T10:00:00Z"},
+		{Kind: "agent", Agent: "claude--code", Mode: "implement", At: "2026-12-14T09:00:00Z"},
+	}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("targets = %+v\nwant %+v", got, want)
+	}
+}
