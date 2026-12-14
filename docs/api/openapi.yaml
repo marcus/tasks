@@ -2137,7 +2137,8 @@ paths:
         heading, listed even when empty) followed by areas (other top-level
         sections that currently hold open, non-deferred work; Inbox excluded).
         Each entry carries an open count, a NEXT count, the soonest
-        deadline-or-scheduled date, and a `stuck` flag (no open NEXT). Ordered
+        deadline-or-scheduled date, and a `stuck` flag (no open NEXT; an area is
+        never stuck). Ordered
         projects-before-areas, then by soonest date (nil last), then title.
         `line` is never exposed.
         Closed projects are excluded by default; use `?closed=include` to see
@@ -6321,8 +6322,11 @@ components:
           description: |
             agenda: `overdue`, `today`, `tomorrow`, `later`. next: the
             `@context`, or `(no context)`. quadrants: `Q1`..`Q4` (the same
-            spelling `tasks quadrants --json` uses). inbox: the enclosing
-            project section's title, or `Inbox` for the unfiled bucket.
+            spelling `tasks quadrants --json` uses). inbox: the title of the
+            section the row is reviewed under (its nearest enclosing project,
+            else the top-level section it sits in), or `Inbox` for the unfiled
+            bucket. Rows group by that section's id, so two sections of one
+            title are two groups.
         label:
           type: string
           description: Display text — the quadrant heading, the day name, or the key.

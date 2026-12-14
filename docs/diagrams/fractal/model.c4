@@ -293,12 +293,12 @@ model {
     }
 
     outline = component 'Section Classifier' {
-      description 'What a section is (Inbox, Projects heading, saved list, area, project, sub-list) from its title, parent and sticky role marker. One rule for every reader and writer: queries, store writes and the importer.'
+      description 'What a section is (Inbox, Projects heading, saved list, area, project, sub-list) from its title, parent and sticky role marker. One rule for every reader and writer: queries, store writes, merges and the importer. Also names what a merged tree newly breaks.'
       metadata { uid 'store.outline' fractalColor '#89A579' evidence ['internal/outline/outline.go', 'internal/taskquery/outline.go', 'internal/store/areaprojects.go', 'docs/conventions.md'] }
     }
 
     merge = component 'Record Merge and Git Driver' {
-      description 'Merge reconciles records in memory. Git can use logged tie-breaks. Private sync refuses ambiguous edits before any replacement.'
+      description 'Merge reconciles records in memory. Git can use logged tie-breaks. Private sync refuses ambiguous edits before any replacement. A result that would misplace a project or add a project or area title collision is left for a person.'
       metadata { uid 'store.merge' fractalColor '#89A579' evidence ['internal/merge/merge.go', 'internal/merge/areaprojects_test.go', 'internal/merge/driver.go', 'internal/merge/order.go', 'docs/multi-device-sync.md'] }
     }
   }
@@ -523,6 +523,7 @@ model {
   persistence.core .calls persistence.outline 'Classifies sections under the lock: area eligibility, placement, archive and rename refusals' { metadata { uid 'core-outline' } }
   core.query.derivations .calls persistence.outline 'Lists and resolves projects inside areas; area rollups stop at their projects' { metadata { uid 'views-outline' } }
   core.importer .calls persistence.outline 'Marks a kind project that lands in an area or under Projects' { metadata { uid 'importer-outline' } }
+  persistence.merge .calls persistence.outline 'Refuses a merged tree that misplaces a project or adds a title collision' { metadata { uid 'merge-outline' } }
   persistence.core .calls persistence.lock 'Exclusive lock for every mutation' { metadata { uid 'core-lock' } }
   persistence.snapshot .calls persistence.lock 'Shared lock for every snapshot' { metadata { uid 'snapshot-lock' } }
   persistence.core .reads persistence.record 'Re-reads records under the lock' { metadata { uid 'core-record-read' } }

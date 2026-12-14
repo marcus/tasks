@@ -439,18 +439,27 @@ decided in one place (`internal/outline`) for every reader and writer:
   project moved back under Projects keeps it. An older build keeps the key on
   write and shows an area project as a list inside its area.
 - **Titles.** Projects (wherever they live) and areas share one namespace:
-  titles are unique across the library, case-insensitive.
+  titles are unique across the library, case-insensitive. Create, rename,
+  place, restore and import refuse a collision; an import of a finished
+  project's name starts a fresh one beside it.
+- **Review ownership.** A task is reviewed under its nearest enclosing project,
+  else the top-level section it sits in; never both. An area's rollup, its
+  Projects-tab body and its closed count stop at its projects, and an area is
+  never stuck.
 - **Areas.** An area is never completed or cancelled. Archiving one that holds
   any project is refused, with `--force` too; move the projects out or archive
   them first. A closed area (older data) still shows its projects but takes no
   new ones.
-- **Renames.** Renaming a top-level section to `Projects` is refused while no
-  Projects heading exists and it has children; renaming one that holds projects
-  to a saved-list title is refused.
+- **Renames.** Renaming a top-level section to `Projects` is refused while a
+  Projects heading exists, or while none does and it has children; renaming
+  one that holds projects to a saved-list title is refused.
 - **Restore.** An archived marked project returns under its area when that area
   is live and open, otherwise under the Projects heading.
 - **Merge.** Both sides moving one section to different parents is a conflict
-  for a person; a side deleting `role` loses to one keeping it.
+  for a person; a side deleting `role` loses to one keeping it. A Git merge,
+  sync merge or sync fast-forward whose final tree would leave a marked project
+  outside an area and the Projects heading, or add a colliding project or area
+  title pair, is a conflict for review; existing duplicates are left alone.
 
 ## Weekly review
 
