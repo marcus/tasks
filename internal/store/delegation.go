@@ -627,9 +627,13 @@ func (s *Store) planClaim(target *record.Record, worker string) delegationPlan {
 			holder: existing["assignee"], at: existing["at"],
 		}
 	}
-	// A reserved task waits for the agent it names. Any other worker is
-	// refused, so the pool cannot pick up work sent to someone in particular.
-	if reserved := existing["agent"]; reserved != "" && !record.SameAgent(reserved, worker) {
+	// A reserved task waits for the agent it names. The worker's agent is
+	// what the identity rule (docs/agent-slug.md) reads from its id, so
+	// `claude-code/claude-opus-5/9a11d0c2` claims work reserved for
+	// claude-code. A worker naming no agent, or another agent, is refused, so
+	// the pool cannot pick up work sent to someone in particular. Release and
+	// work_ref stay bound to the exact worker id that holds the claim.
+	if reserved := existing["agent"]; reserved != "" && !reservedFor(reserved, worker) {
 		return delegationPlan{
 			status:   MutationConflict,
 			errors:   []string{"reserved for " + reserved},
@@ -646,6 +650,12 @@ func (s *Store) planClaim(target *record.Record, worker string) delegationPlan {
 	claimed["at"] = DelegationStamp(s.now())
 	target.Set(DelegationField, orderedDelegation(claimed, markerOrder(*target)))
 	return delegationPlan{status: MutationOK, label: "claim: " + target.String("title")}
+}
+
+// reservedFor reports whether a worker id may claim work reserved for agent.
+func reservedFor(agent, worker string) bool {
+	claimer := record.AgentFromIdentity(worker)
+	return claimer != "" && record.SameAgent(agent, claimer)
 }
 
 // delegationIneligible refuses everything that is not accepted live work, and

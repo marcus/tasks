@@ -372,8 +372,11 @@ The marker has three orthogonal parts:
   means "Pat, tighten the task, don't build it", exactly as it does for an
   agent.
 - **`agent`**: optional, on an agent delegation only: the named agent the
-  task is reserved for (`--agent clara`). Only a worker whose id matches it
-  (case-insensitively) may claim it; anyone else gets `conflict: reserved for
+  task is reserved for (`--agent clara`). Only a worker whose agent matches it
+  (case-insensitively) may claim it. A worker id's agent follows the identity rule
+  in Tasks' `docs/agent-slug.md`: the first segment of an id with a `/`
+  (`clara/claude-opus-5/9a11d0c2` is `clara`), otherwise the id itself when it
+  is a valid agent name, otherwise its slug (`-Clara-` is `clara`). Anyone else gets `conflict: reserved for
   clara`. It adds no authority of its own; the `mode` does, and `open` leaves
   the extent to the named agent.
 - **`note`** — the briefing the receiver reads: how to work on the task, where
@@ -422,7 +425,7 @@ with a blocker note, never interpreted expansively.
 
 ### Mode open: your judgment
 
-A task reserved for you by name (`agent` is your worker id) may carry
+A task reserved for you by name (`agent` is your agent name, the first segment of your worker id) may carry
 `mode: "open"`, shown as "agent decides". That is the owner saying "handle it as you see fit": decide how far to go from
 the task, its `note`, its links and your own standing instructions. Go as far
 as the task plainly calls for and no further: tighten it, research it, or do
@@ -440,7 +443,7 @@ in your `workref` or a note how far you took it. A pool task always has a mode;
 If you are a worker picking up delegated work rather than managing the list:
 
 1. `tasks list --agent-ready --json` for candidates (never parse display
-   text). A named agent lists its own queue with `--agent <your-id>`; a task
+   text). A named agent lists its own queue with `--agent <your-agent-name>`; a task
    reserved for someone else is not yours to claim.
 2. Choose one task within your actual capabilities.
 3. `tasks claim "<ref>" --worker <id> --json`. The claim is a

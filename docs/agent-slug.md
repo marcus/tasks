@@ -59,6 +59,16 @@ Daymark mints a claim worker id as
 `<AgentFromIdentity(display name)>/<model>/<session>`, and refuses to claim
 when the display name names no agent.
 
+A task reserved for an agent (`delegate --agent claude-code`) is claimable by
+any worker id whose agent is that agent, compared case-insensitively:
+`claude-code`, `Claude-Code` and `claude-code/claude-opus-5/9a11d0c2` all
+claim it, while `codex/gpt-5/1`, `3d/x/1` (no agent) and
+`claude-code-2/x/1` are refused with `reserved for claude-code`. (A worker id
+with whitespace, such as `Claude Code/x/1`, is refused earlier as an invalid
+worker id.) Release and
+`work_ref` still need the exact worker id that holds the claim, so another
+session of the same agent cannot release it.
+
 Recent targets (`tasks delegation-targets`, `delegation_targets` in
 `/api/v1/snapshot`) apply this to a proposal's `proposed_by` name (kind
 `agent`) and to a claim's worker id. Identities that name no agent are left

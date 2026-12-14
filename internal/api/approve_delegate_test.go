@@ -81,6 +81,19 @@ func TestNamedAgentOverHTTP(t *testing.T) {
 	if refused.dig("error", "details", "reserved_for") != "Clara" {
 		t.Fatalf("details = %s", refused.Body)
 	}
+	other := h.json("POST", "/api/v1/tasks/"+batchAccepted+"/claim", `{"worker":"wren/clara/1"}`,
+		h.withIfMatch(h.etagOf(batchAccepted)))
+	assertError(t, other, 409, "conflict")
+	if other.dig("error", "details", "reserved_for") != "Clara" {
+		t.Fatalf("details = %s", other.Body)
+	}
+	// A worker id's agent is its first segment, so a clara session claims.
+	assertStatus(t, h.json("POST", "/api/v1/tasks/"+batchAccepted+"/claim", `{"worker":"clara/claude-opus-5/s1"}`,
+		h.withIfMatch(h.etagOf(batchAccepted))), 200)
+	assertError(t, h.json("POST", "/api/v1/tasks/"+batchAccepted+"/release", `{"worker":"clara/claude-opus-5/s2"}`,
+		h.withIfMatch(h.etagOf(batchAccepted))), 409, "conflict")
+	assertStatus(t, h.json("POST", "/api/v1/tasks/"+batchAccepted+"/release", `{"worker":"clara/claude-opus-5/s1"}`,
+		h.withIfMatch(h.etagOf(batchAccepted))), 200)
 	assertStatus(t, h.json("POST", "/api/v1/tasks/"+batchAccepted+"/claim", `{"worker":"clara"}`,
 		h.withIfMatch(h.etagOf(batchAccepted))), 200)
 

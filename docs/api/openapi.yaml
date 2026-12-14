@@ -8136,7 +8136,9 @@ components:
           pattern: "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
           description: |
             Reserve an agent delegation for one named agent: only a worker whose
-            id matches it (case-insensitively) may claim it. Follows the note's
+            agent (read from its id by the identity rule in docs/agent-slug.md,
+            so `clara/claude-opus-5/9a11d0c2` is `clara`) matches it
+            case-insensitively may claim it. Follows the note's
             three cases: **absent** keeps any existing reservation, **`null`**
             or one of the reserved words `any`, `none`, `off`, `pool` clears it
             back to the pool, and a name reserves. No `@`; a name with one, or a

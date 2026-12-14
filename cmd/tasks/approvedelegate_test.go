@@ -58,6 +58,23 @@ func TestApproveAndDelegateFromTheCLI(t *testing.T) {
 		!strings.Contains(claim.stderr, "conflict: reserved for clara") {
 		t.Fatalf("claim by another worker: exit %d %q %q", claim.status, claim.stdout, claim.stderr)
 	}
+	// The worker's agent is the first segment of its id: another agent's
+	// session is refused, one of clara's own sessions claims, and only that
+	// exact session may release.
+	if other := runPinned(t, dir, "claim", "ccee0002", "--worker", "wren/claude-opus-5/1"); other.status != 1 ||
+		!strings.Contains(other.stderr, "conflict: reserved for clara") {
+		t.Fatalf("claim by another agent's session: exit %d %q", other.status, other.stderr)
+	}
+	session := "clara/claude-opus-5/9a11d0c2"
+	if mine := runPinned(t, dir, "claim", "ccee0002", "--worker", session); mine.status != 0 {
+		t.Fatalf("claim by a clara session: exit %d %q", mine.status, mine.stderr)
+	}
+	if sibling := runPinned(t, dir, "release", "ccee0002", "--worker", "clara/claude-opus-5/other"); sibling.status != 1 {
+		t.Fatalf("release by another clara session: exit %d %q", sibling.status, sibling.stderr)
+	}
+	if released := runPinned(t, dir, "release", "ccee0002", "--worker", session); released.status != 0 {
+		t.Fatalf("release by the holding session: exit %d %q", released.status, released.stderr)
+	}
 	if mine := runPinned(t, dir, "claim", "ccee0002", "--worker", "clara"); mine.status != 0 {
 		t.Fatalf("claim by clara: exit %d %q", mine.status, mine.stderr)
 	}

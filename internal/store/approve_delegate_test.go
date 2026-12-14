@@ -226,6 +226,76 @@ func TestNamedAgentReservationLifecycle(t *testing.T) {
 	}
 }
 
+// A reservation names an agent, and a worker id names its agent in its first
+// segment (docs/agent-slug.md): `claude-code/<model>/<session>` claims work
+// reserved for claude-code. A worker id naming no agent or another agent is
+// refused, and release and work_ref stay bound to the exact holding id, so a
+// second session of the same agent cannot release the first one's claim.
+func TestReservedClaimReadsTheWorkersAgent(t *testing.T) {
+	store, _ := writerFixture(t, fixtureStore)
+	if result := store.WriteDelegation(DelegationRequest{ID: "1a2b3c02", Verb: VerbDelegate,
+		Kind: "agent", Mode: "research", Agent: "Claude-Code", SetAgent: true}); result.Status != MutationOK {
+		t.Fatalf("delegate = %q %v", result.Status, result.Errors)
+	}
+	for _, worker := range []string{
+		"codex/gpt-5/1",         // another agent
+		"claude-code-2/x/1",     // a longer name is another agent
+		"Claude Code",           // whitespace: not a valid worker id at all
+		"x/claude-code/1",       // the agent is the first segment, not any segment
+		"3d/claude-code/1",      // a first segment that is no agent name
+		"any/claude-opus-5/1",   // a clearing word names no agent
+		"claude-code@aerie/m/1", // not an agent name
+	} {
+		claim := store.Claim("1a2b3c02", worker, "")
+		if claim.Status == MutationOK {
+			t.Fatalf("claim by %q succeeded", worker)
+		}
+		if strings.ContainsAny(worker, " ") {
+			continue
+		}
+		if claim.Status != MutationConflict || claim.FirstError() != "reserved for Claude-Code" {
+			t.Errorf("claim by %q = %q %v", worker, claim.Status, claim.Errors)
+		}
+	}
+	holder := "claude-code/claude-opus-5/9a11d0c2"
+	if result := store.Claim("1a2b3c02", holder, ""); result.Status != MutationOK {
+		t.Fatalf("claim by %q = %q %v", holder, result.Status, result.Errors)
+	}
+	if line := delegatedLine(t, store, "1a2b3c02"); !strings.Contains(line, `"assignee":"`+holder+`"`) ||
+		!strings.Contains(line, `"agent":"Claude-Code"`) {
+		t.Fatalf("claimed line = %s", line)
+	}
+	// Release and work_ref match the holding id exactly, case included.
+	for _, other := range []string{"claude-code/claude-opus-5/other", "Claude-Code/claude-opus-5/9a11d0c2"} {
+		if result := store.SetWorkRef("1a2b3c02", "https://example.com/pr/1", other, ""); result.Status != MutationConflict {
+			t.Errorf("work_ref by %q = %q", other, result.Status)
+		}
+		if result := store.Release("1a2b3c02", other, false, ""); result.Status != MutationConflict {
+			t.Errorf("release by %q = %q", other, result.Status)
+		}
+	}
+	other := "claude-code/claude-opus-5/other"
+	if result := store.SetWorkRef("1a2b3c02", "https://example.com/pr/1", other, ""); result.Status != MutationConflict {
+		t.Errorf("work_ref by another session = %q", result.Status)
+	}
+	if result := store.Release("1a2b3c02", "claude-code", false, ""); result.Status != MutationConflict {
+		t.Errorf("release by the bare agent name = %q", result.Status)
+	}
+	if result := store.Release("1a2b3c02", other, false, ""); result.Status != MutationConflict {
+		t.Errorf("release by another session = %q", result.Status)
+	}
+	if result := store.SetWorkRef("1a2b3c02", "https://example.com/pr/1", holder, ""); result.Status != MutationOK {
+		t.Errorf("work_ref by the holder = %q %v", result.Status, result.Errors)
+	}
+	if result := store.Release("1a2b3c02", holder, false, ""); result.Status != MutationOK {
+		t.Fatalf("release by the holder = %q %v", result.Status, result.Errors)
+	}
+	// The bare agent name and any case of the segment still claim.
+	if result := store.Claim("1a2b3c02", "CLAUDE-CODE/m/2", ""); result.Status != MutationOK {
+		t.Fatalf("claim by an upper-case segment = %q %v", result.Status, result.Errors)
+	}
+}
+
 // The reservation is standing intent, like the mode: a recurring task's next
 // occurrence waits for the same named agent.
 func TestRecurrenceRollCarriesTheNamedAgent(t *testing.T) {

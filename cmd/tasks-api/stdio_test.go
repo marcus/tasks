@@ -257,11 +257,17 @@ func TestStdio(t *testing.T) {
 	if !bytes.Contains(wrong.Body, []byte(`"reserved_for":"clara"`)) {
 		t.Fatalf("reserved claim over stdio: %s", wrong.Body)
 	}
-	claimed := send(fmt.Sprintf(`{"method":"POST","path":"/api/v1/tasks/%s/claim","if_match":%q,"body":{"worker":"clara"}}`, firstID, current.ETag), 200)
-	if !bytes.Contains(claimed.Body, []byte(`"status":"claimed"`)) {
+	// Daymark mints worker ids as <agent>/<model>/<session>: the first
+	// segment is the agent the reservation is checked against.
+	if wrongAgent := send(fmt.Sprintf(`{"method":"POST","path":"/api/v1/tasks/%s/claim","if_match":%q,"body":{"worker":"wren/claude-opus-5/s1"}}`, firstID, current.ETag), 409); !bytes.Contains(wrongAgent.Body, []byte(`"reserved_for":"clara"`)) {
+		t.Fatalf("another agent's session over stdio: %s", wrongAgent.Body)
+	}
+	claimed := send(fmt.Sprintf(`{"method":"POST","path":"/api/v1/tasks/%s/claim","if_match":%q,"body":{"worker":"clara/claude-opus-5/s1"}}`, firstID, current.ETag), 200)
+	if !bytes.Contains(claimed.Body, []byte(`"status":"claimed"`)) || !bytes.Contains(claimed.Body, []byte(`"assignee":"clara/claude-opus-5/s1"`)) {
 		t.Fatalf("claim over stdio: %s", claimed.Body)
 	}
-	released := send(fmt.Sprintf(`{"method":"POST","path":"/api/v1/tasks/%s/release","if_match":%q,"body":{"worker":"clara","note":"Needs Marcus."}}`, firstID, claimed.ETag), 200)
+	send(fmt.Sprintf(`{"method":"POST","path":"/api/v1/tasks/%s/release","if_match":%q,"body":{"worker":"clara/claude-opus-5/s2"}}`, firstID, claimed.ETag), 409)
+	released := send(fmt.Sprintf(`{"method":"POST","path":"/api/v1/tasks/%s/release","if_match":%q,"body":{"worker":"clara/claude-opus-5/s1","note":"Needs Marcus."}}`, firstID, claimed.ETag), 200)
 	if !bytes.Contains(released.Body, []byte(`"status":"ready"`)) || !bytes.Contains(released.Body, []byte(`"agent":"clara"`)) {
 		t.Fatalf("release over stdio: %s", released.Body)
 	}

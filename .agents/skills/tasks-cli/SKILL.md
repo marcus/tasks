@@ -100,7 +100,7 @@ cat brief.md | tasks delegate "<ref>" implement --note-file -  # …or from stdi
 # who + mode + note are ONE write and ONE undo step; never delegate then note.
 # omitting --note keeps any existing briefing; --note off|none|"" clears it
 tasks delegate "<ref>" --note "revised brief"  # rewrite the briefing only
-tasks delegate "<ref>" research --agent clara  # reserve for one named agent; only worker "clara" may claim
+tasks delegate "<ref>" research --agent clara  # reserve for one named agent; only clara's workers (clara/...) may claim
 tasks delegate "<ref>" --agent clara           # reserved for clara, she decides how far to go (mode open)
 tasks delegate "<ref>" research --agent any    # back to the pool (none|off|pool too); omitting --agent keeps it
 tasks list --agent-ready --agent clara --json  # what is reserved for clara (--agent none: unreserved pool)
@@ -233,8 +233,9 @@ owner which Tasks version the list needs (`tasks version --json` shows
 `reads_since` for this build; a newer one is needed to use the value).
 
 A task may be reserved for one named agent (`delegation.agent`); only a worker
-whose id matches it may claim it, and a named agent reads its own queue with
-`list --agent-ready --agent <id> --json`. A task reserved for you with mode
+whose agent matches it may claim it (the agent of `clara/<model>/<session>` is
+`clara`), and a named agent reads its own queue with
+`list --agent-ready --agent <agent> --json`. A task reserved for you with mode
 `open` ("agent decides") leaves the extent to your judgment: go as far as the task plainly calls
 for, complete it only when it is genuinely finished (the "refine never
 completes" rule binds only the `refine` mode), and keep every limit `open`

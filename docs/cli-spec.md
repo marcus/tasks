@@ -810,8 +810,10 @@ The name follows a grammar of its own, `[A-Za-z][A-Za-z0-9._-]{0,63}`: no `@`,
 so a mistyped email or a context can never become an agent, and `any`, `none`,
 `off` and `pool` are reserved because they are the clearing and filter words.
 Names compare case-insensitively and are stored as written. A `ready` marker
-with `agent` can be claimed only by a worker whose id matches it
-(case-insensitively); any other worker gets `conflict: reserved for clara` (exit
+with `agent` can be claimed only by a worker whose agent, read from its id by
+the identity rule in [agent-slug.md](agent-slug.md), is that agent
+(case-insensitively): `clara` and `clara/claude-opus-5/9a11d0c2` both claim a
+task reserved for `Clara`. A worker id that names no agent or another agent gets `conflict: reserved for clara` (exit
 1; `--json` adds `"reserved_for"` with `"holder": null`). A claim keeps `agent`
 beside the claiming `assignee` as provenance, `release` returns to `ready` with
 it kept, and `undelegate` clears all of it. A `delegate` that omits `--agent`
