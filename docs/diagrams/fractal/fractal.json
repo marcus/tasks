@@ -119,7 +119,7 @@
     {
       "id": "persistence-and-invariants",
       "title": "Persistence and Invariants",
-      "description": "The shared store guards chains, follow-ups, open limits, paired restore, revisions and journal entries. Native targets use flock. WebAssembly imports locks from a host that commits the entire private mount.",
+      "description": "The shared store guards chains, follow-ups, open limits, paired restore, selected recurrence anchors, revisions and journal entries. Native targets use flock. WebAssembly imports locks from a host that commits the entire private mount.",
       "scope": "store",
       "expanded": [
         "store"

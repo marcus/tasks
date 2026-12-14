@@ -260,6 +260,12 @@ func parseCaptureArgs(args []string, proposed bool, context temporal.Context,
 				return command, flags, abort("missing value for " + arg)
 			}
 			scheduledFold, scheduledOptions.modified = value, true
+		case "--recur-anchor":
+			value, ok := need(arg)
+			if !ok || value != "scheduled" {
+				return command, flags, abort("--recur-anchor must be scheduled")
+			}
+			command.RecurAnchor = value
 		case "--recur", "--repeat":
 			value, ok := need(arg)
 			if !ok {

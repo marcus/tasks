@@ -134,6 +134,7 @@ type Fill struct {
 type RecurrenceView struct {
 	Source         string   `json:"source"`
 	Rule           string   `json:"rule"`
+	Anchor         string   `json:"recur_anchor,omitempty"`
 	Description    string   `json:"description"`
 	Next           []string `json:"next"`
 	FromCompletion bool     `json:"from_completion"`
@@ -893,7 +894,7 @@ func (p *Plan) view(current *entry, kind string) Item {
 		view.Closed = &closed
 	}
 	if item.recur != nil {
-		recurrence := &RecurrenceView{Source: item.recur.source, Rule: item.recur.cookie, Next: item.recur.next}
+		recurrence := &RecurrenceView{Source: item.recur.source, Rule: item.recur.cookie, Anchor: item.recur.anchor, Next: item.recur.next}
 		if item.recur.fromCompletion {
 			assumption := NextAssumesOnTime
 			recurrence.FromCompletion, recurrence.NextAssumption = true, &assumption

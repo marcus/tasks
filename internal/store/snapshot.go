@@ -39,6 +39,7 @@ type Item struct {
 	ScheduledTime                 json.RawMessage
 	DeadlineTime                  json.RawMessage
 	Recur                         string
+	RecurAnchor                   string
 	Lead                          string
 	LeadSkip                      string
 	Delegation                    json.RawMessage
@@ -246,6 +247,7 @@ func buildItem(parsed record.Record, source Source) Item {
 		ScheduledTime: fieldRaw(parsed, "scheduled_time"),
 		DeadlineTime:  fieldRaw(parsed, "deadline_time"),
 		Recur:         stringField(parsed, "recur"),
+		RecurAnchor:   stringField(parsed, "recur_anchor"),
 		Lead:          stringField(parsed, "lead"),
 		LeadSkip:      stringField(parsed, "lead_skip"),
 		Delegation:    fieldRaw(parsed, record.DelegationField),

@@ -209,6 +209,12 @@ func validateCommonBody(body *jsonObject, create bool, expand linkExpander) erro
 			}
 		}
 	}
+	if body.has("recur_anchor") && !body.isNull("recur_anchor") {
+		value, ok := body.text("recur_anchor")
+		if !ok || value != "scheduled" {
+			return validationError(reason("recur_anchor", "must be scheduled or null"))
+		}
+	}
 	if body.has("recurrence") && !body.isNull("recurrence") {
 		if _, isText := body.text("recurrence"); !isText {
 			return validationError(reason("recurrence", "must be text or null"))
@@ -370,6 +376,8 @@ func (s *Server) patchChanges(body *jsonObject, queries *taskquery.Queries,
 			// null or [] clears it; anything else replaces it whole.
 			items, _ := checklistInput(body.raw(key))
 			changes = append(changes, store.Change{Field: store.FieldChecklist, Value: store.ChecklistValue(items)})
+		case "recur_anchor":
+			changes = append(changes, store.Change{Field: store.FieldRecurAnchor, Value: textOrNone(body, key)})
 		case "recurrence":
 			value := store.NoValue()
 			if !body.isNull(key) {

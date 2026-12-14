@@ -4,7 +4,7 @@
     {
       "id": "cli-mutation",
       "title": "A CLI Mutation, End to End",
-      "description": "tasks done <ref>: from argv through the store transaction to a journaled, validated, atomically installed file. The rollback message shows the failure path the same transaction takes.",
+      "description": "tasks done <ref>: from argv through the store transaction to a journaled, validated, atomically installed file. A recurring task rolls its selected start or deadline anchor and preserves the paired date offset. The rollback message shows the failure path the same transaction takes.",
       "provenance": "Authored 2026-09-11 from cmd/tasks/main.go, cmd/tasks/priority.go (done, changeState, patchAndReport), cmd/tasks/mutcli.go (patchBaseline), cmd/tasks/done.go (resolveRef), cmd/tasks/list.go (ReadSnapshot), internal/store/patch.go (PatchTask, Patch), internal/store/mutation.go (commit, writeRecords, restore), internal/atomic/atomic.go, internal/check/check.go, and internal/journal/write.go (Record). Authored scenario, not a captured trace.",
       "status": "current",
       "participants": [

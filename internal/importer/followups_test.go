@@ -248,60 +248,32 @@ func TestTodoistAccountZoneIsStatedAsAnAssumption(t *testing.T) {
 	}
 }
 
-// iCalendar counts a repeat from DTSTART and moves DUE with it. Tasks rolls
-// the deadline and moves the start date with it. For most rules that is the
-// same series; where it is not, the item says so with both dates and both
-// series, and where it is the same nothing is said.
-func TestARepeatCountedFromTheStartDateIsReportedWhenItDiffers(t *testing.T) {
-	cases := []struct{ name, start, due, rule, next, loss string }{
-		{"weekdays differ", "20270104", "20270106", "FREQ=WEEKLY;BYDAY=MO", "2027-01-11,2027-01-18,2027-01-25",
-			"DTSTART 2027-01-04 and deadline 2027-01-06: deadlines 2027-01-13, 2027-01-20, 2027-01-27 counted from DTSTART, 2027-01-11, 2027-01-18, 2027-01-25 once imported"},
-		{"day of the month differs", "20270115", "20270120", "FREQ=MONTHLY;BYMONTHDAY=15", "2027-02-15,2027-03-15,2027-04-15",
-			"DTSTART 2027-01-15 and deadline 2027-01-20: deadlines 2027-02-20, 2027-03-20, 2027-04-20 counted from DTSTART, 2027-02-15, 2027-03-15, 2027-04-15 once imported"},
-		{"a plain week is the same series", "20270104", "20270106", "FREQ=WEEKLY", "2027-01-13,2027-01-20,2027-01-27", ""},
-		{"a plain day is the same series", "20270104", "20270106", "FREQ=DAILY;INTERVAL=3", "2027-01-09,2027-01-12,2027-01-15", ""},
-		{"one date is no difference", "20270104", "20270104", "FREQ=WEEKLY;BYDAY=MO", "2027-01-11,2027-01-18,2027-01-25", ""},
-	}
-	for _, test := range cases {
-		t.Run(test.name, func(t *testing.T) {
-			item := mustPreview(t, icsOf("UID:r\r\nSUMMARY:R\r\nDTSTART;VALUE=DATE:"+test.start+"\r\nDUE;VALUE=DATE:"+test.due+"\r\nRRULE:"+test.rule+"\r\n"),
-				Options{}, Library{}).Proposal.Items[0]
-			if item.Recurrence == nil || strings.Join(item.Recurrence.Next, ",") != test.next {
-				t.Fatalf("recurrence %+v losses %+v", item.Recurrence, item.Losses)
-			}
-			want := ""
-			if test.loss != "" {
-				want = "RRULE anchor=" + test.loss + " (changed)"
-			}
-			if lossLines(item.Losses) != want {
-				t.Fatalf("losses %s", lossLines(item.Losses))
-			}
-		})
-	}
-	// With only one of the two dates there is one date to count from.
-	for _, dates := range []string{"DTSTART;VALUE=DATE:20270104\r\n", "DUE;VALUE=DATE:20270106\r\n"} {
-		item := mustPreview(t, icsOf("UID:r\r\nSUMMARY:R\r\n"+dates+"RRULE:FREQ=WEEKLY;BYDAY=MO\r\n"), Options{}, Library{}).Proposal.Items[0]
-		if item.Recurrence == nil || len(item.Losses) != 0 {
-			t.Fatalf("%s: %+v %+v", dates, item.Recurrence, item.Losses)
+// Known start-date anchors survive import, including when both dates differ.
+func TestARepeatCountedFromTheStartDateIsPreserved(t *testing.T) {
+	for _, tc := range []struct{ start, due, rule, next string }{
+		{"20270104", "20270106", "FREQ=WEEKLY;BYDAY=MO", "2027-01-11,2027-01-18,2027-01-25"},
+		{"20270115", "20270120", "FREQ=MONTHLY;BYMONTHDAY=15", "2027-02-15,2027-03-15,2027-04-15"},
+		{"20270104", "20270106", "FREQ=WEEKLY", "2027-01-11,2027-01-18,2027-01-25"},
+		{"20270104", "20270106", "FREQ=DAILY;INTERVAL=3", "2027-01-07,2027-01-10,2027-01-13"},
+	} {
+		item := mustPreview(t, icsOf("UID:r\r\nSUMMARY:R\r\nDTSTART;VALUE=DATE:"+tc.start+"\r\nDUE;VALUE=DATE:"+tc.due+"\r\nRRULE:"+tc.rule+"\r\n"), Options{}, Library{}).Proposal.Items[0]
+		if item.Recurrence == nil || item.Recurrence.Anchor != "scheduled" || strings.Join(item.Recurrence.Next, ",") != tc.next || len(item.Losses) != 0 {
+			t.Fatalf("recurrence %+v losses %+v", item.Recurrence, item.Losses)
 		}
 	}
-	// Todoist repeats its DATE; with a DEADLINE as well, Tasks rolls the
-	// deadline. OmniFocus says which date it counts from.
-	todoist := mustPreview(t, []byte("TYPE,CONTENT,DATE,DEADLINE\ntask,A,every monday starting 2027-01-04,2027-01-06\n"), Options{}, Library{}).Proposal.Items[0]
-	if !strings.Contains(lossLines(todoist.Losses), "DATE anchor=DATE 2027-01-04 and deadline 2027-01-06: ") {
-		t.Fatalf("todoist: %s", lossLines(todoist.Losses))
-	}
 	paper := "- a @defer(2027-01-04) @due(2027-01-06) @repeat-rule(FREQ=WEEKLY;BYDAY=MO)"
-	if item := mustPreview(t, []byte(paper+" @repeat-anchor-date(dateToStart)\n"), Options{}, Library{}).Proposal.Items[0]; !strings.Contains(lossLines(item.Losses), "@repeat-rule anchor=@defer 2027-01-04 and deadline 2027-01-06: ") {
-		t.Fatalf("taskpaper from the defer date: %s", lossLines(item.Losses))
+	for _, source := range []string{paper + " @repeat-anchor-date(dateToStart)\n", "TYPE,CONTENT,DATE,DEADLINE\ntask,A,every monday starting 2027-01-04,2027-01-06\n"} {
+		item := mustPreview(t, []byte(source), Options{}, Library{}).Proposal.Items[0]
+		if item.Recurrence == nil || item.Recurrence.Anchor != "scheduled" || len(item.Losses) != 0 {
+			t.Fatalf("item %+v losses %+v", item.Recurrence, item.Losses)
+		}
 	}
-	if item := mustPreview(t, []byte(paper+" @repeat-anchor-date(dateDue)\n"), Options{}, Library{}).Proposal.Items[0]; len(item.Losses) != 0 {
-		t.Fatalf("taskpaper from the due date: %s", lossLines(item.Losses))
+	item := mustPreview(t, []byte(paper+" @repeat-anchor-date(dateDue)\n"), Options{}, Library{}).Proposal.Items[0]
+	if item.Recurrence == nil || item.Recurrence.Anchor != "" || len(item.Losses) != 0 {
+		t.Fatalf("deadline anchor %+v losses %+v", item.Recurrence, item.Losses)
 	}
 }
 
-// What a repeat on day 29, 30 or 31 does in a shorter month is a changed
-// value in every format, worded by what the format is known to do.
 func TestShortMonthRepeatsAreChangedValues(t *testing.T) {
 	cases := []struct{ name, format, source, cookie, reason string }{
 		{"icalendar day 31", FormatICS, string(icsOf("UID:r\r\nSUMMARY:R\r\nDUE;VALUE=DATE:20270131\r\nRRULE:FREQ=MONTHLY;BYMONTHDAY=31\r\n")), "m:31",

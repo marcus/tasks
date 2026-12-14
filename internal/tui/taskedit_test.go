@@ -74,7 +74,7 @@ func TestEditorExposesTheRubyFieldOrder(t *testing.T) {
 	for _, field := range harness.editor.Form().Fields() {
 		keys = append(keys, field.Key())
 	}
-	want := "title,priority,deferred,scheduled,deadline,recurrence,lead,contexts,tags,body,state"
+	want := "title,priority,deferred,scheduled,deadline,recurrence,recur_anchor,lead,contexts,tags,body,state"
 	if got := strings.Join(keys, ","); got != want {
 		t.Errorf("field order\n got %s\nwant %s", got, want)
 	}
@@ -664,4 +664,30 @@ func journalSteps(t *testing.T, root string) int {
 		return 0
 	}
 	return len(states) - 1
+}
+
+func TestEditorRecurrenceAnchorSelectSavesAndClears(t *testing.T) {
+	base := newModelHarness(t, harnessOptions{live: strings.Replace(fixtureStore, `"deadline":"2026-07-02"`, `"scheduled":"2026-07-01","deadline":"2026-07-02","recur":".+1w"`, 1)})
+	base.selectRowByID(fixFlight)
+	base.model.StartTaskEdit("recur_anchor")
+	h := &editorHarness{modelHarness: base, editor: base.model.TaskEditor()}
+	if h.editor == nil {
+		t.Fatal("editor did not open")
+	}
+	h.editor.Form().SetValue("recur_anchor", "scheduled", termform.Event{})
+	outcome := h.editor.Save()
+	if outcome.Status != EditorSaved {
+		t.Fatalf("save: %+v", outcome)
+	}
+	h.model.processEditorOutcome(outcome)
+	if !strings.Contains(h.line(fixFlight), `"recur_anchor":"scheduled"`) {
+		t.Fatal(h.line(fixFlight))
+	}
+	h.editor.Form().SetValue("recur_anchor", nil, termform.Event{})
+	if got := h.editor.Save(); got.Status != EditorSaved {
+		t.Fatalf("clear: %+v", got)
+	}
+	if strings.Contains(h.line(fixFlight), `"recur_anchor"`) {
+		t.Fatal(h.line(fixFlight))
+	}
 }

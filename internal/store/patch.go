@@ -135,6 +135,8 @@ const (
 	FieldDeadline PatchField = "deadline"
 	// FieldRecurrence sets or clears the recurrence cookie.
 	FieldRecurrence PatchField = "recurrence"
+	// FieldRecurAnchor selects the start date as the recurrence anchor.
+	FieldRecurAnchor PatchField = "recur_anchor"
 	// FieldLead sets or clears the lead-time window.
 	FieldLead PatchField = "lead"
 	// FieldContexts replaces the @context slice of the tag list.
@@ -190,6 +192,8 @@ func fieldBaseline(records []record.Record, index int, field PatchField) (string
 		return temporalExpectation(parsed, "deadline"), nil
 	case FieldRecurrence:
 		return parsed.String("recur"), nil
+	case FieldRecurAnchor:
+		return parsed.String("recur_anchor"), nil
 	case FieldLead:
 		return parsed.String("lead"), nil
 	case FieldContexts:
@@ -247,6 +251,7 @@ func fieldBaseline(records []record.Record, index int, field PatchField) (string
 			jsonString(temporalExpectation(parsed, "scheduled")),
 			jsonString(temporalExpectation(parsed, "deadline")),
 			jsonString(parsed.String("recur")),
+			jsonString(parsed.String("recur_anchor")),
 		)), nil
 	}
 	return "", errUnknownField
@@ -340,6 +345,8 @@ type patchContext struct {
 	// instant, and without one it falls back to comparing calendar days, which
 	// is the whole of the difference Ruby's `temporal_context:` default makes.
 	explicit bool
+	// A changeset checks reachability after its recurrence and anchor both land.
+	changesRecurAnchor bool
 	// allowProposedAncestor waives the "accepted work cannot remain under a
 	// proposed task" rule. ONLY an approval sets it, and only because a
 	// proposal tree is decided leaves-first: the child is approved while its
@@ -605,6 +612,7 @@ func clearDatelessIntent(target *record.Record) {
 		return
 	}
 	target.Delete("recur")
+	target.Delete("recur_anchor")
 	target.Delete("lead")
 }
 
@@ -700,21 +708,42 @@ func patchRecurrence(records []record.Record, index int, value PatchValue, conte
 	}
 	if value.off() {
 		target.Delete("recur")
+		target.Delete("recur_anchor")
 		return patchOK(*target)
 	}
 	if value.kind != kindText || !recur.Cookie(value.text) {
 		return patchInvalid("invalid recurrence cookie")
 	}
-	anchor, hasAnchor := storedDate(*target, "deadline")
-	if !hasAnchor {
-		anchor, hasAnchor = storedDate(*target, "scheduled")
-	}
-	if hasAnchor {
+	anchor, hasAnchor := storedDate(*target, recurrenceAnchorField(*target))
+	if hasAnchor && !context.changesRecurAnchor {
 		if reason := unreachableRecurrence(value.text, anchor, context.today); reason != "" {
 			return patchInvalid(reason)
 		}
 	}
 	target.SetString("recur", value.text)
+	return patchOK(*target)
+}
+
+func patchRecurAnchor(records []record.Record, index int, value PatchValue, context patchContext) patchOutcome {
+	target := &records[index]
+	if value.off() {
+		target.Delete("recur_anchor")
+	} else {
+		if value.kind != kindText || value.text != "scheduled" {
+			return patchInvalid("recur_anchor must be scheduled or cleared")
+		}
+		if !target.Truthy("recur") {
+			return patchInvalid("recur_anchor requires recur")
+		}
+		target.SetString("recur_anchor", "scheduled")
+	}
+	if cookie := target.String("recur"); cookie != "" {
+		if anchor, ok := storedDate(*target, recurrenceAnchorField(*target)); ok {
+			if reason := unreachableRecurrence(cookie, anchor, context.today); reason != "" {
+				return patchInvalid(reason)
+			}
+		}
+	}
 	return patchOK(*target)
 }
 
@@ -850,37 +879,32 @@ func advanceRecurrence(records []record.Record, index int, context patchContext)
 		return patchInvalid("recurrence requires a valid date")
 	}
 
-	if hasDeadline {
-		stamp, _ := temporalFromRecord(*target, "deadline")
-		offset := 0
-		if hasScheduled {
-			offset = scheduled.Sub(deadline)
-		}
-		veto := func(candidate temporal.Date) bool {
-			if !hasScheduled {
-				return true
-			}
-			return temporalCandidateValid(*target, "scheduled", candidate.AddDays(offset), context.temporal)
-		}
-		next, err := recur.NextTemporalDate(cookie, stamp, recur.Deadline, context.temporal, veto)
-		if err != nil {
-			return patchInvalid(err.Error())
-		}
-		if target.Truthy("scheduled") {
-			if !hasScheduled {
-				return patchInvalid("recurrence requires a valid date")
-			}
-			target.SetString("scheduled", scheduled.AddDays(next.Sub(deadline)).ISO())
-		}
-		target.SetString("deadline", next.ISO())
-	} else {
-		stamp, _ := temporalFromRecord(*target, "scheduled")
-		next, err := recur.NextTemporalDate(cookie, stamp, recur.Scheduled, context.temporal, nil)
-		if err != nil {
-			return patchInvalid(err.Error())
-		}
-		target.SetString("scheduled", next.ISO())
+	anchorField := recurrenceAnchorField(*target)
+	pairedField := "scheduled"
+	anchor, paired, hasPaired := deadline, scheduled, hasScheduled
+	kind := recur.Deadline
+	if anchorField == "scheduled" {
+		pairedField = "deadline"
+		anchor, paired, hasPaired = scheduled, deadline, hasDeadline
+		kind = recur.Scheduled
 	}
+	stamp, _ := temporalFromRecord(*target, anchorField)
+	offset := paired.Sub(anchor)
+	veto := func(candidate temporal.Date) bool {
+		if !hasPaired {
+			return true
+		}
+		date := candidate.AddDays(offset)
+		return validISODate(date.ISO()) && temporalCandidateValid(*target, pairedField, date, context.temporal)
+	}
+	next, err := recur.NextTemporalDate(cookie, stamp, kind, context.temporal, veto)
+	if err != nil {
+		return patchInvalid(err.Error())
+	}
+	if hasPaired {
+		target.SetString(pairedField, next.AddDays(offset).ISO())
+	}
+	target.SetString(anchorField, next.ISO())
 
 	target.SetOptional("tags", record.RawStrings(withoutTag(semanticTags(*target), DeferTag)))
 	// The roll moved the anchor, so any occurrence released early is history
@@ -996,7 +1020,7 @@ func (s *Store) PatchTask(id string, field PatchField, value string, expected st
 func stringPatchValue(field PatchField, value string) PatchValue {
 	if value == "" {
 		switch field {
-		case FieldPriority, FieldRecurrence, FieldLead, FieldScheduled, FieldDeadline, FieldDateClear:
+		case FieldPriority, FieldRecurrence, FieldRecurAnchor, FieldLead, FieldScheduled, FieldDeadline, FieldDateClear:
 			return NoValue()
 		}
 	}
@@ -1027,7 +1051,7 @@ func (s *Store) PatchesField(field PatchField) bool { return patchableFields[fie
 // patchableFields is every field applyFieldPatch can actually write.
 var patchableFields = map[PatchField]bool{
 	FieldTitle: true, FieldPriority: true, FieldDeferred: true, FieldScheduled: true,
-	FieldDeadline: true, FieldRecurrence: true, FieldLead: true, FieldContexts: true,
+	FieldDeadline: true, FieldRecurrence: true, FieldRecurAnchor: true, FieldLead: true, FieldContexts: true,
 	FieldTags: true, FieldBody: true, FieldState: true, FieldLocation: true,
 	FieldLinks: true, FieldChecklist: true, FieldFlow: true, FieldWeatherReady: true,
 	FieldTagDelta: true, FieldActivate: true, FieldDateClear: true, FieldBodyAppend: true,
@@ -1217,6 +1241,8 @@ func (s *Store) applyFieldPatch(working *[]record.Record, index int, field Patch
 		return patchDate(records, index, value, "deadline")
 	case FieldDateClear:
 		return patchDateClear(records, index, value)
+	case FieldRecurAnchor:
+		return patchRecurAnchor(records, index, value, context)
 	case FieldRecurrence:
 		return patchRecurrence(records, index, value, context)
 	case FieldLead:

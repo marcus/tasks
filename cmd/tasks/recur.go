@@ -14,7 +14,7 @@ import (
 	"fmt"
 )
 
-const recurUsage = `usage: tasks recur <ref> [<schedule>] [--from schedule|completion] [--on <date>]
+const recurUsage = `usage: tasks recur <ref> [<schedule>] [--from schedule|completion] [--anchor scheduled|deadline] [--on <date>]
        tasks recur <ref> [--count N] [--json]              preview the next occurrences
        tasks recur --explain "<schedule>" [--count N] [--json]`
 
@@ -34,7 +34,14 @@ func (s *surfaceContext) recurCommand(args []string) int {
 	if refusal := s.refuseUnsupportedSchema(args, "recur"); refusal != 0 {
 		return refusal
 	}
-	from, remaining, _, status := takeFlagValue(args, "--from")
+	anchor, remaining, hasAnchorFlag, status := takeFlagValue(args, "--anchor")
+	if status != 0 {
+		return status
+	}
+	if hasAnchorFlag && anchor != "scheduled" && anchor != "deadline" {
+		return abort("--anchor must be scheduled or deadline")
+	}
+	from, remaining, _, status := takeFlagValue(remaining, "--from")
 	if status != 0 {
 		return status
 	}
@@ -72,7 +79,7 @@ func (s *surfaceContext) recurCommand(args []string) int {
 
 	// `--explain` never touches the store: it parses, renders, and projects.
 	if flags["--explain"] {
-		if from != "" || hasOn || flags["--dry-run"] {
+		if from != "" || hasOn || hasAnchorFlag || flags["--dry-run"] {
 			return abort("--explain previews a schedule, not a task — drop --from/--on/--dry-run")
 		}
 		input := joinPositional(rest)
@@ -105,7 +112,7 @@ func (s *surfaceContext) recurCommand(args []string) int {
 
 	// No schedule argument: a read-only preview of the schedule already stored.
 	if input == "" {
-		if from != "" || hasOn || flags["--dry-run"] {
+		if from != "" || hasOn || hasAnchorFlag || flags["--dry-run"] {
 			return abort("`tasks recur <ref>` with no schedule is read-only — pass a schedule to set one")
 		}
 		return recurPreview(queries, item, defaultCount(count, hasCount), flags["--json"], today)
@@ -151,6 +158,9 @@ func (s *surfaceContext) recurCommand(args []string) int {
 	// Clearing recurrence from a task that has no date (so cannot be recurring)
 	// is a harmless no-op, not an error.
 	noopOff := off && !hasDate
+	if off && hasAnchorFlag {
+		return abort("--anchor requires a repeat schedule")
+	}
 
 	if flags["--dry-run"] {
 		description := "set recurrence " + cookie + " (" + recurSummary(cookie) + ")"
@@ -159,6 +169,9 @@ func (s *surfaceContext) recurCommand(args []string) int {
 			description = "leave unchanged (no recurrence set)"
 		case off:
 			description = "clear recurrence"
+		}
+		if hasAnchorFlag {
+			description += ", repeat from " + anchor
 		}
 		if hasOn && !hasDate {
 			description += ", seeding DEADLINE <" + onDate.ISO() + ">"
@@ -190,7 +203,7 @@ func (s *surfaceContext) recurCommand(args []string) int {
 					continue
 				}
 				next = fresh.Deadline
-				if next == "" {
+				if next == "" || (fresh.RecurAnchor == "scheduled" && fresh.Scheduled != "") {
 					next = fresh.Scheduled
 				}
 				break
@@ -219,15 +232,19 @@ func (s *surfaceContext) recurCommand(args []string) int {
 	if !off {
 		value = store.TextValue(cookie)
 	}
-	if hasOn && !hasDate {
-		// Seed and schedule land in ONE checked transaction: the store applies
-		// dates before recurrence, so the satisfiability guard anchors on the
-		// new deadline, a refusal leaves the file untouched, and success is one
-		// undo rather than two.
-		return s.changesetAndReport(args, item, []store.Change{
-			{Field: store.FieldDeadline, Value: store.TemporalValue(temporal.Value{Date: onDate})},
-			{Field: store.FieldRecurrence, Value: value},
-		}, "recur "+cookie+" + deadline "+onDate.ISO()+": "+item.Title,
+	if (hasOn && !hasDate) || hasAnchorFlag {
+		changes := []store.Change{{Field: store.FieldRecurrence, Value: value}}
+		if hasOn && !hasDate {
+			changes = append(changes, store.Change{Field: store.FieldDeadline, Value: store.TemporalValue(temporal.Value{Date: onDate})})
+		}
+		if hasAnchorFlag {
+			anchorValue := store.NoValue()
+			if anchor == "scheduled" {
+				anchorValue = store.TextValue(anchor)
+			}
+			changes = append(changes, store.Change{Field: store.FieldRecurAnchor, Value: anchorValue})
+		}
+		return s.changesetAndReport(args, item, changes, label,
 			"recur", summary, flags["--json"], report)
 	}
 	return s.patchValueReporting(args, item, store.FieldRecurrence, value, label,
@@ -279,7 +296,7 @@ func recurPreview(queries *taskquery.Queries, item store.Item, count int, asJSON
 
 	cookie := strings.TrimSpace(item.Recur)
 	anchorText := item.Deadline
-	if anchorText == "" {
+	if anchorText == "" || (item.RecurAnchor == "scheduled" && item.Scheduled != "") {
 		anchorText = item.Scheduled
 	}
 	anchor, hasAnchor := temporal.ParseDate(anchorText)
@@ -310,6 +327,7 @@ func recurPreview(queries *taskquery.Queries, item store.Item, count int, asJSON
 		w.KeyInt("line", item.Line)
 		w.KeyStr("title", item.Title)
 		w.KeyStrOrNull("recur", cookie)
+		w.KeyStrOrNull("recur_anchor", item.RecurAnchor)
 		human := ""
 		if cookie != "" {
 			human = recurSummary(cookie)

@@ -141,8 +141,9 @@ type CreateCommand struct {
 	// intents ABOUT a date, and both are validated here against the dates this
 	// very create is about to write — a create that would need an immediate
 	// repair is a create that should have been refused.
-	Recurrence string
-	Lead       string
+	Recurrence  string
+	RecurAnchor string
+	Lead        string
 	// Links are the formal links the new task is born with, in the order the
 	// caller supplied them. They are validated by the same rules a `links`
 	// patch goes through and written in the SAME transaction, so a context URL
@@ -212,6 +213,7 @@ type createAttributes struct {
 	deadline     temporal.Value
 	hasDeadline  bool
 	recurrence   string
+	recurAnchor  string
 	lead         string
 	links        []links.FormalLink
 	checklist    []checklist.Item
@@ -243,6 +245,12 @@ func normalizeCreate(command CreateCommand, today string) (createAttributes, []s
 	if recurrence != "" && !recur.Cookie(recurrence) {
 		errors = append(errors, "invalid recurrence cookie")
 		recurrence = ""
+	}
+	if command.RecurAnchor != "" && command.RecurAnchor != "scheduled" {
+		errors = append(errors, "recur_anchor must be scheduled or omitted")
+	}
+	if command.RecurAnchor != "" && recurrence == "" {
+		errors = append(errors, "recur_anchor requires recur")
 	}
 	span := command.Lead
 	if span != "" && !lead.Span(span) {
@@ -280,10 +288,9 @@ func normalizeCreate(command CreateCommand, today string) (createAttributes, []s
 		errors = append(errors, "can't set recurrence on a "+state+" task")
 	}
 	if recurrence != "" && dayOK {
-		// Completion rolls the DEADLINE when both dates exist, so that is the
-		// stamp the schedule has to be reachable from.
+		// The schedule must be reachable from the selected anchor.
 		anchor := scheduled.Date
-		if hasDeadline {
+		if hasDeadline && (command.RecurAnchor != "scheduled" || !hasScheduled) {
 			anchor = deadline.Date
 		}
 		if hasScheduled || hasDeadline {
@@ -307,7 +314,7 @@ func normalizeCreate(command CreateCommand, today string) (createAttributes, []s
 		project: command.Project, parentID: command.ParentID, notes: command.Notes,
 		scheduled: scheduled, hasScheduled: hasScheduled,
 		deadline: deadline, hasDeadline: hasDeadline,
-		recurrence: recurrence, lead: span,
+		recurrence: recurrence, recurAnchor: command.RecurAnchor, lead: span,
 		links:     append([]links.FormalLink(nil), command.Links...),
 		checklist: append([]checklist.Item(nil), command.Checklist...),
 	}, errors
@@ -452,6 +459,9 @@ func (s *Store) planCreateTask(records []record.Record, attributes createAttribu
 	}
 	if attributes.recurrence != "" {
 		fresh.SetString("recur", attributes.recurrence)
+		if attributes.recurAnchor != "" {
+			fresh.SetString("recur_anchor", attributes.recurAnchor)
+		}
 	}
 	if attributes.lead != "" {
 		fresh.SetString("lead", attributes.lead)
@@ -599,17 +609,23 @@ func patchState(records []record.Record, index int, value PatchValue, context pa
 
 // ActionRecurrenceAdvanced is the summary action of a DONE that rolled a
 // recurring task forward instead of closing it. The summary's From and To are
-// the anchor date before and after the roll — the deadline when the task has
-// one, else the available-from date, which is the store's own precedence — so a
+// the selected anchor date before and after the roll, so a
 // surface can say where the task went without comparing snapshots.
 const ActionRecurrenceAdvanced = "recurrence_advanced"
 
 // recurrenceAnchor is the date a roll moves, as stored.
 func recurrenceAnchor(target record.Record) string {
-	if deadline := target.String("deadline"); deadline != "" {
-		return deadline
+	return target.String(recurrenceAnchorField(target))
+}
+
+func recurrenceAnchorField(target record.Record) string {
+	if target.String("recur_anchor") == "scheduled" && target.Truthy("scheduled") {
+		return "scheduled"
 	}
-	return target.String("scheduled")
+	if target.Truthy("deadline") {
+		return "deadline"
+	}
+	return "scheduled"
 }
 
 // rollDelegationForward re-arms a marker onto the next occurrence: a human
@@ -674,6 +690,7 @@ func closeOpenDescendants(records []record.Record, index int, today string) []st
 		records[position].SetString("closed", today)
 		records[position].SetOptional("tags", record.RawStrings(withoutTag(semanticTags(records[position]), DeferTag)))
 		records[position].Delete("recur")
+		records[position].Delete("recur_anchor")
 		settleDelegationOnClose(&records[position])
 		touched = append(touched, records[position].String("id"))
 	}

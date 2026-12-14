@@ -270,6 +270,7 @@ func (c *resourceContext) writeTask(w *jsonout.Writer, item store.Item) {
 		w.Null()
 	}
 	w.KeyStrOrNull("recurrence", item.Recur)
+	w.KeyStrOrNull("recur_anchor", item.RecurAnchor)
 	w.Key("recurrence_human")
 	if human := recur.Humanize(item.Recur); item.Recur != "" && human != nil {
 		w.Str(*human)

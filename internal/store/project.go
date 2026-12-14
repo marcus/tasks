@@ -494,6 +494,7 @@ func closeOpenDescendantsWithState(records []record.Record, index int, today, st
 		records[position].SetString("closed", today)
 		records[position].SetOptional("tags", record.RawStrings(withoutTag(semanticTags(records[position]), DeferTag)))
 		records[position].Delete("recur")
+		records[position].Delete("recur_anchor")
 		settleDelegationOnClose(&records[position])
 		touched = append(touched, records[position].String("id"))
 	}

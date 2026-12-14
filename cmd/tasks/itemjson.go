@@ -74,6 +74,7 @@ func writeItemJSONWith(w *jsonout.Writer, queries *taskquery.Queries, item store
 	writeAPITime(w, queries, deadline, hasDeadline)
 
 	w.KeyStrOrNull("recur", item.Recur)
+	w.KeyStrOrNull("recur_anchor", item.RecurAnchor)
 	w.Key("recur_human")
 	if item.Recur == "" {
 		w.Null()

@@ -33,14 +33,14 @@ import (
 // createFields is App::CREATE_FIELDS.
 var createFields = []string{
 	"title", "priority", "tags", "contexts", "deferred", "scheduled", "scheduled_time",
-	"deadline", "deadline_time", "state", "project", "parent_id", "recurrence", "lead",
+	"deadline", "deadline_time", "state", "project", "parent_id", "recurrence", "recur_anchor", "lead",
 	"body", "apply_host_context", "links", "checklist",
 }
 
 // patchFields is App::PATCH_FIELDS.
 var patchFields = []string{
 	"title", "priority", "body", "formal_links", "contexts", "tags", "deferred", "scheduled", "scheduled_time",
-	"deadline", "deadline_time", "recurrence", "lead", "parent_id", "placement", "state", "checklist",
+	"deadline", "deadline_time", "recurrence", "recur_anchor", "lead", "parent_id", "placement", "state", "checklist",
 }
 
 var placementFields = []string{"parent_id", "before_id", "store_revision"}
@@ -171,6 +171,9 @@ func (s *Server) createCommand(body *jsonObject) (application.CreateCommand, err
 		} else {
 			command.DeadlineValue = &value
 		}
+	}
+	if body.has("recur_anchor") && !body.isNull("recur_anchor") {
+		command.RecurAnchor, _ = body.text("recur_anchor")
 	}
 	if body.has("recurrence") && !body.isNull("recurrence") {
 		canonical, err := normalizeRecurrence(body, false)

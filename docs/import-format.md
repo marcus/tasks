@@ -744,7 +744,8 @@ at most 1,000 entries and one rule object at most 4,096 bytes.
 | `cancelled` | boolean | CANCELLED, on `completed_at`'s day; on a project, the section is stamped CANCELLED as `project drop` does. Not with `completed`; not on a heading or an area |
 | `unfiled` | boolean | a top-level task filed at the library root as TODO instead of Inbox, as Things' Anytime or Someday to-dos with no area. Not with `list` |
 | `someday` | boolean | On Hold (the `defer` marker) for an open task, as Things' Someday. Not with `completed` or `cancelled`; not on a project |
-| `recurrence` | array of rule objects | a repeat, where exact, counted from `due` when the item has one and from `start` otherwise. More than one rule is a loss |
+| `recurrence` | array of rule objects | a repeat, where exact, counted from `due` when the item has one and from `start` otherwise, unless `recur_anchor` selects the start. More than one rule is a loss |
+| `recur_anchor` | `"scheduled"` | count the repeat from `start` when present, keeping the deadline offset; requires `recurrence`. Omit for the default deadline anchor |
 | `children` | array of items | subtasks, or the tasks of a project. A project cannot sit under a task |
 | `checklist` | array of `{title, completed?, cancelled?, note?}` entries and `{heading}` headings | the task's own checklist ([ADR 0018](adr/0018-structured-checklists.md)): `completed` becomes `done`, a heading groups the entries after it |
 | `alarms` | array of alarm objects | reported as lost (`alarm`): alarms are not imported |

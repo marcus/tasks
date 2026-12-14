@@ -29,15 +29,16 @@ type EditSnapshot struct {
 	Deferred bool
 	// Scheduled and Deadline are nil when the task has no such date. A nil is
 	// meaningfully different from a zero date: it means "clear this".
-	Scheduled  *temporal.Value
-	Deadline   *temporal.Value
-	Recurrence string
-	Lead       string
-	Contexts   []string
-	Tags       []string
-	Body       string
-	State      string
-	Closed     string
+	Scheduled   *temporal.Value
+	Deadline    *temporal.Value
+	Recurrence  string
+	RecurAnchor string
+	Lead        string
+	Contexts    []string
+	Tags        []string
+	Body        string
+	State       string
+	Closed      string
 	// SubtreeIDs is the task and its descendants, in document order, so a
 	// completion confirmation can say how many tasks ride along.
 	SubtreeIDs []string
@@ -49,22 +50,23 @@ type EditSnapshot struct {
 // shows them.
 var editFields = []string{
 	"title", "priority", "deferred", "scheduled", "deadline",
-	"recurrence", "lead", "contexts", "tags", "body", "state",
+	"recurrence", "recur_anchor", "lead", "contexts", "tags", "body", "state",
 }
 
 // patchFieldFor maps an editor field name onto the store's patch vocabulary.
 var patchFieldFor = map[string]store.PatchField{
-	"title":      store.FieldTitle,
-	"priority":   store.FieldPriority,
-	"deferred":   store.FieldDeferred,
-	"scheduled":  store.FieldScheduled,
-	"deadline":   store.FieldDeadline,
-	"recurrence": store.FieldRecurrence,
-	"lead":       store.FieldLead,
-	"contexts":   store.FieldContexts,
-	"tags":       store.FieldTags,
-	"body":       store.FieldBody,
-	"state":      store.FieldState,
+	"title":        store.FieldTitle,
+	"priority":     store.FieldPriority,
+	"deferred":     store.FieldDeferred,
+	"scheduled":    store.FieldScheduled,
+	"deadline":     store.FieldDeadline,
+	"recurrence":   store.FieldRecurrence,
+	"recur_anchor": store.FieldRecurAnchor,
+	"lead":         store.FieldLead,
+	"contexts":     store.FieldContexts,
+	"tags":         store.FieldTags,
+	"body":         store.FieldBody,
+	"state":        store.FieldState,
 }
 
 // NewEditSnapshot builds a snapshot for one task from a live read model, or
@@ -79,19 +81,20 @@ func NewEditSnapshot(app *application.Application, read *application.ReadModel, 
 	}
 	queries := read.Queries()
 	snapshot := &EditSnapshot{
-		ID:         item.ID,
-		Title:      item.Title,
-		Priority:   item.Priority,
-		Deferred:   containsString(item.AllTags, store.DeferTag),
-		Recurrence: item.Recur,
-		Lead:       item.Lead,
-		Contexts:   append([]string{}, item.Contexts...),
-		Tags:       append([]string{}, item.Tags...),
-		Body:       strings.Join(queries.Body(item), "\n"),
-		State:      item.State,
-		Closed:     item.Closed,
-		SubtreeIDs: subtreeIDs(queries, item),
-		baselines:  map[string]string{},
+		ID:          item.ID,
+		Title:       item.Title,
+		Priority:    item.Priority,
+		Deferred:    containsString(item.AllTags, store.DeferTag),
+		Recurrence:  item.Recur,
+		RecurAnchor: item.RecurAnchor,
+		Lead:        item.Lead,
+		Contexts:    append([]string{}, item.Contexts...),
+		Tags:        append([]string{}, item.Tags...),
+		Body:        strings.Join(queries.Body(item), "\n"),
+		State:       item.State,
+		Closed:      item.Closed,
+		SubtreeIDs:  subtreeIDs(queries, item),
+		baselines:   map[string]string{},
 	}
 	if value, present := queries.ScheduledValue(item); present {
 		snapshot.Scheduled = &value
@@ -142,6 +145,11 @@ func (s *EditSnapshot) Value(field string) any {
 		return s.Deadline
 	case "recurrence":
 		return s.Recurrence
+	case "recur_anchor":
+		if s.RecurAnchor == "" {
+			return nil
+		}
+		return s.RecurAnchor
 	case "lead":
 		return s.Lead
 	case "contexts":

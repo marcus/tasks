@@ -285,6 +285,7 @@ type ColumnMapping struct {
 type recurrence struct {
 	source string
 	cookie string
+	anchor string
 	// next is the dates the engine rolls the stored date to, worked out once.
 	next []string
 	// fromCompletion marks a repeat counted from the day the task is done,
