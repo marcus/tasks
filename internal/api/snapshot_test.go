@@ -134,3 +134,54 @@ func TestSnapshotOptionsAndTime(t *testing.T) {
 	h.writeStore("{broken\n")
 	assertError(t, h.get("/api/v1/snapshot"), 503, "store_invalid")
 }
+
+// closed=none drops finished work a refresh never draws, but keeps what
+// holds the tree together and every task a view names (daymark GH #12).
+func TestSnapshotWithoutClosedWork(t *testing.T) {
+	const (
+		doneParent = "cccc1001" // closed, with an open child: kept as an ancestor
+		openChild  = "cccc1002"
+		doneLeaf   = "cccc1003" // closed child of an open task: kept
+		doneTree   = "cccc1004" // closed, closed children only: dropped
+		doneTwig   = "cccc1005"
+		cancelled  = "cccc1006"
+	)
+	live := strings.Replace(fixtureOrg, `{"type":"section","id":"aaaa0009"`, `{"type":"task","id":"cccc1001","parent":"aaaa0003","state":"DONE","title":"Done parent","closed":"2026-07-01"}
+{"type":"task","id":"cccc1002","parent":"cccc1001","state":"TODO","title":"Still open"}
+{"type":"task","id":"cccc1004","parent":"aaaa0003","state":"DONE","title":"Done tree","closed":"2026-07-11"}
+{"type":"task","id":"cccc1005","parent":"cccc1004","state":"DONE","title":"Done twig","closed":"2026-07-11"}
+{"type":"section","id":"aaaa0009"`, 1)
+	live = strings.Replace(live, `"title":"Grandchild"}`, `"title":"Grandchild"}
+{"type":"task","id":"cccc1003","parent":"aaaa0005","state":"DONE","title":"Done subtask","closed":"2026-07-10"}`, 1)
+	live = strings.Replace(live, `"title":"Water the plants","tags":["@home","defer"]}`, `"title":"Water the plants","tags":["@home","defer"]}
+{"type":"task","id":"cccc1006","parent":"aaaa0009","state":"CANCELLED","title":"Dropped","closed":"2026-07-12"}`, 1)
+	h := newHarnessWith(t, live, fixtureArchive, "")
+	full := h.get("/api/v1/snapshot")
+	assertStatus(t, full, 200)
+	if !reflect.DeepEqual(h.get("/api/v1/snapshot?closed=all").dig("data"), full.dig("data")) {
+		t.Fatal("closed=all must equal the default")
+	}
+	open := h.get("/api/v1/snapshot?closed=none")
+	assertStatus(t, open, 200)
+	assertStrings(t, taskIDsOf(open), []string{fixGarden, fixFlight, fixPR, fixChild, fixGrand, doneLeaf, fixEval, fixTravel, doneParent, openChild, fixPlants}, "open file order")
+	resources := map[string]any{}
+	for _, entry := range full.dig("data", "tasks").([]any) {
+		resources[entry.(map[string]any)["id"].(string)] = entry
+	}
+	for _, entry := range open.dig("data", "tasks").([]any) {
+		if !reflect.DeepEqual(entry, resources[entry.(map[string]any)["id"].(string)]) {
+			t.Fatalf("closed=none changed a resource: %v", entry)
+		}
+	}
+	for _, key := range []string{"views", "sections", "projects", "closed_counts", "meta_etag"} {
+		if !reflect.DeepEqual(open.dig("data", key), full.dig("data", key)) {
+			t.Errorf("closed=none changed %s", key)
+		}
+	}
+	want := map[string]any{fixWork: float64(5), fixHome: float64(1)}
+	if counts := open.dig("data", "closed_counts"); !reflect.DeepEqual(counts, want) {
+		t.Fatalf("closed_counts = %v, want %v", counts, want)
+	}
+	bad := h.get("/api/v1/snapshot?closed=recent")
+	assertStatus(t, bad, 422)
+}

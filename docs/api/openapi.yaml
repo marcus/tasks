@@ -204,6 +204,7 @@ paths:
                         flows: true
                         import: true
                         area_projects: true
+                        snapshot_closed: true
                     meta:
                       store_revision: "s1.6f2a9c0b"
         "503":
@@ -226,6 +227,14 @@ paths:
         closed projects. Pass archive=true for a separate set of archived
         tasks and sections. Keep each source’s id index separate.
 
+        Pass closed=none for everyday refreshes: tasks then holds open work
+        and proposals, plus only the closed tasks needed to draw them (every
+        task a view names, a closed ancestor of a returned task, and a closed
+        child of a returned open task). closed_counts counts closed live
+        tasks per section either way, so project progress needs no closed
+        rows. Load closed=all (the default) only for views that list closed
+        work, such as a logbook or search over finished tasks.
+
         For a change check, send the returned data.meta_etag to GET /meta
         as a quoted If-None-Match or as the raw if_none_match value over
         stdio. Refresh date-sensitive views when the clock advances even on
@@ -236,6 +245,14 @@ paths:
           in: query
           description: Include both archive arrays, empty if the archive is absent.
           schema: { type: boolean, default: false }
+        - name: closed
+          in: query
+          description: |
+            all returns every live task. none leaves out closed tasks except
+            those a view names, closed ancestors of returned tasks, and closed
+            children of returned open tasks. Views, sections, projects,
+            closed_counts and meta_etag are the same either way.
+          schema: { type: string, enum: [all, none], default: all }
       responses:
         "200":
           description: All projections describe the same checked file pair and local date.
@@ -5412,6 +5429,9 @@ components:
                 A section with `"role":"project"` under an area lists and
                 resolves as a project with that area as `parent_id`. Create or
                 place area projects only when this is true.
+            snapshot_closed:
+              type: boolean
+              description: "`GET /snapshot` accepts `closed=none` and returns `closed_counts`."
 
     ImportRequest:
       type: object
@@ -6138,7 +6158,7 @@ components:
     LibrarySnapshot:
       type: object
       additionalProperties: false
-      required: [today, timezone, time_format, delegation_modes, meta_etag, tasks, sections, projects, views]
+      required: [today, timezone, time_format, delegation_modes, meta_etag, tasks, closed_counts, sections, projects, views]
       dependentRequired:
         archive: [archive_sections]
         archive_sections: [archive]
@@ -6151,6 +6171,13 @@ components:
           type: string
           description: Opaque unquoted token for conditional GET /meta polls.
         tasks: { type: array, items: { $ref: "#/components/schemas/Task" } }
+        closed_counts:
+          type: object
+          description: |
+            Closed (DONE or CANCELLED) live tasks per section, keyed by the
+            section id a task resource reports as section_id. Sections
+            without closed tasks are absent. Independent of closed=.
+          additionalProperties: { type: integer, minimum: 1 }
         sections: { type: array, items: { $ref: "#/components/schemas/Section" } }
         projects: { type: array, items: { $ref: "#/components/schemas/Project" } }
         views:

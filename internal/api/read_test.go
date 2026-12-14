@@ -101,12 +101,13 @@ func TestAdvertisedCapabilitiesAreReallyRouted(t *testing.T) {
 
 	// The read routes answer 200 over the fixture.
 	for capability, path := range map[string]string{
-		"snapshot":     "/api/v1/snapshot",
-		"projects":     "/api/v1/projects",
-		"views":        "/api/v1/views/agenda",
-		"outline":      "/api/v1/views/outline",
-		"date_parse":   "/api/v1/dates/parse?input=tomorrow",
-		"lead_explain": "/api/v1/lead/explain?input=3d&anchor=2026-11-01",
+		"snapshot":        "/api/v1/snapshot",
+		"snapshot_closed": "/api/v1/snapshot?closed=none",
+		"projects":        "/api/v1/projects",
+		"views":           "/api/v1/views/agenda",
+		"outline":         "/api/v1/views/outline",
+		"date_parse":      "/api/v1/dates/parse?input=tomorrow",
+		"lead_explain":    "/api/v1/lead/explain?input=3d&anchor=2026-11-01",
 	} {
 		assertStatus(t, h.get(path), 200)
 		if capabilities[capability] != true {
@@ -148,7 +149,7 @@ func TestAdvertisedCapabilitiesAreReallyRouted(t *testing.T) {
 		"undo": true, "redo": true, "archive_sweep": true, "events": true, "projects": true,
 		"views": true, "outline": true, "date_parse": true, "lead_explain": true,
 		"activate": true, "patch_deltas": true, "link_filter": true, "archive_fallback": true, "chains": true, "flows": true, "archive_restore": true, "snapshot": true,
-		"import": true, "area_projects": true,
+		"import": true, "area_projects": true, "snapshot_closed": true,
 	}
 	for capability, value := range capabilities {
 		if value == true && !proven[capability] {

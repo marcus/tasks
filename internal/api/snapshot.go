@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/marcus/tasks/internal/check"
 	"github.com/marcus/tasks/internal/jsonout"
 	"github.com/marcus/tasks/internal/store"
 	"github.com/marcus/tasks/internal/taskquery"
@@ -12,8 +13,13 @@ import (
 // snapshot projects every view from one checked read. A task is serialized
 // once within its source. Ordered ID arrays preserve the separate view and
 // group order, including an item in several Next contexts.
+//
+// closed=none leaves out the closed work an everyday refresh never draws
+// (daymark GH #12): a large library is mostly finished tasks, and decoding
+// them on every refresh is what made phones slow. closed_counts still lets a
+// client draw project progress without them.
 func (s *Server) snapshot(request *http.Request) (response, error) {
-	params, err := queryParams(request, "archive")
+	params, err := queryParams(request, "archive", "closed")
 	if err != nil {
 		return response{}, err
 	}
@@ -22,6 +28,13 @@ func (s *Server) snapshot(request *http.Request) (response, error) {
 	if err != nil {
 		return response{}, err
 	}
+	closed := "all"
+	if params.Has("closed") {
+		closed = params.Get("closed")
+		if closed != "all" && closed != "none" {
+			return response{}, validationError(reason("closed", "must be all or none"))
+		}
+	}
 	read, err := s.options.Read()
 	if err != nil || !read.OK() {
 		return response{}, readFailure(read, err)
@@ -29,6 +42,15 @@ func (s *Server) snapshot(request *http.Request) (response, error) {
 
 	q := read.Queries
 	resources := newResourceContext(q)
+	views := make([]taskquery.NamedViewResult, len(taskquery.NamedViews))
+	for index, name := range taskquery.NamedViews {
+		views[index], _ = q.NamedView(name, taskquery.NamedViewOptions{})
+	}
+	live := q.LiveItems()
+	tasks := live
+	if closed == "none" {
+		tasks = withoutClosed(live, views)
+	}
 	modes := s.options.App.DelegationModes().Modes()
 	w := jsonout.New()
 	writeSuccess(w, func(w *jsonout.Writer) {
@@ -42,7 +64,9 @@ func (s *Server) snapshot(request *http.Request) (response, error) {
 		// describe time-dependent view membership or the archive option.
 		w.KeyStr("meta_etag", metaETagValue(read.Revision, metaDigest(s.metaDocument(modes))))
 		w.Key("tasks")
-		resources.writeTasks(w, q.LiveItems())
+		resources.writeTasks(w, tasks)
+		w.Key("closed_counts")
+		resources.writeClosedCounts(w, live)
 		w.Key("sections")
 		w.BeginArray()
 		for _, section := range q.Sections() {
@@ -58,8 +82,8 @@ func (s *Server) snapshot(request *http.Request) (response, error) {
 		w.EndArray()
 		w.Key("views")
 		w.BeginObject()
-		for _, name := range taskquery.NamedViews {
-			view, _ := q.NamedView(name, taskquery.NamedViewOptions{})
+		for index, name := range taskquery.NamedViews {
+			view := views[index]
 			w.Key(name)
 			w.BeginObject()
 			w.Key("task_ids")
@@ -90,4 +114,91 @@ func (c *resourceContext) writeTasks(w *jsonout.Writer, items []store.Item) {
 		c.writeTask(w, item)
 	}
 	w.EndArray()
+}
+
+func isClosedState(state string) bool {
+	for _, closed := range check.ClosedStates {
+		if state == closed {
+			return true
+		}
+	}
+	return false
+}
+
+// withoutClosed keeps open work and proposals in file order, plus the closed
+// tasks a client needs to draw them: every task a view names, a closed
+// ancestor of a kept task (so each parent_id resolves), and a closed child
+// of a kept open task (so a parent's subtask list stays whole).
+func withoutClosed(items []store.Item, views []taskquery.NamedViewResult) []store.Item {
+	byID := make(map[string]store.Item, len(items))
+	for _, item := range items {
+		byID[item.ID] = item
+	}
+	keep := map[string]bool{}
+	var hold func(id string)
+	hold = func(id string) {
+		for !keep[id] {
+			item, found := byID[id]
+			if !found {
+				return
+			}
+			keep[id] = true
+			if !item.HasParent {
+				return
+			}
+			id = item.Parent
+		}
+	}
+	for _, item := range items {
+		if !isClosedState(item.State) {
+			hold(item.ID)
+		}
+	}
+	for _, view := range views {
+		for _, item := range view.Items {
+			hold(item.ID)
+		}
+	}
+	for _, item := range items {
+		if !item.HasParent || keep[item.ID] {
+			continue
+		}
+		if parent, found := byID[item.Parent]; found && !isClosedState(parent.State) {
+			keep[item.ID] = true
+		}
+	}
+	kept := make([]store.Item, 0, len(keep))
+	for _, item := range items {
+		if keep[item.ID] {
+			kept = append(kept, item)
+		}
+	}
+	return kept
+}
+
+// writeClosedCounts is the number of closed live tasks in each section, by
+// the same nearest section a task resource reports as section_id. Sections
+// without closed work are absent, and the counts never depend on closed=.
+func (c *resourceContext) writeClosedCounts(w *jsonout.Writer, items []store.Item) {
+	counts := map[string]int{}
+	order := []string{}
+	for _, item := range items {
+		if !isClosedState(item.State) {
+			continue
+		}
+		section, found := c.live.section(item.ID)
+		if !found {
+			continue
+		}
+		id := section.String("id")
+		if counts[id] == 0 {
+			order = append(order, id)
+		}
+		counts[id]++
+	}
+	w.BeginObject()
+	for _, id := range order {
+		w.KeyInt(id, counts[id])
+	}
+	w.EndObject()
 }
