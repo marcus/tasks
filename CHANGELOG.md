@@ -11,6 +11,10 @@
 
 - **Proposals no longer take the host context.** An agent's proposal on a machine with `host_context` configured was tagged with that machine's context, such as `@home`, which says where the owner captures and nothing about the suggestion. `propose`, `capture --state PROPOSED` and a `PROPOSED` HTTP create now skip it; `--context` still tags, and HTTP `apply_host_context: true` asks for it.
 
+### Bug fixes
+
+- **An area whose work is inside its projects stays on the TUI's Projects view.** An area with no tasks of its own but a project with open work was folded into the "no tasks" tail, where it could not be selected. It now keeps its row, which says how many projects it holds, and a project filed in an area names the area on its row.
+
 ## [1.23.0] - 2026-12-14
 
 ### Features
