@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-labelledby="sequence-title sequence-description" data-theme="grove" data-theme-appearance="light">
+  <title id="sequence-title">Approve Proposals and Send Them to One Agent</title><desc id="sequence-description">Two proposals are approved and reserved for a named agent in one write and one undo step. Later another worker&apos;s claim is refused and the named agent&apos;s succeeds.</desc><metadata>{&quot;journeyId&quot;:&quot;approve-and-delegate&quot;,&quot;provenance&quot;:&quot;Authored from cmd/tasks/proposal.go, internal/application/mutate.go, internal/application/delegation_targets.go, internal/store/proposal.go, internal/store/delegation.go and internal/store/approve_delegate_test.go.&quot;,&quot;hiddenLanes&quot;:[],&quot;rows&quot;:[{&quot;id&quot;:&quot;request&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;request&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;owner&quot;,&quot;mutate&quot;]},{&quot;id&quot;:&quot;batch&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;batch&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;mutate&quot;,&quot;app&quot;]},{&quot;id&quot;:&quot;default-mode&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;default-mode&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;app&quot;,&quot;app&quot;]},{&quot;id&quot;:&quot;decide&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;decide&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;app&quot;,&quot;core&quot;]},{&quot;id&quot;:&quot;apply&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;apply&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;core&quot;,&quot;core&quot;]},{&quot;id&quot;:&quot;history&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;history&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;core&quot;,&quot;journal&quot;]},{&quot;id&quot;:&quot;done&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;done&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;mutate&quot;,&quot;owner&quot;]},{&quot;id&quot;:&quot;other-claim&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;other-claim&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;worker&quot;,&quot;core&quot;]},{&quot;id&quot;:&quot;reserved&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;reserved&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;core&quot;,&quot;worker&quot;]},{&quot;id&quot;:&quot;own-claim&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;own-claim&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;worker&quot;,&quot;core&quot;]}]}</metadata>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#84948b"/></marker>
+    <marker id="arrow-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10" fill="none" stroke="#84948b" stroke-width="1.5"/></marker>
+  </defs>
+  <rect width="1920" height="1080" fill="#fafbf8"/>
+  <g font-family="Arial, Helvetica, sans-serif" data-export-layer="title">
+    <text x="70" y="43" font-size="11" letter-spacing="2.5" fill="#607c69">FRACTAL / SEQUENCE JOURNEY</text>
+    <text x="70" y="88" text-anchor="start" font-size="34" fill="#243b34"><tspan x="70" dy="0">Approve Proposals and Send Them to One Agent</tspan></text>
+    <text x="70" y="126" text-anchor="start" font-size="15" fill="#6e7d72"><tspan x="70" dy="0">Two proposals are approved and reserved for a named agent in one write and one undo step. Later another worker&apos;s claim is refused and the named agent&apos;s succeeds.</tspan></text>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" transform="translate(182.7085590465873 190) scale(0.8234019501625135)"><g data-column="owner" data-members="owner" data-elements="developer">
+    <rect x="102" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#759EB5" stroke-width="2"/>
+    <text x="224" y="59" text-anchor="middle" font-size="15" fill="#243b34"><tspan x="224" dy="0">Owner</tspan></text>
+    <path d="M224 76V853" stroke="#dce2db" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="mutate" data-members="mutate" data-elements="cli.mutate">
+    <rect x="390" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#82A6B6" stroke-width="2"/>
+    <text x="512" y="59" text-anchor="middle" font-size="15" fill="#243b34"><tspan x="512" dy="0">approve --delegate</tspan></text>
+    <path d="M512 76V853" stroke="#dce2db" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="app" data-members="app" data-elements="application.commands">
+    <rect x="678" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#739886" stroke-width="2"/>
+    <text x="800" y="59" text-anchor="middle" font-size="15" fill="#243b34"><tspan x="800" dy="0">Application</tspan></text>
+    <path d="M800 76V853" stroke="#dce2db" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="core" data-members="core" data-elements="store.core">
+    <rect x="966" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="1088" y="59" text-anchor="middle" font-size="15" fill="#243b34"><tspan x="1088" dy="0">Store Transaction</tspan></text>
+    <path d="M1088 76V853" stroke="#dce2db" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="journal" data-members="journal" data-elements="store.journal">
+    <rect x="1254" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="1376" y="59" text-anchor="middle" font-size="15" fill="#243b34"><tspan x="1376" dy="0">Undo Journal</tspan></text>
+    <path d="M1376 76V853" stroke="#dce2db" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="worker" data-members="worker" data-elements="developer">
+    <rect x="1542" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#759EB5" stroke-width="2"/>
+    <text x="1664" y="59" text-anchor="middle" font-size="15" fill="#243b34"><tspan x="1664" dy="0">Agent Worker</tspan></text>
+    <path d="M1664 76V853" stroke="#dce2db" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-row-id="request" data-message-ids="request" data-participant-ids="owner,mutate" data-row-type="message" data-kind="call">
+      <rect x="188" y="118" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="368" y="141" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="368" dy="0">tasks approve A B --agent clara</tspan></text>
+      
+      <path d="M224 157H504" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="batch" data-message-ids="batch" data-participant-ids="mutate,app" data-row-type="message" data-kind="call">
+      <rect x="476" y="182" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="656" y="205" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="656" dy="0">One batch with a delegate intent</tspan></text>
+      
+      <path d="M512 221H792" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="default-mode" data-message-ids="default-mode" data-participant-ids="app,app" data-row-type="message" data-kind="call">
+      <rect x="620" y="246" width="360" height="69" rx="7" fill="#fafbf8"/>
+      <text x="800" y="269" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="800" dy="0">Take the mode last used with clara from recent</tspan><tspan x="800" dy="17">targets</tspan></text>
+      
+      <path d="M 800 300 H 848 Q 854 300 854 306 V 314 Q 854 320 848 320 H 808" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="decide" data-message-ids="decide" data-participant-ids="app,core" data-row-type="message" data-kind="call">
+      <rect x="764" y="345" width="360" height="49" rx="7" fill="#fafbf8"/>
+      <text x="944" y="368" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="944" dy="0">Check the intent once, then every item, all or</tspan><tspan x="944" dy="17">nothing</tspan></text>
+      
+      <path d="M800 399H1080" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="apply" data-message-ids="apply" data-participant-ids="core,core" data-row-type="message" data-kind="call">
+      <rect x="908" y="424" width="360" height="69" rx="7" fill="#fafbf8"/>
+      <text x="1088" y="447" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="1088" dy="0">Approve each, move to TODO, mark the roots</tspan><tspan x="1088" dy="17">reserved for clara</tspan></text>
+      
+      <path d="M 1088 478 H 1136 Q 1142 478 1142 484 V 492 Q 1142 498 1136 498 H 1096" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="history" data-message-ids="history" data-participant-ids="core,journal" data-row-type="message" data-kind="call">
+      <rect x="1052" y="523" width="360" height="49" rx="7" fill="#fafbf8"/>
+      <text x="1232" y="546" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="1232" dy="0">One entry: approve and delegate 2 proposals →</tspan><tspan x="1232" dy="17">clara (research)</tspan></text>
+      
+      <path d="M1088 577H1368" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="done" data-message-ids="done" data-participant-ids="mutate,owner" data-row-type="message" data-kind="return">
+      <rect x="188" y="602" width="360" height="49" rx="7" fill="#fafbf8"/>
+      <text x="368" y="625" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="368" dy="0">approved 2 proposals → agent-ready (research)</tspan><tspan x="368" dy="17">for clara</tspan></text>
+      
+      <path d="M512 656H232" fill="none" stroke="#84948b" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="other-claim" data-message-ids="other-claim" data-participant-ids="worker,core" data-row-type="message" data-kind="call">
+      <rect x="1196" y="681" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="1376" y="704" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="1376" dy="0">claim as wren</tspan></text>
+      
+      <path d="M1664 720H1096" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="reserved" data-message-ids="reserved" data-participant-ids="core,worker" data-row-type="message" data-kind="return">
+      <rect x="1196" y="745" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="1376" y="768" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="1376" dy="0">Conflict: reserved for clara</tspan></text>
+      
+      <path d="M1088 784H1656" fill="none" stroke="#84948b" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="own-claim" data-message-ids="own-claim" data-participant-ids="worker,core" data-row-type="message" data-kind="call">
+      <rect x="1196" y="809" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="1376" y="832" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="1376" dy="0">claim as clara: ready → claimed, agent kept</tspan></text>
+      
+      <path d="M1664 848H1096" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g></g>
+  <g font-family="Arial, Helvetica, sans-serif" data-export-layer="footer">
+    <path d="M70 992H1850" stroke="#dce2db"/>
+    <text x="70" y="1027" font-size="12" font-weight="600" letter-spacing="1" fill="#607c69">CURRENT · 10 INTERACTIONS</text>
+    <text x="620" y="1027" font-size="11" fill="#78867c">SOURCE · Authored from cmd/tasks/proposal.go, internal/application/mutate.go, internal/application/delegation_targets.go, internal/store/proposal.go, internal/store/delegation.go and internal/store/approve_delegate_test.go.</text>
+  </g>
+  </svg>
