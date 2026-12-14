@@ -640,3 +640,32 @@ func TestInterchangeFinishedProjects(t *testing.T) {
 		}
 	}
 }
+
+// daymark GH #6: importing more of a Logbook later keeps each finished
+// occurrence of a repeating to-do; open items keep the title rule.
+func TestFinishedOccurrencesWithTheirOwnIdsAreNotTitleDuplicates(t *testing.T) {
+	first := []byte(`{"format":"tasks-import/1","items":[{"kind":"project","title":"Habits","children":[
+		{"id":"a","title":"Stretch","completed":true,"completed_at":"2026-01-02"}]}]}`)
+	_, _, written := applied(t, first, Options{}, libraryFixture, Selection{})
+	lib := libraryOf(t, written)
+	later := []byte(`{"format":"tasks-import/1","items":[{"kind":"project","title":"Habits","children":[
+		{"id":"b","title":"Stretch","completed":true,"completed_at":"2025-01-02"},
+		{"id":"c","title":"Stretch"},
+		{"title":"Stretch","completed":true,"completed_at":"2024-01-02"},
+		{"id":"a","title":"Stretch","completed":true,"completed_at":"2026-01-02"}]}]}`)
+	proposal := planned(t, later, Options{}, lib, Selection{}).Proposal
+	want := map[string]string{"2": "", "3": "title", "4": "title", "5": "source_id"}
+	for _, item := range proposal.Items {
+		expected, checked := want[item.Ref]
+		if !checked {
+			continue
+		}
+		got := ""
+		if item.Duplicate != nil {
+			got = item.Duplicate.Reason
+		}
+		if got != expected {
+			t.Errorf("item %s (%s): duplicate %q, want %q", item.Ref, item.Title, got, expected)
+		}
+	}
+}

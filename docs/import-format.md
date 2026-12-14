@@ -86,7 +86,11 @@ An item is a likely duplicate when:
   waiting to be filled in (see
   [Filling in a carried parent](#filling-in-a-carried-parent)); or
 - the library parent it would be filed under already has a task or project
-  with the same title; or
+  with the same title, except that a finished task with its own source id
+  is not a copy of a task an earlier import of the same format brought in
+  under another id: a repeating to-do leaves one finished occurrence per day
+  in a log such as Things' Logbook, and importing more of the log later
+  keeps each one; or
 - an earlier item in the same file has the same source id.
 
 Titles are compared without case, with runs of spaces as one, and without

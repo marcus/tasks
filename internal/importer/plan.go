@@ -324,6 +324,24 @@ var (
 
 const containerEnding = " as a container, with its title only"
 
+// importedFrom reads the format a task was imported from and its source key.
+var importedFrom = regexp.MustCompile(`\AImported \[\d{4}-\d{2}-\d{2}\] from ([a-z]+) \(source ([0-9a-f]{16})\)`)
+
+// distinctOccurrence says a finished item with its own source id is not a
+// copy of a same-titled task an earlier import of the same format brought
+// in under another id: the source told them apart. A repeating to-do leaves
+// one finished occurrence per day in a log (Things' Logbook), so importing
+// more of that log later must not take each older one for the newest.
+// Open items keep the title rule. A matching source id was checked first.
+func distinctOccurrence(item *node, format string, existing record.Record) bool {
+	if item.project || item.nativeID == "" || !(item.completed || item.cancelled) || existing.String("type") != "task" {
+		return false
+	}
+	first, _, _ := strings.Cut(existing.String("body"), "\n")
+	match := importedFrom.FindStringSubmatch(first)
+	return match != nil && match[1] == format
+}
+
 // normalTitle is the form two titles are compared in: case-folded, trimmed,
 // with runs of whitespace as one space and without the characters that
 // cannot be seen.
@@ -644,7 +662,7 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 						view.Duplicate.Container = &why
 					}
 				}
-			case known && index.children[under][key] != "":
+			case known && index.children[under][key] != "" && !distinctOccurrence(item, doc.format, index.byID[index.children[under][key]]):
 				id := index.children[under][key]
 				if index.hosts(id) {
 					current.host = id
