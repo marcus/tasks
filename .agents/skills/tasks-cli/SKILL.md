@@ -23,6 +23,11 @@ tasks list --delegated # handed to a person/agents (--all incl. closed)
 tasks list --agent-ready --json # the claimable queue for heartbeat pickup
 tasks list --unavailable # timed, inherited, and indefinite unavailability
 tasks list --someday   # tasks with their own indefinite On Hold marker
+tasks list --project "<ref>"        # one project or area (or a list inside one), at any depth: its open tasks that are available now
+                                    # (an area includes the tasks of the projects inside it, which `projects` counts under those projects)
+tasks list --project "<ref>" --unavailable # its open tasks behind a start date or a hold (`projects` counts future-dated ones as open)
+tasks list --project "<ref>" --done # what it finished and has not archived; --archived for the swept ones, --all for everything
+                                    # (archived tasks it cannot place, from before v1.20.0 or under a since-deleted parent, are counted on stderr)
 tasks agenda           # dated items, soonest first
 tasks next             # NEXT actions grouped by context
 tasks quadrants        # Covey 2×2 (see note below); --json adds "quadrant"

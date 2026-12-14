@@ -311,6 +311,7 @@ func TestLiveResponsesMatchTheirSchemas(t *testing.T) {
 		{"/archive/sections", "/archive/sections"},
 		{"/sections", "/sections"},
 		{"/tasks", "/tasks?scope=all"},
+		{"/tasks", "/tasks?scope=all&project=" + fixWork},
 		{"/tasks/{id}", "/tasks/" + fixFlight},
 		{"/projects", "/projects"},
 		{"/views/outline", "/views/outline?include_closed=true"},
@@ -325,6 +326,7 @@ func TestLiveResponsesMatchTheirSchemas(t *testing.T) {
 	for _, read := range reads {
 		check("GET", read.route, read.target, h.get("/api/v1"+read.target), 200)
 	}
+	check("GET", "/tasks", "/tasks?project=0badc0de", h.get("/api/v1/tasks?project=0badc0de"), 404)
 	done := h.json("PATCH", "/api/v1/tasks/"+fixPR, `{"state":"DONE"}`, h.withIfMatch(h.etagOf(fixPR)))
 	check("PATCH", "/tasks/{id}", "/tasks/"+fixPR, done, 200)
 	rolled := h.json("PATCH", "/api/v1/tasks/"+fixFlight, `{"state":"DONE"}`, h.withIfMatch(h.etagOf(fixFlight)))

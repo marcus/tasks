@@ -77,6 +77,11 @@ type Queries struct {
 	// is built on first use, because only an archive read ever asks.
 	archiveByID map[string]store.Item
 
+	// recordsByID indexes both files' records by stable id for the climb
+	// InSection makes. It is built on first use, because only a
+	// section-limited listing ever asks.
+	recordsByID map[store.Source]map[string]record.Record
+
 	// Project rollup caches. The section list and the Projects root are scanned
 	// once per reader: `projects` builds a view per section, and each view walks
 	// a subtree, so re-deriving these per view would be quadratic in file size.
@@ -794,6 +799,12 @@ func (q *Queries) matches(item store.Item, filter query.Filter) bool {
 		return false
 	}
 	if filter.Scope() == query.ScopeDone && item.Source != store.SourceLive {
+		return false
+	}
+	// The section limit narrows whatever the scope selected, so it reads the
+	// same under every scope: open work in a project, what the project
+	// finished, and what was swept out of it are one predicate.
+	if filter.Project() != "" && !q.InSection(item, filter.Project()) {
 		return false
 	}
 	// The decline scope is CANCELLED narrowed twice: it must carry the marker a

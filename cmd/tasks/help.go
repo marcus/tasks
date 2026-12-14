@@ -81,6 +81,17 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"                           --delegated any delegation · --agent-ready claimable" + "\n" +
 	"                           agent work, ranked by priority then date" + "\n" +
 	"                           --body/-b widens /text search into task notes" + "\n" +
+	"                           --project <ref> only the tasks inside one project" + "\n" +
+	"                           or area, at any depth; an area includes the" + "\n" +
+	"                           projects in it (ref as for project show; else a" + "\n" +
+	"                           list inside one, by title or L<line>). Every" + "\n" +
+	"                           scope and filter applies: by default its open tasks" + "\n" +
+	"                           that are available now (--unavailable: the open" + "\n" +
+	"                           ones behind a start date or a hold), --done what it" + "\n" +
+	"                           finished, --archived what was swept out of it," + "\n" +
+	"                           --all everything. Archived tasks it cannot place" + "\n" +
+	"                           (archived before v1.20.0, or their parent was" + "\n" +
+	"                           deleted) are counted on stderr" + "\n" +
 	"  show      s <ref>        one task in full (headline + notes + links)" + "\n" +
 	"                           --archived/-x reads archive.jsonl; an archived" + "\n" +
 	"                           id nothing live matches also falls back there" + "\n" +
@@ -224,6 +235,13 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"                           (--area: a new top-level area instead;" + "\n" +
 	"                           --in-area <area>: a project inside that area)" + "\n" +
 	"  project show <ref>       one project/area in full" + "\n" +
+	"  list --project <ref>     the tasks inside one: open and available now by" + "\n" +
+	"                           default, which can be fewer than the open count" + "\n" +
+	"                           projects shows (that one includes future-dated" + "\n" +
+	"                           tasks; --unavailable lists the ones left out)." + "\n" +
+	"                           An area lists its projects' tasks too, which its" + "\n" +
+	"                           count in projects leaves to them. --done, --all" + "\n" +
+	"                           and the other list scopes apply" + "\n" +
 	"  project complete <ref>   close tasks + stamp project DONE (aka done)" + "\n" +
 	"  project drop <ref>       cancel tasks + stamp project CANCELLED (aka cancel)" + "\n" +
 	"  project reopen <ref>     clear project stamp; leave tasks closed" + "\n" +
@@ -317,7 +335,7 @@ var helpCommands = []helpCommand{
 	{name: "quadrants", aliases: []string{"q"}, json: true, gate: true},
 	{name: "inbox", aliases: []string{"i"}, json: true, gate: true},
 	{name: "projects", aliases: []string{"pj"}, json: true, gate: true},
-	{name: "list", aliases: []string{"l"}, json: true, gate: true},
+	{name: "list", usage: listUsage, aliases: []string{"l"}, json: true, gate: true},
 	{name: "show", aliases: []string{"s"}, json: true, gate: true},
 	{name: "links", aliases: []string{"urls"}, json: true, gate: true},
 	{name: "open", aliases: []string{"o"}, json: true, gate: true},

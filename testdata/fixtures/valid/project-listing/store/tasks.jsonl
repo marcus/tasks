@@ -1,0 +1,39 @@
+{"type":"meta","version":2}
+{"type":"section","id":"e1000001","title":"Inbox"}
+{"type":"task","id":"e1000002","parent":"e1000001","state":"INBOX","title":"Unfiled idea about the newsletter"}
+{"type":"section","id":"e1000010","title":"Projects"}
+{"type":"section","id":"e1000020","parent":"e1000010","title":"Website relaunch","body":"Goal: the new site is live."}
+{"type":"task","id":"e1000021","parent":"e1000020","state":"NEXT","priority":"A","title":"Choose the hosting plan","tags":["@computer"]}
+{"type":"task","id":"e1000022","parent":"e1000020","state":"TODO","title":"Plan the launch announcement","scheduled":"2099-01-01"}
+{"type":"task","id":"e1000023","parent":"e1000020","state":"TODO","title":"Add a dark theme","tags":["defer"]}
+{"type":"task","id":"e1000024","parent":"e1000020","state":"WAITING","title":"Logo files from the designer","tags":["@email","brand"],"delegation":{"kind":"human","status":"delegated","assignee":"sam.rivera@example.com","at":"2026-07-06T09:30:00Z"}}
+{"type":"task","id":"e1000025","parent":"e1000020","state":"PROPOSED","priority":"B","title":"Add a status page"}
+{"type":"task","id":"e1000026","parent":"e1000020","state":"DONE","title":"Register the domain","closed":"2026-07-01"}
+{"type":"task","id":"e1000027","parent":"e1000020","state":"CANCELLED","title":"Add a guestbook","closed":"2026-07-10","rejected":"2026-07-10"}
+{"type":"task","id":"e1000028","parent":"e1000020","state":"TODO","title":"Migrate the old posts"}
+{"type":"task","id":"e1000029","parent":"e1000028","state":"NEXT","title":"Export the old posts","tags":["@computer"]}
+{"type":"task","id":"e100002a","parent":"e1000028","state":"DONE","title":"List the posts worth keeping","closed":"2026-07-05"}
+{"type":"section","id":"e1000030","parent":"e1000020","title":"Content"}
+{"type":"task","id":"e1000031","parent":"e1000030","state":"TODO","priority":"B","title":"Draft the about page","tags":["@computer","writing"]}
+{"type":"task","id":"e1000032","parent":"e1000030","state":"DONE","title":"Outline the home page","closed":"2026-07-08"}
+{"type":"section","id":"e1000040","parent":"e1000030","title":"Blog"}
+{"type":"task","id":"e1000041","parent":"e1000040","state":"TODO","title":"Write the first post","body":"Announce the relaunch."}
+{"type":"section","id":"e1000050","parent":"e1000010","title":"Website analytics"}
+{"type":"task","id":"e1000051","parent":"e1000050","state":"NEXT","title":"Pick an analytics tool","tags":["@computer"]}
+{"type":"task","id":"e1000052","parent":"e1000050","state":"DONE","title":"Read the privacy guidance","closed":"2026-07-02"}
+{"type":"task","id":"e1000053","parent":"e1000050","state":"TODO","title":"Compare the tracking scripts","delegation":{"kind":"agent","mode":"research","status":"ready","at":"2026-07-08T08:30:00Z"}}
+{"type":"task","id":"e1000054","parent":"e1000050","state":"TODO","title":"Review the weekly numbers","scheduled":"2026-07-13","recur":".+1w"}
+{"type":"section","id":"e1000060","parent":"e1000010","state":"DONE","title":"Office move","closed":"2026-07-12"}
+{"type":"task","id":"e1000061","parent":"e1000060","state":"DONE","title":"Book the movers","closed":"2026-07-11"}
+{"type":"task","id":"e1000062","parent":"e1000060","state":"CANCELLED","title":"Rent a storage unit","closed":"2026-07-12"}
+{"type":"section","id":"e1000070","title":"Household"}
+{"type":"task","id":"e1000071","parent":"e1000070","state":"NEXT","title":"Renew the car insurance","deadline":"2026-08-01"}
+{"type":"section","id":"e1000080","parent":"e1000070","title":"Garden"}
+{"type":"task","id":"e1000081","parent":"e1000080","state":"TODO","title":"Order the seeds"}
+{"type":"task","id":"e1000082","parent":"e1000080","state":"DONE","title":"Sharpen the shears","closed":"2026-07-03"}
+{"type":"section","id":"e1000090","parent":"e1000070","role":"project","title":"Kitchen refit"}
+{"type":"task","id":"e1000091","parent":"e1000090","state":"NEXT","title":"Measure the worktops"}
+{"type":"task","id":"e1000092","parent":"e1000090","state":"TODO","title":"Book the electrician","scheduled":"2099-03-01"}
+{"type":"task","id":"e1000093","parent":"e1000090","state":"DONE","title":"Choose the cabinet style","closed":"2026-07-04"}
+{"type":"section","id":"e1000094","parent":"e1000090","title":"Contractors"}
+{"type":"task","id":"e1000095","parent":"e1000094","state":"TODO","title":"Compare the tile quotes"}

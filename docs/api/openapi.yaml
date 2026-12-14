@@ -210,6 +210,7 @@ paths:
                         area_projects: true
                         snapshot_closed: true
                         batch_decisions: true
+                        project_filter: true
                     meta:
                       store_revision: "s1.6f2a9c0b"
         "503":
@@ -338,6 +339,17 @@ paths:
         tasks; effectively unavailable tasks are hidden from the default scope.
         Collection order conveys display order only — `line` is never exposed
         and is not a stable sort key.
+
+        `project` limits any of this to the tasks inside one section. Under
+        the default scope `?project=<id>` is the project's open tasks that are
+        available now, exactly as the default is without it: the open ones
+        held behind a start date or a hold are `?project=<id>&available=false`,
+        so the two together are everything open, and the `open_count` on
+        `/projects` (which leaves out held tasks but counts future-dated ones)
+        can differ from either. `?project=<id>&scope=done` is what the project
+        finished and has not archived. For an area the two also differ in
+        reach: `?project=<area id>` includes the tasks of the projects inside
+        the area, while the area's `open_count` leaves those to the projects.
       parameters:
         - name: scope
           in: query
@@ -420,6 +432,57 @@ paths:
             `422`.
           required: false
           schema: { type: string, minLength: 1 }
+        - name: project
+          in: query
+          description: |
+            Keep only the tasks inside one live section, named by its stable
+            id, the HTTP mirror of `tasks list --project <ref>`. Any section
+            id is accepted, whatever its `SectionKind`: a `project` (under the
+            Projects heading or inside an area), an `area`, a `subsection` (a
+            plain list inside an area, or a list nested inside a project or
+            another list), a saved `list`, the `inbox`, or the
+            `projects_root`. Ids come from `/projects`, `/sections`, a task's
+            `section_id`, or the outline.
+
+            "Inside" is the whole subtree: tasks filed directly in the
+            section, in the projects and sub-sections inside it at any depth,
+            and their subtasks. So an area's id lists the tasks of the
+            projects inside the area along with its own, a project's id lists
+            only that project wherever it lives, and the Projects heading's id
+            lists the projects filed under the heading and none that sit in
+            an area. That is wider than an area's rollup on `/projects`, which
+            stops at its projects. The parameter narrows what `scope` selects
+            and composes with every other parameter, so `scope=done` is what
+            the project finished and `scope=proposed` is what is waiting for
+            a decision in it.
+
+            Under the scopes that read the archive (`archived`, `all`,
+            `rejected`) an archived task is placed by the parent it was swept
+            from: the archive records each swept root's former parent by id,
+            and the root's archived descendants follow it. The task is listed
+            wherever that parent is now, so a parent that has since moved to
+            another project takes its archived children with it, and a project
+            placed into or out of an area takes all of its archived tasks. A
+            project archived whole out of an area is still what was swept out
+            of that area. A root swept from the top level belongs to no
+            section.
+
+            Only tasks archived by v1.20.0 or later record where they were
+            filed. Earlier sweeps recorded no origin, so those tasks are
+            inside no section and are never listed here, whichever kind of
+            section is named. When the request would otherwise have selected
+            some of them, `meta.archived_without_origin` says how many, so an
+            empty answer over an older archive is not mistaken for a section
+            that archived nothing. A task whose former parent was deleted
+            after the sweep is counted there too.
+
+            An id that is not eight lowercase hex characters is `422`. A
+            well-formed id that names no live section (a task, an unknown
+            id, or a project that was archived whole) is `404`, never an
+            empty collection, so "nothing in this project" and "no such
+            project" stay different answers.
+          required: false
+          schema: { $ref: "#/components/schemas/TaskId" }
         - name: state
           in: query
           description: |
@@ -553,6 +616,20 @@ paths:
                       store_revision: "s1.6f2a9c0b"
         "400":
           $ref: "#/components/responses/MalformedRequest"
+        "404":
+          description: "`project` is a well-formed id that names no live section."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              examples:
+                unknown_project:
+                  value:
+                    error:
+                      code: "not_found"
+                      message: "project does not identify a live section."
+                      details:
+                        project: "0badc0de"
+                      request_id: "req_3c4f"
         "422":
           $ref: "#/components/responses/ValidationFailed"
         "503":
@@ -5896,6 +5973,16 @@ components:
             response does not report a receipt. A client must never infer
             an undo entry from a change in the library revision alone.
         effects: { $ref: "#/components/schemas/WriteEffects" }
+        archived_without_origin:
+          type: integer
+          minimum: 1
+          description: |
+            Only on `GET /tasks` with `project`, under a scope that reads the
+            archive. The number of archived tasks that match every other
+            parameter of the request but record no origin (they were archived
+            before v1.20.0) or one that no longer exists (it was deleted after
+            the sweep), and so could not be placed in any section and are
+            not in `data`. Omitted when there are none.
 
     WriteEffects:
       type: object
@@ -6117,6 +6204,9 @@ components:
             batch_decisions:
               type: boolean
               description: "`POST /proposals/decisions`."
+            project_filter:
+              type: boolean
+              description: "`GET /tasks` accepts `project=<section id>`."
 
     ImportRequest:
       type: object

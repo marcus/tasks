@@ -1,0 +1,18 @@
+{"type":"meta","version":2}
+{"type":"task","id":"e1000109","state":"DONE","title":"Swept before origins were recorded","closed":"2026-04-02","archived":"2026-04-30"}
+{"type":"task","id":"e1000108","state":"DONE","title":"Top-level chore from long ago","closed":"2026-05-01","archived":"2026-05-31","archived_parent":"root"}
+{"type":"section","id":"e1000110","state":"DONE","title":"Spring newsletter","closed":"2026-05-20","archived":"2026-05-31","archived_parent":"e1000010"}
+{"type":"task","id":"e1000111","parent":"e1000110","state":"DONE","title":"Send the spring issue","closed":"2026-05-19"}
+{"type":"task","id":"e1000112","state":"DONE","title":"Sketch the sitemap","closed":"2026-06-02","archived":"2026-06-15","archived_parent":"e1000113"}
+{"type":"task","id":"e1000101","state":"DONE","title":"Buy the domain privacy add-on","closed":"2026-06-20","archived":"2026-06-30","archived_parent":"e1000020"}
+{"type":"task","id":"e1000102","parent":"e1000101","state":"DONE","title":"Compare the registrars","closed":"2026-06-18"}
+{"type":"task","id":"e1000103","state":"DONE","title":"Collect the old page copy","closed":"2026-06-22","archived":"2026-06-30","archived_parent":"e1000030"}
+{"type":"task","id":"e1000104","state":"CANCELLED","title":"Count the broken links","closed":"2026-06-25","archived":"2026-06-30","archived_parent":"e1000028"}
+{"type":"task","id":"e1000113","state":"DONE","title":"Agree the site structure","closed":"2026-06-28","archived":"2026-06-30","archived_parent":"e1000030"}
+{"type":"task","id":"e1000106","state":"DONE","title":"Set up the analytics account","closed":"2026-06-21","archived":"2026-06-30","archived_parent":"e1000050"}
+{"type":"task","id":"e1000107","state":"DONE","title":"Fix the fence latch","closed":"2026-06-10","archived":"2026-06-30","archived_parent":"e1000080"}
+{"type":"task","id":"e1000105","state":"CANCELLED","title":"Add a visitor counter","closed":"2026-07-09","rejected":"2026-07-09","archived":"2026-07-10","archived_parent":"e1000020"}
+{"type":"task","id":"e1000120","state":"DONE","title":"Clear out the old cupboards","closed":"2026-06-12","archived":"2026-06-30","archived_parent":"e1000090"}
+{"type":"task","id":"e1000121","state":"DONE","title":"Ask for the tile samples","closed":"2026-06-14","archived":"2026-06-30","archived_parent":"e1000094"}
+{"type":"task","id":"e1000131","state":"DONE","title":"Buy the paint","closed":"2026-05-30","archived":"2026-06-15","archived_parent":"e1000130"}
+{"type":"section","id":"e1000130","role":"project","state":"DONE","title":"Bathroom repaint","closed":"2026-06-01","archived":"2026-06-15","archived_parent":"e1000070"}

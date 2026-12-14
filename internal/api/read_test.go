@@ -127,6 +127,8 @@ func TestAdvertisedCapabilitiesAreReallyRouted(t *testing.T) {
 	// The link filter and the archive fallback are proven by answering.
 	assertStatus(t, h.get("/api/v1/tasks?link=https://example.com/"), 200)
 	assertStatus(t, h.get("/api/v1/tasks/dddd0001"), 200)
+	// The project filter is proven by narrowing: Home holds one open task.
+	assertStrings(t, h.get("/api/v1/tasks?scope=all&project="+fixHome).ids(), []string{fixPlants}, "project filter")
 
 	assertStatus(t, h.get("/api/v1/archive/sections"), 200)
 	assertStatus(t, h.get("/api/v1/archive/dddd0001/restore"), 200)
@@ -154,7 +156,7 @@ func TestAdvertisedCapabilitiesAreReallyRouted(t *testing.T) {
 		"undo": true, "redo": true, "archive_sweep": true, "events": true, "projects": true,
 		"views": true, "outline": true, "date_parse": true, "lead_explain": true,
 		"activate": true, "patch_deltas": true, "link_filter": true, "archive_fallback": true, "chains": true, "flows": true, "archive_restore": true, "snapshot": true,
-		"import": true, "area_projects": true, "snapshot_closed": true, "batch_decisions": true,
+		"import": true, "area_projects": true, "snapshot_closed": true, "batch_decisions": true, "project_filter": true,
 	}
 	for capability, value := range capabilities {
 		if value == true && !proven[capability] {
