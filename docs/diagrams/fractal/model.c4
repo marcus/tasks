@@ -172,8 +172,8 @@ model {
       metadata { uid 'application' fractalColor '#739886' evidence ['internal/application/application.go', 'docs/adr/0005-application-boundary.md'] }
 
       commands = component 'Typed Commands' {
-        description 'CreateTask, typed patches, changesets, DeleteTask, decisions, delegation, chain and follow-up configuration, archive sweep, targeted restore, bulk import, private sync, projects, areas (create, reorder among siblings, remove when empty), and the one-time checklist migration (ADR 0018).'
-        metadata { uid 'application.commands' fractalColor '#739886' evidence ['internal/application/command.go', 'internal/application/create.go', 'internal/application/mutate.go', 'internal/application/flow.go', 'internal/application/restore.go', 'internal/application/import.go', 'internal/application/sync.go', 'internal/application/delegate.go', 'internal/application/project.go'] }
+        description 'CreateTask, typed patches, changesets, DeleteTask, decisions, delegation, chain and follow-up configuration, archive sweep, targeted restore, bulk import, private sync, projects, areas (create, reorder among siblings, remove when empty), projects inside areas (create in an area, place between areas and the Projects heading, mark the lists of an area), and the one-time checklist migration (ADR 0018).'
+        metadata { uid 'application.commands' fractalColor '#739886' evidence ['internal/application/command.go', 'internal/application/create.go', 'internal/application/mutate.go', 'internal/application/flow.go', 'internal/application/restore.go', 'internal/application/import.go', 'internal/application/sync.go', 'internal/application/delegate.go', 'internal/application/project.go', 'internal/application/areaprojects.go'] }
       }
 
       readmodel = component 'Read Model & Queries' {
@@ -253,8 +253,8 @@ model {
     metadata { uid 'store' fractalColor '#89A579' evidence ['internal/store/store.go', 'internal/store/mutation.go', 'docs/conventions.md'] }
 
     core = component 'Store Transactions' {
-      description 'Exclusive lock, snapshot, preflight, plan and commit. Moves target a task, section or the file root. Completion can schedule a chain step or create follow-up tasks. The same lock guards open limits, archive restores and verified private sync with a protected recovery checkpoint.'
-      metadata { uid 'store.core' fractalColor '#89A579' evidence ['internal/store/write.go', 'internal/store/chain.go', 'internal/store/flow.go', 'internal/store/mutation.go', 'internal/store/delete.go', 'internal/store/patch.go', 'internal/store/changeset.go', 'internal/store/placement.go', 'internal/store/delegation.go', 'internal/store/archive.go', 'internal/store/restore.go', 'internal/store/import.go', 'internal/store/sync.go', 'internal/store/sync_merge.go', 'internal/store/project.go', 'internal/store/sections.go', 'internal/store/checklists.go', 'internal/checklist/checklist.go', 'internal/store/repair.go'] }
+      description 'Exclusive lock, snapshot, preflight, plan and commit. Moves target a task, section or the file root. Completion can schedule a chain step or create follow-up tasks. The same lock guards open limits, archive restores and verified private sync with a protected recovery checkpoint, and decides project placement in areas, the area archive refusal and structural renames.'
+      metadata { uid 'store.core' fractalColor '#89A579' evidence ['internal/store/write.go', 'internal/store/chain.go', 'internal/store/flow.go', 'internal/store/mutation.go', 'internal/store/delete.go', 'internal/store/patch.go', 'internal/store/changeset.go', 'internal/store/placement.go', 'internal/store/delegation.go', 'internal/store/archive.go', 'internal/store/restore.go', 'internal/store/import.go', 'internal/store/sync.go', 'internal/store/sync_merge.go', 'internal/store/project.go', 'internal/store/sections.go', 'internal/store/areaprojects.go', 'internal/store/checklists.go', 'internal/checklist/checklist.go', 'internal/store/repair.go'] }
     }
 
     lock = component 'Advisory Store Lock' {
@@ -292,9 +292,14 @@ model {
       metadata { uid 'store.journal' fractalColor '#89A579' evidence ['internal/journal/journal.go', 'internal/journal/index.go', 'internal/journal/write.go', 'internal/store/history.go'] }
     }
 
+    outline = component 'Section Classifier' {
+      description 'What a section is (Inbox, Projects heading, saved list, area, project, sub-list) from its title, parent and sticky role marker. One rule for every reader and writer: queries, store writes and the importer.'
+      metadata { uid 'store.outline' fractalColor '#89A579' evidence ['internal/outline/outline.go', 'internal/taskquery/outline.go', 'internal/store/areaprojects.go', 'docs/conventions.md'] }
+    }
+
     merge = component 'Record Merge and Git Driver' {
       description 'Merge reconciles records in memory. Git can use logged tie-breaks. Private sync refuses ambiguous edits before any replacement.'
-      metadata { uid 'store.merge' fractalColor '#89A579' evidence ['internal/merge/merge.go', 'internal/merge/driver.go', 'internal/merge/order.go', 'docs/multi-device-sync.md'] }
+      metadata { uid 'store.merge' fractalColor '#89A579' evidence ['internal/merge/merge.go', 'internal/merge/areaprojects_test.go', 'internal/merge/driver.go', 'internal/merge/order.go', 'docs/multi-device-sync.md'] }
     }
   }
 
@@ -515,6 +520,9 @@ model {
 
   // Store internals
   persistence.core .calls persistence.merge 'In-memory Merge for private sync' { metadata { uid 'core-sync-merge' } }
+  persistence.core .calls persistence.outline 'Classifies sections under the lock: area eligibility, placement, archive and rename refusals' { metadata { uid 'core-outline' } }
+  core.query.derivations .calls persistence.outline 'Lists and resolves projects inside areas; area rollups stop at their projects' { metadata { uid 'views-outline' } }
+  core.importer .calls persistence.outline 'Marks a kind project that lands in an area or under Projects' { metadata { uid 'importer-outline' } }
   persistence.core .calls persistence.lock 'Exclusive lock for every mutation' { metadata { uid 'core-lock' } }
   persistence.snapshot .calls persistence.lock 'Shared lock for every snapshot' { metadata { uid 'snapshot-lock' } }
   persistence.core .reads persistence.record 'Re-reads records under the lock' { metadata { uid 'core-record-read' } }
