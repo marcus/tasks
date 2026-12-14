@@ -96,3 +96,18 @@ func TestNewerValueProblemAllowsUnchangedAndDeleted(t *testing.T) {
 		t.Errorf("cancelling refused: %v", problem)
 	}
 }
+
+// Preservation is of the decoded value: a re-emit that normalizes an escape
+// is not a change.
+func TestNewerValueProblemComparesDecodedValues(t *testing.T) {
+	current := record.Parse([]byte(`{"type":"task","id":"aa000010","state":"TODO","title":"Cards","scheduled":"2026-07-04","recur":"y:07-04\/2"}
+`)).Records
+	normalized := record.Parse([]byte(`{"type":"task","id":"aa000010","state":"TODO","title":"Cards!","scheduled":"2026-07-04","recur":"y:07-04/2"}
+`)).Records
+	if !NewerValue("recur", rawField(current[0], "recur")) {
+		t.Fatal("fixture is not a newer value")
+	}
+	if problem := NewerValueProblem(current, normalized); problem != nil {
+		t.Errorf("a normalized escape was refused as a change: %v", problem)
+	}
+}

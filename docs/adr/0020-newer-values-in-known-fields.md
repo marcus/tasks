@@ -47,23 +47,36 @@ would be wrong. Widening one of those is a schema change, which the meta
   200.
 - For scheduling the task behaves as if the field were absent: a newer `recur`
   does not roll, a newer `lead` does not hide the task. `show` says so.
-- The record is kept **byte for byte** on every write.
+- The **value** is kept on every write this engine makes: the same decoded
+  string, though a re-emit may normalize its JSON escapes (`\/` becomes `/`).
+  The refusal below compares decoded values for the same reason.
 - Writes to other tasks, and writes to this task that leave the field alone
   (title, priority, notes, moving its date), are allowed.
 - A write that would **change** the value is refused with "`<field> "<value>"`
-  on this task was written by a newer Tasks; upgrade Tasks to change it". That
-  includes clearing it, replacing it, `undate` (which retires a repeat whose
-  last date goes) and a parent's DONE cascading into it.
+  on "<task title>" was written by a newer Tasks; upgrade Tasks to change it
+  (nothing was written)". That includes clearing it, replacing it, `undate`
+  (which retires a repeat whose last date goes), a parent's DONE cascading into
+  it, and `project complete` / `project drop`, which retire the repeat of every
+  open task they close. The message names the task because a cascade can reach
+  one the caller didn't name.
 - **Completing** a task that repeats by a newer cookie is refused too ("upgrade
-  Tasks to complete this task"): this engine can't roll it, and closing it would
-  end a series the newer engine still repeats. Cancelling is allowed; it ends
-  the series on purpose in either engine. Deleting or archiving the task is
+  Tasks to complete it"): this engine can't roll it, and closing it would
+  end a series the newer engine still repeats. Cancelling the task itself is
+  allowed (it keeps the value and ends the series on purpose in either engine). Deleting or archiving the task is
   allowed; neither changes the field.
 - A newer `recur` is still a recurrence: a PROPOSED task may not carry one.
 
-The refusal is one check in the store's shared commit path
-(`check.NewerValueProblem`), so every mutation on every surface gets it, and
-the CLI prints it beneath the command's own failure line.
+The refusal is one check, `check.NewerValueProblem`, run in the store's shared
+commit path and in project complete and drop (the one writer outside that path
+that changes task fields), so every edit this engine makes on every surface
+gets it. The CLI prints it beneath the command's own failure line.
+
+The guard covers **this engine's own edits** only. Sync, the merge driver and
+undo/redo apply bytes that another engine (possibly a newer one) or this one
+already wrote; they replay or combine those bytes rather than deciding a new
+value, so they don't pass through the refusal, by design. A merge that keeps a
+newer value keeps it as the newer engine wrote it; an undo that restores a state
+from before the value existed restores that state.
 
 ### Naming the version a reader needs
 

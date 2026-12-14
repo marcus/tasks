@@ -26,7 +26,7 @@ func TestNewerValueThroughTheCLI(t *testing.T) {
 	}
 	before := storeBytes(t, dir)
 	refused := runCLI(t, dir, "done", "Send the cards")
-	if refused.status == 0 || !strings.Contains(refused.stderr, "upgrade Tasks to complete this task") ||
+	if refused.status == 0 || !strings.Contains(refused.stderr, "upgrade Tasks to complete it") ||
 		strings.Contains(refused.stderr, "already invalid") {
 		t.Fatalf("done on the newer repeat = %d %q", refused.status, refused.stderr)
 	}
@@ -36,5 +36,27 @@ func TestNewerValueThroughTheCLI(t *testing.T) {
 	show := runCLI(t, dir, "show", "Send the cards")
 	if !strings.Contains(show.stdout, "written by a newer Tasks; does not repeat here") {
 		t.Errorf("show does not say the repeat is newer:\n%s", show.stdout)
+	}
+}
+
+// Review P1: project complete and drop close every open task beneath the
+// project and retire its repeat. A task repeating by a newer value stops both,
+// by name, before anything is written.
+func TestProjectCloseRefusesANewerRepeat(t *testing.T) {
+	for _, verb := range []string{"complete", "drop"} {
+		dir := seedStore(t, `{"type":"meta","version":2}
+{"type":"section","id":"aa000001","title":"Projects"}
+{"type":"section","id":"aa000002","parent":"aa000001","title":"Holidays"}
+{"type":"task","id":"aa000010","parent":"aa000002","state":"TODO","title":"Send the cards","scheduled":"2026-07-04","recur":"y:07-04@09:00"}
+{"type":"task","id":"aa000011","parent":"aa000002","state":"TODO","title":"Buy stamps"}
+`)
+		before := storeBytes(t, dir)
+		refused := runCLI(t, dir, "project", verb, "Holidays")
+		if refused.status == 0 || !strings.Contains(refused.stderr, `on "Send the cards" was written by a newer Tasks; upgrade Tasks to `) {
+			t.Errorf("project %s = %d %q, want the newer-Tasks refusal naming the task", verb, refused.status, refused.stderr)
+		}
+		if storeBytes(t, dir) != before {
+			t.Errorf("a refused project %s changed the file", verb)
+		}
 	}
 }

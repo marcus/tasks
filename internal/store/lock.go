@@ -179,3 +179,20 @@ func parseLockHolder(text string) (int, time.Time) {
 	}
 	return pid, since
 }
+
+// LastRefusal is the reason the most recent boolean store write refused
+// without writing (a newer value it would have changed), or "". Like
+// LastLockError, it is where a status-only API puts its sentence.
+func (s *Store) LastRefusal() string {
+	s.rollbackMu.Lock()
+	defer s.rollbackMu.Unlock()
+	return s.lastRefusal
+}
+
+func (s *Store) refuse(reason string) {
+	s.rollbackMu.Lock()
+	defer s.rollbackMu.Unlock()
+	s.lastRefusal = reason
+}
+
+func (s *Store) clearRefusal() { s.refuse("") }

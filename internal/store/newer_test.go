@@ -8,7 +8,7 @@ import (
 // A list a newer Tasks wrote (ADR 0020, tasks GH #41): one task repeats by a
 // cookie this engine can't parse, another hides before its date by a span it
 // can't parse. The rest of the list stays readable and writable, and both
-// values survive every write byte for byte.
+// values survive every write.
 const newerValueFixture = `{"type":"meta","version":2}
 {"type":"section","id":"aa000001","title":"Inbox"}
 {"type":"task","id":"aa000010","parent":"aa000001","state":"TODO","title":"Send the cards","scheduled":"2026-07-04","recur":"y:07-04@09:00"}
@@ -61,7 +61,7 @@ func TestWritesThatWouldChangeANewerValueAreRefused(t *testing.T) {
 	}{
 		{"replace recur", "aa000010", FieldRecurrence, TextValue(".+1w"), "upgrade Tasks to change it"},
 		{"clear recur", "aa000010", FieldRecurrence, NoValue(), "upgrade Tasks to change it"},
-		{"complete a newer repeat", "aa000010", FieldState, TextValue("DONE"), "upgrade Tasks to complete this task"},
+		{"complete a newer repeat", "aa000010", FieldState, TextValue("DONE"), "upgrade Tasks to complete it"},
 		{"undate drops the repeat", "aa000010", FieldDateClear, TextValue("scheduled"), "upgrade Tasks to change it"},
 		{"replace lead", "aa000011", FieldLead, TextValue("1w"), "upgrade Tasks to change it"},
 		{"clear lead", "aa000011", FieldLead, NoValue(), "upgrade Tasks to change it"},

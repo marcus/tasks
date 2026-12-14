@@ -397,7 +397,7 @@ func (s *Store) commitRepair(before journal.Snapshot, records []record.Record, l
 	if issue := check.ChainProblem(records); issue != nil {
 		return chainInvalid(issue.Message)
 	}
-	// A value a newer Tasks wrote is kept byte for byte (ADR 0020): a write
+	// A value a newer Tasks wrote is kept on write (ADR 0020): a write
 	// that would change it, or complete a task that repeats by it, is refused
 	// here, once, for every mutation that reaches the store.
 	if before.Org != nil {

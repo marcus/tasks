@@ -88,6 +88,7 @@ type Store struct {
 	lastRollback      string
 	lastRollbackStage RollbackStage
 	lastLockError     string
+	lastRefusal       string
 }
 
 // New builds a store over the two resolved paths.

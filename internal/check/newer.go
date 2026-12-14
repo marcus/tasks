@@ -13,7 +13,7 @@ import (
 // A NEWER value is one a later Tasks may have written in a field this engine
 // knows: well-formed JSON of the right type, spelled in the field's token
 // alphabet, that this engine's grammar does not (yet) accept. ADR 0020 draws
-// the line. It is a warning, the record is kept byte for byte, and the task
+// the line. It is a warning, the value is kept on write, and the task
 // behaves as if the field were absent for scheduling. Anything else that
 // fails the grammar (wrong JSON type, blank, padded, whitespace or control
 // characters, too long) is corruption and stays an error.
@@ -111,14 +111,18 @@ func NewerValueProblem(current, proposed []record.Record) *Entry {
 			continue
 		}
 		fields := RecordNewerFields(before)
+		title := stringField(before, "title")
 		if contains(fields, "recur") &&
 			stringField(next, "state") == "DONE" && stringField(before, "state") != "DONE" {
-			return &Entry{Line: next.Line, Message: NewerValueRefusal("recur", rawField(before, "recur"), "complete this task")}
+			return &Entry{Line: next.Line, Message: NewerValueRefusal("recur", rawField(before, "recur"), title, "complete it")}
 		}
 		for _, field := range fields {
-			was := rawField(before, field)
-			if string(rawField(next, field)) != string(was) {
-				return &Entry{Line: next.Line, Message: NewerValueRefusal(field, was, "change it")}
+			// Compared decoded: preservation keeps the value, and a re-emit may
+			// normalize an escape (`\/` to `/`) without changing it.
+			was, _ := decodeString(rawField(before, field))
+			now, isString := decodeString(rawField(next, field))
+			if !isString || now != was {
+				return &Entry{Line: next.Line, Message: NewerValueRefusal(field, rawField(before, field), title, "change it")}
 			}
 		}
 	}
@@ -126,10 +130,12 @@ func NewerValueProblem(current, proposed []record.Record) *Entry {
 }
 
 // NewerValueRefusal is the one sentence every surface shows when a write
-// meets a newer value it would have to change.
-func NewerValueRefusal(field string, raw json.RawMessage, action string) string {
-	return fmt.Sprintf("%s %s on this task %s; upgrade Tasks to %s (nothing was written)",
-		field, rubyInspect(raw), newerRefusalMarker, action)
+// meets a newer value it would have to change. It names the task, because a
+// cascade (a parent's DONE, a project's complete or drop) can reach a task
+// the caller did not name.
+func NewerValueRefusal(field string, raw json.RawMessage, title, action string) string {
+	return fmt.Sprintf("%s %s on %s %s; upgrade Tasks to %s (nothing was written)",
+		field, rubyInspect(raw), rubyInspectString(title), newerRefusalMarker, action)
 }
 
 const newerRefusalMarker = "was written by a newer Tasks"
@@ -137,5 +143,5 @@ const newerRefusalMarker = "was written by a newer Tasks"
 // IsNewerValueRefusal reports whether a mutation error is NewerValueRefusal,
 // so a surface that words its own failures can still pass this one through.
 func IsNewerValueRefusal(message string) bool {
-	return strings.Contains(message, " on this task "+newerRefusalMarker+"; ")
+	return strings.Contains(message, " "+newerRefusalMarker+"; upgrade Tasks to ")
 }

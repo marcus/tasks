@@ -171,8 +171,8 @@ what a newer one stored in two ways:
   ([ADR 0018](adr/0018-structured-checklists.md)).
 - **A value it can't parse in a field it knows** is, for the open grammars
   `recur` and `lead`, a warning when it is well-formed: a non-empty JSON string
-  of letters, digits and `.+-:,;/_@=*~!`, at most 128 bytes. The record is kept
-  byte for byte; the task behaves as if the field were absent for scheduling (no
+  of letters, digits and `.+-:,;/_@=*~!`, at most 128 bytes. The value is kept
+  on every write this engine makes (decoded; JSON escapes may be normalized); the task behaves as if the field were absent for scheduling (no
   roll, no lead); writes to other tasks and to the task's other fields go
   through. A write that would change the value, or complete a task that repeats
   by it, is refused with "written by a newer Tasks; upgrade Tasks to ...". Any

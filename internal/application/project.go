@@ -28,6 +28,13 @@ func (c *OperationContext) expectedProjectRevision() string {
 // Preserve the store's lock and rollback details for legacy project writes.
 // Stale writes never enter the mutation body and have no rollback to report.
 func projectFailure(writer ProjectWriter, status store.MutationStatus) Outcome {
+	if status == store.MutationInvalid {
+		if refuser, ok := writer.(interface{ LastRefusal() string }); ok && refuser.LastRefusal() != "" {
+			return Outcome{MutationResult: store.MutationResult{
+				Status: status, Errors: []string{refuser.LastRefusal()},
+			}}
+		}
+	}
 	if status != store.MutationStale {
 		if refusal := lockUnavailable(writer); refusal != nil {
 			return *refusal

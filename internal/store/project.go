@@ -30,8 +30,12 @@ func (s *Store) withHistoryAt(label, expected string, body func() bool) Mutation
 			status = MutationStale
 			return nil
 		}
+		s.clearRefusal()
 		if !body() {
 			status = MutationNotFound
+			if s.LastRefusal() != "" {
+				status = MutationInvalid
+			}
 			return nil
 		}
 		after := s.fileSnapshot()
@@ -313,7 +317,15 @@ func (s *Store) completeProjectWithState(id, today, state, historyPrefix, expect
 		if hasFollowups(records[index:subtreeEnd(records, index)]) {
 			return false
 		}
+		current := record.CloneAll(records)
 		touched := closeOpenDescendantsWithState(records, index, today, state)
+		// Closing a descendant retires its repeat. One that repeats by a value a
+		// newer Tasks wrote can't be retired here (ADR 0020): refuse the whole
+		// close, naming the task, before anything is written.
+		if issue := check.NewerValueProblem(current, records); issue != nil {
+			s.refuse(issue.Message)
+			return false
+		}
 		// A section's first close owns its lifecycle stamp. Repeating complete or
 		// drop later may still settle an open descendant that was filed beneath
 		// it, but it must not rewrite the historical date or silently turn DONE
