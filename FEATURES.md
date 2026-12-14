@@ -208,7 +208,9 @@ the human-readable tour of that contract.
 - `tasks list` with `@ctx`, `+tag`, `/text`, `-A|-B|-C`, `--open`,
   `--proposed`, `--done`, `--archived`, `--all`, `--unavailable`,
   `--someday`, `--recurring`, `--delegated`, `--agent-ready`,
-  `--body` (search notes).
+  `--body` (search notes), and `--project <ref>` (only the tasks inside
+  one project or area, or a list inside one, under any of those scopes;
+  an area includes the projects inside it).
 - `tasks show <ref>` — headline, notes, links, availability reason.
 - `tasks id <ref>` — print the stable id, minting one if a fossil is
   missing it.

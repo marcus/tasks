@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/marcus/tasks/internal/query"
 	"github.com/marcus/tasks/internal/record"
 	"github.com/marcus/tasks/internal/store"
 	"github.com/marcus/tasks/internal/temporal"
@@ -320,6 +321,154 @@ func (q *Queries) projectDescendants(section record.Record, kind string) (open, 
 	}
 	walk(node)
 	return open, held
+}
+
+// InSection reports whether a task sits anywhere inside the section with this
+// id: filed directly in it, in a list or a project inside it, or as a subtask
+// at any depth. It is "the tasks of project X" for a listing, and it is
+// structural — a closed, held or proposed task inside the section is still
+// inside it; the scope decides which of them a reader sees.
+//
+// It reads the tree and nothing else, so it does not ask what kind of section
+// the id names. An area therefore holds the tasks of the projects inside it,
+// which is what a listing of the area means. That is deliberately wider than
+// the area's rollup (projectDescendants), which stops at those projects so a
+// task is reviewed once: the rollup says who owns a task, this says where it
+// is.
+//
+// An ARCHIVED task is placed by the parent it was swept from. The archive
+// keeps its own tree, and only a detached root remembers where it came from
+// (`archived_parent`, an id), so the climb follows the archive's parent links
+// to that root and then carries on from the former parent wherever that
+// record is NOW — in the live file, or in the archive when the parent was
+// itself swept later. A parent that has since moved takes its archived
+// children with it. A root swept from the top level belongs to no section,
+// and so does a root that records no origin at all: see OriginUnrecorded.
+func (q *Queries) InSection(item store.Item, sectionID string) bool {
+	if sectionID == "" {
+		return false
+	}
+	return q.climb(item, func(container string) bool { return container == sectionID }) == climbStopped
+}
+
+// OriginUnrecorded reports an archived task whose place in the live tree
+// cannot be known: the climb from it ends at an archive root that carries no
+// `archived_parent`. Sweeps began recording the origin in v1.20.0, so this is
+// every task archived before then. Such a task is inside no section, which a
+// section-limited listing has to say rather than leave to look like "none".
+func (q *Queries) OriginUnrecorded(item store.Item) bool {
+	if item.Source != store.SourceArchive {
+		return false
+	}
+	return q.climb(item, func(string) bool { return false }) == climbUnrecorded
+}
+
+// ArchivedWithoutOrigin is the archived tasks a section-limited filter selects
+// in every respect but the section, and cannot place: the rows the listing may
+// be missing. It is empty when the filter names no section or its scope does
+// not read the archive.
+func (q *Queries) ArchivedWithoutOrigin(filter query.Filter) []store.Item {
+	unplaced := []store.Item{}
+	if filter.Project() == "" || !filter.IncludeArchive() {
+		return unplaced
+	}
+	for _, item := range q.List(filter.InProject("")) {
+		if q.OriginUnrecorded(item) {
+			unplaced = append(unplaced, item)
+		}
+	}
+	return unplaced
+}
+
+// HiddenByAvailability counts the open tasks the default open listing leaves
+// out because they cannot be worked now — held behind a start date, a hold, or
+// an ancestor's — under the same section and filters. They are what
+// `--unavailable` lists, and what separates "open and available now" from the
+// `projects` rollup's open count. Zero for any filter that does not hide them.
+func (q *Queries) HiddenByAvailability(filter query.Filter) int {
+	if !filter.HidesUnavailable() {
+		return 0
+	}
+	return len(q.List(filter.Unavailable()))
+}
+
+// climbEnd is how a climb from a task toward the top of the tree ended.
+type climbEnd int
+
+const (
+	// climbStopped: the visitor accepted a container.
+	climbStopped climbEnd = iota
+	// climbTop: the top of the live file, or a root swept from the top level.
+	climbTop
+	// climbUnrecorded: an archive root that records no origin.
+	climbUnrecorded
+	// climbBroken: a parent id that names no record, or a parent loop.
+	climbBroken
+)
+
+// climb walks from a task up through its containers, offering each container's
+// id to visit until one is accepted or the walk runs out.
+func (q *Queries) climb(item store.Item, visit func(container string) bool) climbEnd {
+	current, found := q.Record(item)
+	source := item.Source
+	// Each hop moves to a different record, so the record count bounds the
+	// climb: a malformed parent loop ends as broken rather than spinning.
+	budget := len(q.records[store.SourceLive]) + len(q.records[store.SourceArchive])
+	for hops := 0; found && hops <= budget; hops++ {
+		parent := stringOf(current, "parent")
+		detached := false
+		if parent == "" && source == store.SourceArchive {
+			parent, detached = stringOf(current, "archived_parent"), true
+			if parent == "" {
+				return climbUnrecorded
+			}
+		}
+		if parent == "" || (detached && parent == archivedFromRoot) {
+			return climbTop
+		}
+		if visit(parent) {
+			return climbStopped
+		}
+		if !detached {
+			current, found = q.recordByID(source, parent)
+			continue
+		}
+		// The former parent is looked for where it most likely still is.
+		if current, found = q.recordByID(store.SourceLive, parent); found {
+			source = store.SourceLive
+			continue
+		}
+		current, found = q.recordByID(store.SourceArchive, parent)
+	}
+	return climbBroken
+}
+
+// archivedFromRoot is what `archived_parent` holds on a root that was swept
+// from the top level of the live file rather than from under a parent.
+const archivedFromRoot = "root"
+
+// recordByID is the record carrying a stable id in one file. Where a malformed
+// file repeats an id, the first record in file order answers, the same record
+// every other by-id lookup settles on.
+func (q *Queries) recordByID(source store.Source, id string) (record.Record, bool) {
+	if q.recordsByID == nil {
+		q.recordsByID = map[store.Source]map[string]record.Record{}
+		for from, byLine := range q.records {
+			index := map[string]record.Record{}
+			for line, parsed := range byLine {
+				key := stringOf(parsed, "id")
+				if key == "" {
+					continue
+				}
+				if existing, taken := index[key]; !taken || line < existing.Line {
+					index[key] = parsed
+				}
+			}
+			q.recordsByID[from] = index
+		}
+	}
+	parsed, found := q.recordsByID[source][id]
+	return parsed, found
 }
 
 func (q *Queries) projectDeferred(item store.Item) bool {

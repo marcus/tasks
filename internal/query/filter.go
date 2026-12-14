@@ -38,6 +38,10 @@ type Filter struct {
 	priority        string
 	state           string
 	text            []string
+	// project is the stable id of the one section the selection is limited to,
+	// or "" for the whole store. It is an id and never a title: the adapter that
+	// accepted a friendly ref resolved it before the filter was built.
+	project string
 }
 
 // FilterOptions supplies Filter's constructor fields.
@@ -55,6 +59,9 @@ type FilterOptions struct {
 	Priority        *string  `json:"priority"`
 	State           *string  `json:"state"`
 	Text            []string `json:"text"`
+	// Project limits the selection to the tasks inside one section, named by
+	// its stable id. Empty means no limit.
+	Project string `json:"project"`
 }
 
 // NewFilter validates and normalizes one filter value.
@@ -97,7 +104,7 @@ func NewFilter(options FilterOptions) (Filter, error) {
 		somedayOnly: options.SomedayOnly, recurringOnly: options.RecurringOnly, bodySearch: options.BodySearch,
 		delegatedOnly: options.DelegatedOnly, agentReadyOnly: options.AgentReadyOnly,
 		contexts: copyStrings(options.Contexts), tags: copyStrings(options.Tags), priority: priority,
-		state: state, text: copyStrings(options.Text),
+		state: state, text: copyStrings(options.Text), project: options.Project,
 	}, nil
 }
 
@@ -105,14 +112,21 @@ func NewFilter(options FilterOptions) (Filter, error) {
 type ParsedFilter struct {
 	filter Filter
 	json   bool
+	// projectRef is what `--project` was given, exactly as typed. Turning it
+	// into a section id needs the store, so the caller resolves it and applies
+	// the result with Filter.InProject.
+	projectRef string
+	hasProject bool
 }
 
 // ParseCLI translates the legacy list arguments into a Filter.
 func ParseCLI(args []string) (ParsedFilter, error) {
 	options := FilterOptions{Scope: stringPointer(ScopeOpen)}
 	json := false
+	projectRef, hasProject := "", false
 	scopes := make(map[string]struct{})
-	for _, arg := range args {
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
 		// Every `when` below is either a literal String — which an argument
 		// with invalid bytes can never equal — or a Regexp, and matching a
 		// Regexp against such a String raises. Ruby therefore raises here, in
@@ -156,6 +170,23 @@ func ParseCLI(args []string) (ParsedFilter, error) {
 			options.BodySearch = true
 		case "--json":
 			json = true
+		case "--project":
+			// The one valued flag in the list grammar. A missing value is an
+			// error rather than an absence: the next word would otherwise be
+			// swallowed as the ref, and a forgotten value would list the whole
+			// store as though no project had been asked for.
+			if hasProject {
+				return ParsedFilter{}, fmt.Errorf("--project names one project or area; give it once")
+			}
+			if index+1 >= len(args) || strings.HasPrefix(args[index+1], "--") ||
+				strings.TrimSpace(args[index+1]) == "" {
+				return ParsedFilter{}, fmt.Errorf("missing value for --project")
+			}
+			index++
+			if !utf8.ValidString(args[index]) {
+				return ParsedFilter{}, fmt.Errorf("invalid byte sequence in UTF-8")
+			}
+			projectRef, hasProject = args[index], true
 		default:
 			tag, isTag := tagArgument(arg)
 			switch {
@@ -181,7 +212,7 @@ func ParseCLI(args []string) (ParsedFilter, error) {
 	if err != nil {
 		return ParsedFilter{}, err
 	}
-	return ParsedFilter{filter: filter, json: json}, nil
+	return ParsedFilter{filter: filter, json: json, projectRef: projectRef, hasProject: hasProject}, nil
 }
 
 // tagArgument reproduces `/\A\+(.+)/`. Ruby's `.` never matches "\n", so the
@@ -202,6 +233,9 @@ func tagArgument(arg string) (string, bool) {
 func (parsed ParsedFilter) Filter() Filter { return parsed.filter }
 
 func (parsed ParsedFilter) JSON() bool { return parsed.json }
+
+// ProjectRef is the `--project` argument as typed, and whether one was given.
+func (parsed ParsedFilter) ProjectRef() (string, bool) { return parsed.projectRef, parsed.hasProject }
 
 func (filter Filter) Scope() string { return filter.scope }
 
@@ -228,6 +262,32 @@ func (filter Filter) Priority() string { return filter.priority }
 func (filter Filter) State() string { return filter.state }
 
 func (filter Filter) Text() []string { return copyStrings(filter.text) }
+
+// Project is the id of the section the selection is limited to, or "".
+func (filter Filter) Project() string { return filter.project }
+
+// InProject is the same filter limited to the tasks inside one section. It
+// composes with every scope and every other filter: the section narrows the
+// selection, it never widens what a scope reads.
+func (filter Filter) InProject(sectionID string) Filter {
+	filter.project = sectionID
+	return filter
+}
+
+// HidesUnavailable reports the default open read: open tasks that can be
+// worked now, with the ones held behind a start date or a hold left out. No
+// other scope and none of the availability refinements hide anything.
+func (filter Filter) HidesUnavailable() bool {
+	return filter.scope == ScopeOpen && !filter.deferredOnly && !filter.unavailableOnly &&
+		!filter.somedayOnly
+}
+
+// Unavailable is the same filter turned to the open tasks HidesUnavailable
+// leaves out: what `--unavailable` adds to the argument list.
+func (filter Filter) Unavailable() Filter {
+	filter.unavailableOnly = true
+	return filter
+}
 
 func (filter Filter) IncludeArchive() bool {
 	return filter.scope == ScopeArchived || filter.scope == ScopeAll ||

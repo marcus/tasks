@@ -25,7 +25,7 @@ import (
 // listQueryKeys is App::LIST_QUERY_KEYS.
 var listQueryKeys = []string{
 	"scope", "state", "context", "tag", "priority", "text", "body",
-	"deferred", "available", "recurring", "delegated", "link",
+	"deferred", "available", "recurring", "delegated", "link", "project",
 }
 
 // delegationScopes are the two open-live refinements `scope` accepts on top of
@@ -176,7 +176,7 @@ var metaCapabilities = []string{
 	"projects", "undo", "redo", "archive_sweep", "events", "views",
 	"activate", "patch_deltas", "date_parse", "lead_explain", "outline",
 	"link_filter", "archive_fallback", "chains", "flows", "archive_restore", "snapshot",
-	"import", "area_projects", "snapshot_closed", "batch_decisions",
+	"import", "area_projects", "snapshot_closed", "batch_decisions", "project_filter",
 }
 
 // metaDigest is the short digest of the /meta document and the build that
@@ -249,8 +249,22 @@ func (s *Server) listTasks(request *http.Request) (response, error) {
 	if readErr != nil || !read.OK() {
 		return response{}, readFailure(read, readErr)
 	}
-	items := read.Queries.List(filter)
-	if (wantAvailable != nil && *wantAvailable) || link != "" {
+	// `project` is part of the filter, so it narrows every scope the same way
+	// `tasks list --project` does. A well-formed id that names no live section
+	// is a 404 rather than an empty collection: an empty 200 would read as
+	// "nothing in that project", which is a different answer.
+	if project := filter.Project(); project != "" {
+		if _, live := read.Queries.SectionKind(project); !live {
+			return response{}, errorWith(404, "not_found", "project does not identify a live section.").
+				withDetails(pairDetails(detailPair{Key: "project", Value: project}))
+		}
+	}
+	// `available=true` and `link` refine an answered list rather than the
+	// filter, so they refine both lists this route answers from.
+	refine := func(items []store.Item) []store.Item {
+		if (wantAvailable == nil || !*wantAvailable) && link == "" {
+			return items
+		}
 		kept := []store.Item{}
 		for _, item := range items {
 			if wantAvailable != nil && *wantAvailable && !read.Queries.AvailabilityFor(item).Available() {
@@ -261,13 +275,26 @@ func (s *Server) listTasks(request *http.Request) (response, error) {
 			}
 			kept = append(kept, item)
 		}
-		items = kept
+		return kept
 	}
+	items := refine(read.Queries.List(filter))
+	// The archived tasks a `project` request could not place. An archive
+	// written before sweeps recorded an origin would otherwise answer exactly
+	// like a project that never archived anything.
+	unplaced := len(refine(read.Queries.ArchivedWithoutOrigin(filter)))
 	resources := newResourceContext(read.Queries)
 	w := jsonout.New()
-	writeSuccess(w, func(w *jsonout.Writer) {
-		resources.writeTasks(w, items)
-	}, read.Revision)
+	w.BeginObject()
+	w.Key("data")
+	resources.writeTasks(w, items)
+	w.Key("meta")
+	w.BeginObject()
+	w.KeyStrOrNull("store_revision", read.Revision)
+	if unplaced > 0 {
+		w.KeyInt("archived_without_origin", unplaced)
+	}
+	w.EndObject()
+	w.EndObject()
 	return response{status: 200, body: w.Bytes()}, nil
 }
 
@@ -338,6 +365,16 @@ func buildFilter(params url.Values) (query.Filter, *bool, error) {
 	if params.Has("text") {
 		text = append(text, params.Get("text"))
 	}
+	// A section is named by its stable id only. Titles and `L<line>` are the
+	// CLI's conveniences; whether the id names a live section is a question for
+	// the read, answered where the snapshot is.
+	project := ""
+	if params.Has("project") {
+		project = params.Get("project")
+		if !taskIDPattern.MatchString(project) {
+			return query.Filter{}, nil, validationError(reason("project", "must be a stable section id"))
+		}
+	}
 
 	no := false
 	body, err := booleanQuery(params, "body", &no)
@@ -367,6 +404,7 @@ func buildFilter(params url.Values) (query.Filter, *bool, error) {
 		UnavailableOnly: available != nil && !*available,
 		RecurringOnly:   *recurring,
 		DelegatedOnly:   delegatedOnly, AgentReadyOnly: agentReadyOnly,
+		Project: project,
 	})
 	if buildErr != nil {
 		return query.Filter{}, nil, validationError(reason("query", safeArgumentMessage(buildErr.Error())))

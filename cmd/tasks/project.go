@@ -576,18 +576,7 @@ func (s *surfaceContext) resolveProjectAmong(args []string, action, ref string, 
 	if checked, err := s.store.CheckedReadSnapshot(); err != nil || !checked.OK() {
 		return taskquery.ProjectView{}, abort("task file is invalid — run `tasks check`")
 	}
-	views := projectCandidates(queries)
-	if structural {
-		for _, section := range queries.Sections() {
-			if role, found := queries.SectionKind(section.ID); found &&
-				(role == taskquery.SectionInbox || role == taskquery.SectionProjectsRoot) {
-				if view, ok := queries.SectionView(section.ID); ok {
-					views = append(views, view)
-				}
-			}
-		}
-	}
-
+	views := projectRefCandidates(queries, structural)
 	if extra != nil {
 		seen := map[string]bool{}
 		for _, view := range views {
@@ -599,19 +588,59 @@ func (s *surfaceContext) resolveProjectAmong(args []string, action, ref string, 
 			}
 		}
 	}
+	match := matchSectionRef(views, ref)
+	if match.found {
+		return match.view, 0
+	}
+	return taskquery.ProjectView{}, refuseSectionRef(args, action, ref, match, "project", "no project section on line ", nil)
+}
+
+// projectRefCandidates is what a project ref may name: projectCandidates, plus
+// the Inbox and the Projects heading when the caller asks for the structural
+// sections too.
+func projectRefCandidates(queries *taskquery.Queries, structural bool) []taskquery.ProjectView {
+	views := projectCandidates(queries)
+	if structural {
+		for _, section := range queries.Sections() {
+			if role, found := queries.SectionKind(section.ID); found &&
+				(role == taskquery.SectionInbox || role == taskquery.SectionProjectsRoot) {
+				if view, ok := queries.SectionView(section.ID); ok {
+					views = append(views, view)
+				}
+			}
+		}
+	}
+	return views
+}
+
+// sectionMatch is what a ref came to against one set of sections: the one it
+// names, the several whose titles it matched, or nothing.
+type sectionMatch struct {
+	view  taskquery.ProjectView
+	found bool
+	// candidates is the titles that matched when more than one did.
+	candidates []taskquery.ProjectView
+	// line is the digits of an `L<line>` ref that names none of the sections.
+	line string
+}
+
+// matchSectionRef resolves a ref against a set of sections by the project-ref
+// precedence: an `L<line>` section line, an exact id, an exact title, then a
+// title substring. It reads nothing and refuses nothing; the caller decides
+// what an empty or ambiguous answer means.
+func matchSectionRef(views []taskquery.ProjectView, ref string) sectionMatch {
 	if match := projectLineRef.FindStringSubmatch(strings.TrimSpace(ref)); match != nil {
 		line, _ := strconv.Atoi(match[1])
 		for _, view := range views {
 			if view.Line == line {
-				return view, 0
+				return sectionMatch{view: view, found: true}
 			}
 		}
-		return taskquery.ProjectView{}, projectRefFailed(args, action, "not_found",
-			"no project section on line "+match[1], nil)
+		return sectionMatch{line: match[1]}
 	}
 	for _, view := range views {
 		if view.ID != "" && strings.EqualFold(view.ID, strings.TrimSpace(ref)) {
-			return view, 0
+			return sectionMatch{view: view, found: true}
 		}
 	}
 
@@ -630,18 +659,34 @@ func (s *surfaceContext) resolveProjectAmong(args []string, action, ref string, 
 			}
 		}
 	}
-	switch len(matches) {
-	case 0:
-		return taskquery.ProjectView{}, projectRefFailed(args, action, "not_found", "no match: "+ref, nil)
-	case 1:
-		return matches[0], 0
+	if len(matches) == 1 {
+		return sectionMatch{view: matches[0], found: true}
 	}
-	lines := []string{fmt.Sprintf("ambiguous: %s — matches %d projects:", ref, len(matches))}
-	for _, view := range matches {
-		lines = append(lines, fmt.Sprintf("  L%d: %s", view.Line, view.Title))
+	return sectionMatch{candidates: matches}
+}
+
+// refuseSectionRef is the exit-2 refusal for a ref matchSectionRef could not
+// settle: no section on the line it names, no title it matches, or several.
+// noun is what the candidates are called; describe, when given, adds to a
+// candidate's line what its title alone does not say.
+func refuseSectionRef(args []string, action, ref string, match sectionMatch, noun, noLine string,
+	describe func(taskquery.ProjectView) string) int {
+
+	switch {
+	case match.line != "":
+		return projectRefFailed(args, action, "not_found", noLine+match.line, nil)
+	case len(match.candidates) == 0:
+		return projectRefFailed(args, action, "not_found", "no match: "+ref, nil)
 	}
-	return taskquery.ProjectView{}, projectRefFailed(args, action, "ambiguous",
-		strings.Join(lines, "\n"), matches)
+	lines := []string{fmt.Sprintf("ambiguous: %s — matches %d %ss:", ref, len(match.candidates), noun)}
+	for _, view := range match.candidates {
+		line := fmt.Sprintf("  L%d: %s", view.Line, view.Title)
+		if describe != nil {
+			line += describe(view)
+		}
+		lines = append(lines, line)
+	}
+	return projectRefFailed(args, action, "ambiguous", strings.Join(lines, "\n"), match.candidates)
 }
 
 // refFailed is the exit-2 refusal for a ref that resolved to nothing or to too

@@ -1731,7 +1731,7 @@ capability that can drift there — what can drift is which capabilities it rout
 at all. `GET /api/v1/meta` advertises that honestly (`capabilities.projects`,
 `.undo`, `.redo`, `.archive_sweep`, `.events`, `.views`, `.activate`,
 `.patch_deltas`, `.date_parse`, `.lead_explain`, `.outline`, `.import`,
-`.batch_decisions`), and API adapter
+`.batch_decisions`, `.project_filter`), and API adapter
 tests hold every flag to an endpoint the adapter really dispatches.
 
 **Manager vocabulary: one set of words on both surfaces.** The history and
@@ -1779,12 +1779,12 @@ and heartbeat. The CLI has no equivalent to either: a local caller reads
 
 | Command | Alias | Status | Description |
 |---|---|---|---|
-| `list [filters]` | `l` | ✅ | All tasks grouped by state. Filters compose: `@context`, `+tag`, `/text` or bare word, `-A/-B/-C`, lifecycle scope `--open/-o` (default), `--proposed` (ranked in triage order — priority, then soonest deadline-or-scheduled boundary, then file order — in both the text and `--json` forms), `--done/-d`, `--archived/-x`, `--rejected`, or `--all/-a` (mutually exclusive). `--rejected` is the declined-proposal review scope: `CANCELLED` tasks carrying the `rejected` marker, live plus recently archived, declined within the last 30 days, printed as one flat newest-first list (`<rejected date>  <headline>`, archived rows labelled) with the `tasks unreject` hint instead of the state-grouped view; ties keep the live row ahead of the archived one and otherwise file order. Effectively unavailable tasks are hidden from the default open scope; `--unavailable` (compatibility alias `--deferred/-D`) lists timed, inherited, and indefinite blockers; `--someday/--on-hold` selects tasks carrying their own indefinite marker. Those two filters are mutually exclusive. With a closed/archive scope, legacy `--deferred` and `--someday` filter the own marker; explicit `--unavailable` is rejected because every closed task is unavailable for lifecycle reasons. `--recurring/-R` lists tasks with a schedule; every list row with one shows `↻ <humanized schedule>`. `--delegated` selects tasks carrying a delegation (human or agent, ready or claimed) in file order and composes with any lifecycle scope — but only *within* that scope, so it is not "every delegated task": under the default `--open` it still inherits the open scope's availability rule, and a delegated task with a future `scheduled` date or a blocked/on-hold ancestor is hidden until you ask for it (`--all --delegated`, which also reviews closed provenance, or `--unavailable --delegated`, which lists exactly the hidden ones). `--agent-ready` lists the claimable queue — agent kind, unclaimed, accepted live state, and available under the ordinary prerequisite/ancestor rules — ranked by priority, then soonest deadline-or-scheduled boundary, then file order; it is only valid with `--open` and is mutually exclusive with `--delegated`. Both print one flat line per task (`agent-ready (<mode>): …`, `delegated → <email> (<STATE>): …`, `claimed by <id>: …`) instead of the state-grouped view. `--body/-b` widens text matching into notes. `--json` |
+| `list [filters]` | `l` | ✅ | All tasks grouped by state. Filters compose: `@context`, `+tag`, `/text` or bare word, `-A/-B/-C`, lifecycle scope `--open/-o` (default), `--proposed` (ranked in triage order — priority, then soonest deadline-or-scheduled boundary, then file order — in both the text and `--json` forms), `--done/-d`, `--archived/-x`, `--rejected`, or `--all/-a` (mutually exclusive). `--rejected` is the declined-proposal review scope: `CANCELLED` tasks carrying the `rejected` marker, live plus recently archived, declined within the last 30 days, printed as one flat newest-first list (`<rejected date>  <headline>`, archived rows labelled) with the `tasks unreject` hint instead of the state-grouped view; ties keep the live row ahead of the archived one and otherwise file order. Effectively unavailable tasks are hidden from the default open scope; `--unavailable` (compatibility alias `--deferred/-D`) lists timed, inherited, and indefinite blockers; `--someday/--on-hold` selects tasks carrying their own indefinite marker. `--deferred` and `--someday` are mutually exclusive; `--unavailable --someday` is accepted and keeps the on-hold tasks that are unavailable. With a closed/archive scope, legacy `--deferred` and `--someday` filter the own marker; explicit `--unavailable` is rejected because every closed task is unavailable for lifecycle reasons. `--recurring/-R` lists tasks with a schedule; every list row with one shows `↻ <humanized schedule>`. `--delegated` selects tasks carrying a delegation (human or agent, ready or claimed) in file order and composes with any lifecycle scope — but only *within* that scope, so it is not "every delegated task": under the default `--open` it still inherits the open scope's availability rule, and a delegated task with a future `scheduled` date or a blocked/on-hold ancestor is hidden until you ask for it (`--all --delegated`, which also reviews closed provenance, or `--unavailable --delegated`, which lists exactly the hidden ones). `--agent-ready` lists the claimable queue — agent kind, unclaimed, accepted live state, and available under the ordinary prerequisite/ancestor rules — ranked by priority, then soonest deadline-or-scheduled boundary, then file order; it is only valid with `--open` and is mutually exclusive with `--delegated`. Both print one flat line per task (`agent-ready (<mode>): …`, `delegated → <email> (<STATE>): …`, `claimed by <id>: …`) instead of the state-grouped view. `--body/-b` widens text matching into notes. `--project <ref>` limits any of that to the tasks **inside one project or area, or a list inside one** — see Listing one project's tasks below. `--json` |
 | `agenda` | `a` | ✅ | Available dated items, soonest first. `--json` |
 | `next` | `n` | ✅ | NEXT actions by context. With none, prints a one-line empty state rather than nothing — dating lands work in `TODO`, so an empty NEXT list commonly sits beside a full agenda. The pointer at the agenda is only made when `agenda` really has rows: `No next actions. Dated work is on the agenda; mark one with: tasks state <ref> NEXT`, else `No next actions. Mark one with: tasks state <ref> NEXT`. `--json` is unaffected (an empty array). |
 | `quadrants` | `q` | ✅ | Covey 2×2 from priority (A/B ⇒ important) + a `DEADLINE` within `urgent_days` (default 3, overdue counts) ⇒ urgent, with `important`/`urgent` tags as overrides. `--json` adds `quadrant`. |
 | `inbox` | `i` | ✅ | Unprocessed INBOX items. `--json` |
-| `projects [--closed\|--all] [--file-order]` | `pj` | ✅ | Projects and areas rolled up over their open, non-deferred tasks (at any depth). Projects are the section children of the top-level "Projects" heading (listed even when empty while open); areas are the other top-level sections that currently hold open work (Inbox excluded). Closed projects are excluded by default, `--closed` selects them, and `--all` includes open and closed projects; the area rule is unchanged. Each resource carries open/NEXT counts, the soonest deadline-or-scheduled value, and a `stuck` flag; a closed project is never stuck, and an area never is (its projects carry their own next actions). Projects inside areas (marked `"role":"project"`) list as projects with the area as `parent_id`, and an area's rollup counts only its own tasks, never its projects'. Ordered projects-before-areas, open before closed, then by soonest boundary (nil last) and title. `--json` adds `next_time` and `next_at` beside the compatibility `next_date`, plus `state` and `closed` when present. The command remains a **rollup, not a task listing**: closed task rows are read with `tasks list --done`/`--all`, and `project show --json` names the open rollup's members in `task_ids`. `--file-order` lists instead every project (closed ones when asked for) and then every area, including an area with no open work, each in file order: the order a person set with `project move` (HTTP `?order=file`, which `/snapshot` uses). |
+| `projects [--closed\|--all] [--file-order]` | `pj` | ✅ | Projects and areas rolled up over their open, non-deferred tasks (at any depth). Projects are the section children of the top-level "Projects" heading (listed even when empty while open); areas are the other top-level sections that currently hold open work (Inbox excluded). Closed projects are excluded by default, `--closed` selects them, and `--all` includes open and closed projects; the area rule is unchanged. Each resource carries open/NEXT counts, the soonest deadline-or-scheduled value, and a `stuck` flag; a closed project is never stuck, and an area never is (its projects carry their own next actions). Projects inside areas (marked `"role":"project"`) list as projects with the area as `parent_id`, and an area's rollup counts only its own tasks, never its projects'. Ordered projects-before-areas, open before closed, then by soonest boundary (nil last) and title. `--json` adds `next_time` and `next_at` beside the compatibility `next_date`, plus `state` and `closed` when present. The command remains a **rollup, not a task listing**: task rows are read with `tasks list --project <ref>` (by default the open tasks available now, which leaves out the future-dated ones this rollup counts; `--unavailable` lists those and the held ones, `--done`/`--all` the closed ones; an area's listing includes the tasks of the projects inside it, which this rollup leaves to those projects), and `project show --json` names the open rollup's members in `task_ids`. `--file-order` lists instead every project (closed ones when asked for) and then every area, including an area with no open work, each in file order: the order a person set with `project move` (HTTP `?order=file`, which `/snapshot` uses). |
 | `show <ref>` | `s` | ✅ | One task in full. `--archived`/`-x` (the `list` flag) resolves the ref against `archive.jsonl` instead of the live file; `L<line>` then names an archive line, and an ambiguity listing says so. Without it, a ref that is exactly an archived task's id (case-insensitive) falls back to the archive when nothing in the live file — no id, no title — matches the ref. That is a stricter form of `GET /api/v1/tasks/{id}`'s fallback, which takes stable ids only and falls back whenever no live task has the id. An archived task prints `source: archive` and no project, and `--json` carries `"source":"archive"`. `--archived` and `--include-done` are exclusive. Live resolution includes PROPOSED without an extra flag: rendered headline + body/notes + links. Human output labels `scheduled` as `available from`, reports exact effective availability, and prints a delegation's transition stamp in the configured zone and clock format (`delegation: agent-ready (research) (since thu 08-27 5:46p)`) while `--json` keeps the stored UTC instant. `--json` keeps nullable ISO `scheduled`/`deadline` and adds nullable `scheduled_time`/`deadline_time` plus `available_at`; time objects carry `local`, stored `timezone`, `fold`, `effective_timezone`, and derived UTC `instant`. Reasons remain `available`, `proposed`, `scheduled`, `on_hold`, `ancestor_scheduled`, `ancestor_on_hold`, or `closed`. |
 | `id <ref> [--json]` | | ✅ | Print a task's stable `id`, minting one if absent (post-migration every record already has one — this is the repair path). Idempotent. Resolves refs regardless of state. |
 | `links [<ref>]` | `urls` | ✅ | The openable union: stored formal links first, then links found in task titles/notes, deduplicated by URL and classified by system. One task's links with `<ref>`; every open task's otherwise. `--system <name>` filters, `--all` widens to done + archived, `--url <url>` keeps only the tasks carrying that link (matched by `links.MatchKey`, the rule `GET /api/v1/tasks?link=` uses: scheme/host case, `www.`, default port, fragment, trailing slash, tracking parameters and Slack's `thread_ts`/`cid` are ignored, the remaining query compares order-insensitively), and `--json` emits `{links: [{url, label, system, link_source, task, id, line, source}]}` where link_source is `formal`, `title`, or `body`, while source remains the task's `live` or `archive`. Derived links recognize org links, bare URLs, and configured shorthands. |
@@ -1809,6 +1809,144 @@ or `null`. That is what makes `list --agent-ready --json` a complete heartbeat
 entrypoint: id, title, mode, priority, dates, project, and marker, with no
 display text to parse.
 `quadrants --json` adds `"quadrant": "Q1".."Q4"` per item. Empty result → `[]`.
+
+### Listing one project's tasks
+
+`tasks list --project <ref>` keeps only the tasks inside one section: a
+project, an area, or a list inside either. One call each answers "what can be
+worked on in X" (`tasks list --project X`), "what else is open in X"
+(`tasks list --project X --unavailable`) and "what did X finish"
+(`tasks list --project X --done`), without reading the store file.
+
+What a section is comes from the one classifier every reader shares
+([Sections and their lifecycle](conventions.md#sections-and-their-lifecycle)),
+and the listing uses its words: `project` (a child of the Projects heading, or
+a section marked `"role":"project"` inside an area), `area`, `list` (a saved
+list such as Next Actions), `subsection` (a plain list inside an area, or a
+list nested inside a project or another list), `inbox`, and `projects_root`
+(the Projects heading). They are the `kind` values `GET /sections` publishes.
+
+- **The default is open and available now, not everything open.** `list`'s
+  default scope hides open tasks that cannot be worked yet, and it does so
+  inside a project too: a task behind a future start date, on hold, or under
+  an ancestor that is. `--unavailable` lists exactly those, so the two calls
+  together are every open task in the section. The `projects` rollup counts
+  differently: its open count leaves out held tasks (`held_count`) but
+  includes future-dated ones, so it can be larger than this listing. To keep
+  the default from reading as "all that is open", the human form ends with one
+  line when it hid anything: `2 more open, not available now (--unavailable)`
+  (`2 open, …` when nothing else is listed). Under `--json` stdout stays the
+  rows and the same line goes to stderr. The count is of the section named,
+  by the same membership as the rows: for an area it includes the hidden
+  tasks of the projects inside it.
+- **`--done` is closed work still in the live file**, as it is without the
+  flag. Once `tasks archive` has swept it, `--archived` lists it, and `--all`
+  lists everything in the section: open, closed and archived.
+- **Inside is the whole subtree.** Tasks filed directly in the section, in
+  the projects and subsections inside it at any depth, and their subtasks
+  (`capture --project` and `move` file under any of them). So:
+  - **an area lists the tasks of the projects inside it**, along with its own
+    tasks and those of its plain lists;
+  - **a project inside an area lists only that project**: its tasks and the
+    lists nested in it, nothing else from the area;
+  - `--project Projects` lists the projects filed under the Projects heading,
+    and none that sit in an area.
+
+  This is wider than the `projects` rollup for an area. The rollup stops at
+  the area's projects, because a task is reviewed under one owner; the listing
+  says where tasks are. An area with 2 open tasks of its own and a project
+  holding 3 shows `2 open` in `projects` and lists 5 here (across the default
+  and `--unavailable`). Each row's `project` says which section it is in.
+- **It is a filter, so it composes.** Every scope (`--open`, `--proposed`,
+  `--done`, `--archived`, `--all`, `--rejected`), every refinement
+  (`--unavailable`, `--someday`, `--recurring`, `--delegated`, `--agent-ready`)
+  and every other filter (`@context`, `+tag`, `/text`, `-A/-B/-C`, `--body`)
+  means what it means without the flag, counted inside the section. No
+  combination ignores it. The flag goes anywhere on the line and takes the
+  next argument as its value, as a title and never as a filter (`--project
+  @home` looks for a project titled `@home`). It is given once: a missing
+  value (nothing follows, or another `--flag` does) or a second `--project`
+  exits 1.
+- **An archived task is placed by the parent it was swept from.** Under the
+  scopes that read `archive.jsonl` (`--archived`, `--all`, `--rejected`), the
+  sweep's record of each root's former parent (`archived_parent`, an id) says
+  where the root and its archived descendants belong. The id is followed to
+  wherever that parent is now: a parent that has since been moved to another
+  project takes its archived children with it, a project placed into or out
+  of an area (`project place`) takes all of its archived tasks, and a parent
+  that was itself swept later is followed through the archive to where that
+  one came from. So a project archived whole out of an area is still part of
+  what `--project <area> --archived` lists. A root swept from the top level
+  belongs to no section.
+- **Only tasks archived by v1.20.0 or later record where they were filed.**
+  Earlier sweeps recorded no origin, so on an archive written before then
+  those tasks are inside no section, whichever kind is named: `--project X
+  --archived` lists none of them and `--all` leaves them out. That would look
+  exactly like a section that never archived anything, so when the listing
+  would otherwise have selected some, a note on stderr says how many, in the
+  human and the `--json` form alike: `note: 12 archived tasks do not record
+  where they were filed and are not listed here: they were archived before
+  v1.20.0`. The count respects the scope and the other filters, and it is the
+  same for a project, its area, or a list in it, since nothing says which of
+  them such a task came from. `tasks list --archived /<text>` still finds
+  such a task.
+- **The ref names a project first, then a subsection.** A ref that names a
+  project names the same one here as for `project show <ref>` (Project refs,
+  below): `L<line>`, exact 8-hex section id, exact title, then a title
+  substring, closed projects included. A project inside an area resolves
+  there like any other, and so do areas and saved lists. This read is wider
+  in three ways. `Inbox` and `Projects` resolve as themselves. The exact id
+  of any live section resolves, a subsection's included. And when none of
+  those matches, a subsection is found the same way: by `L<line>`, by exact
+  title, then by a title substring — the title a row's `project` member
+  carries and `capture --project` files under. Projects are always matched
+  ahead of subsections, so `--project Garden` names a project titled "Garden
+  shed" before a plain list titled "Garden"; name that list by its id or
+  `L<line>`, or make it a project (`project place`), after which its exact
+  title wins. (`capture --project` takes the first section it finds and
+  prefers an exact title anywhere over a substring; this read refuses rather
+  than guess.) Nothing, or more than one match in the tier that matched,
+  exits 2 with the candidates on stderr as `L<line>: <title>` — a
+  subsection's line adds ` — in <parent title>`, since two lists may share a
+  title — and the `not_found`/`ambiguous` object on stdout under `--json`, as
+  a project verb does. Each candidate's `kind` there is the classifier's word
+  for that section, the one the listing prints. Projects and areas share one
+  title namespace, so the tools never create two with one title; a fragment
+  two of them share is still ambiguous, and so is a title two of them share
+  in a file written before that rule. A project that was archived whole is
+  no longer a live section and cannot be named; `tasks list --archived
+  /<text>` still finds its tasks, and so does `--project` with the area or
+  the Projects heading it was archived from.
+- **Output.** `--json` is the standard list array, the same rows in the same
+  order the unlimited listing would give, and `[]` when nothing matches. Each
+  live row's `project` is the title of the nearest container (the section or
+  open parent task it sits under, which for a task filed directly in the
+  project is the project itself); an archived row's is `null`, as on `show`.
+  The human form opens with the section the ref resolved to and its kind, as
+  `project show` does (`Website relaunch  [project]`, `Household  [area]`;
+  also `[list]`, `[subsection]`, `[inbox]`, `[projects_root]`), a blank line,
+  then the usual listing for the scope. With no rows it prints `No matching
+  tasks in "<title>".`
+- **A store that fails its check is refused**, as `projects` and the project
+  verbs refuse it: a subtree computed from a damaged tree would be a guess.
+  The listing is computed from the same read that passed the check, exit 1
+  otherwise: `task file is invalid — run `tasks check``, or, when the archive
+  is the only file at fault, `archive file is invalid — run `tasks check
+  --all-files`` (plain `check` does not read the archive). Plain `list` keeps
+  its forgiving read.
+
+HTTP: `GET /api/v1/tasks?project=<section id>` with the same `scope` and filter
+parameters (`?project=<id>&scope=done`), and the same request as a stdio frame.
+It takes a stable section id only (any live section, whatever its kind); a
+malformed value is `422 validation_failed`, and a well-formed id that names no
+live section is `404 not_found` rather than an empty list. The default scope
+hides unavailable open tasks there too (`available=false` lists them), and
+`meta.archived_without_origin` carries the count the CLI prints on stderr,
+omitted when it is zero. `/meta` advertises the parameter as
+`capabilities.project_filter`, beside `area_projects`. The CLI and the route
+answer from one predicate (`query.Filter` → `taskquery.Queries.List`), and
+`cmd/tasks` parity tests hold them to the same rows and the same count over
+the same files, and the CLI's kind words to the ones `/sections` publishes.
 
 ## Create
 
@@ -2038,6 +2176,9 @@ case-insensitive title substring across both projects and areas (closed included
 an ambiguous substring exits 2, listing candidates as `L<line>: <title>` — the
 same contract as task refs. Every project verb accepts `--json`; all six
 mutations accept `--dry-run` and write nothing in that mode.
+`tasks list --project <ref>` takes the same ref to list the tasks inside one,
+and falls back to a subsection's title or line when no project matches
+(Listing one project's tasks, above).
 
 `tasks projects` is the rolled-up listing. By default closed projects are hidden; `--all` includes them and `--closed` selects only closed. `--json` emits the project resource now including `state` and `closed` when present.
 
@@ -2065,7 +2206,7 @@ no fuzzy refs (a transport difference per design rule 7). See
 | `config [--json]` | | ✅ | Print resolved file paths, `urgent_days`, `max_depth`, theme/colors, effective `timezone`, `time_format`, `delegation_modes`, tzdb version, fallback warning, prompt facts, and each setting's source. |
 | `install-merge-driver [DATA_REPO] [--json]` | | ✅ | Verify both JSONL paths select `merge=tasksjsonl`, then idempotently configure Git with the absolute installed executable. Defaults to the configured task-data repository, else the current Git repository. |
 | `version [--json]` | `--version` | ✅ | Print the executable version and optional commit metadata without resolving task data. `--json`: `{name, version, commit, reads_since}`, where `reads_since` is the oldest Tasks release that reads everything this engine writes (ADR 0020; the API's `/meta` carries the same value). |
-| `help [--json]` | `-h`, `--help` | ✅ | Grouped command reference. Also printed (to stderr, exit 1) on an unknown/absent command. `--json` emits the dispatch registry with command names, aliases, JSON and schema gate support, reasons for exceptions, and optional `usage` (currently on `move` and `order`). |
+| `help [--json]` | `-h`, `--help` | ✅ | Grouped command reference. Also printed (to stderr, exit 1) on an unknown/absent command. `--json` emits the dispatch registry with command names, aliases, JSON and schema gate support, reasons for exceptions, and optional `usage` (currently on `list`, `move` and `order`). |
 
 Ideas beyond this spec live in `docs/ideas.md`.
 
