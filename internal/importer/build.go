@@ -282,7 +282,7 @@ func (p *Plan) Build(selection Selection, live []record.Record, mint func() stri
 		}
 		// An unfiled top-level task (Things' Anytime or Someday with no area)
 		// belongs at the library root, not in Inbox (daymark GH #6).
-		root := parentID == "" && current.parent == nil && item.unfiled
+		root := parentID == "" && current.parent == nil && (item.unfiled || item.area)
 		if parentID == "" && !root {
 			switch {
 			case item.project && p.projects != "":
@@ -437,7 +437,9 @@ func (p *Plan) record(current *entry, id, parentID string) record.Record {
 	if item.project {
 		row.SetString("type", "section")
 		row.SetString("id", id)
-		row.SetString("parent", parentID)
+		if parentID != "" { // an area sits at the top level
+			row.SetString("parent", parentID)
+		}
 		row.SetString("title", item.title)
 		if len(item.notes) > 0 {
 			row.SetString("body", strings.Join(item.notes, "\n"))
@@ -492,14 +494,18 @@ func (p *Plan) container(current *entry, id, parentID string) record.Record {
 	if item.project {
 		row.SetString("type", "section")
 		row.SetString("id", id)
-		row.SetString("parent", parentID)
+		if parentID != "" {
+			row.SetString("parent", parentID)
+		}
 		row.SetString("title", item.title)
 		row.SetString("body", ProjectContainerLine(p.env.Today.ISO(), p.format))
 		return row
 	}
 	row.SetString("type", "task")
 	row.SetString("id", id)
-	row.SetString("parent", parentID)
+	if parentID != "" {
+		row.SetString("parent", parentID)
+	}
 	row.SetString("state", p.containerState(current))
 	row.SetString("title", item.title)
 	row.SetString("body", ContainerLine(p.env.Today.ISO(), p.format, current.sourceKey))

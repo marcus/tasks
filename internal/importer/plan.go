@@ -552,6 +552,10 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 			switch {
 			case parent != nil:
 				under, known = parent.host, parent.host != ""
+			case item.area || item.unfiled:
+				// Areas and unfiled tasks sit at the library root, so a
+				// namesake there is the one they join or duplicate.
+				under, known = "", true
 			case item.project:
 				under, known = plan.projects, plan.projects != ""
 			default:

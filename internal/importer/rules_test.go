@@ -1,6 +1,7 @@
 package importer
 
 import (
+	"github.com/marcus/tasks/internal/check"
 	"strconv"
 	"strings"
 	"testing"
@@ -234,7 +235,7 @@ func TestInterchangeIsValidatedStrictly(t *testing.T) {
 		{"bad alarm", item(`{"title":"A","alarms":[{"offset_seconds":-60,"at":"2027-01-01T00:00:00Z"}]}`), "alarms[0]: give exactly one"},
 		{"list below the top", item(`{"title":"A","children":[{"title":"B","list":"X"}]}`), "items[0].children[0]: list is only valid"},
 		{"project under a task", item(`{"title":"A","children":[{"title":"B","kind":"project"}]}`), "a project cannot be nested under a task"},
-		{"project with task fields", item(`{"title":"A","kind":"project","priority":1}`), "a project or heading carries only"},
+		{"project with task fields", item(`{"title":"A","kind":"project","priority":1}`), "a project, heading or area carries only"},
 		{"nested problem names its path", item(`{"title":"A","kind":"project","children":[{"title":"B","children":[{"title":"C","kind":"folder"}]}]}`), "items[0].children[0].children[0]: kind must be"},
 		{"link without url", item(`{"title":"A","links":[{"label":"x"}]}`), "links[0].url is required"},
 		{"trailing content", item(`{"title":"A"}`) + ` {}`, "unexpected content"},
@@ -453,6 +454,33 @@ func TestInterchangeHeadingsInsideAProject(t *testing.T) {
 		t.Fatalf("heading: %s", written)
 	}
 	for _, bad := range []string{`{"kind":"heading","title":"Top"}`, `{"title":"Task","children":[{"kind":"heading","title":"H"}]}`} {
+		if _, refusal := Preview([]byte(`{"format":"tasks-import/1","items":[`+bad+`]}`), Options{}, testEnv, Library{}); refusal == nil {
+			t.Errorf("%s accepted", bad)
+		}
+	}
+}
+
+// daymark GH #6: a Things area becomes an area at the top level, holding its
+// to-dos, with its projects as lists inside it; importing it again joins it.
+func TestInterchangeAreas(t *testing.T) {
+	source := []byte(`{"format":"tasks-import/1","items":[{"kind":"area","title":"Home","children":[
+		{"title":"Fix the gate"},{"kind":"project","title":"Renovation","children":[{"title":"Pick tiles"}]}]}]}`)
+	plan := mustPreview(t, source, Options{}, Library{})
+	build, written := built(t, plan, Library{}, Selection{})
+	home, gate, reno, tiles := titled(t, written, "Home"), titled(t, written, "Fix the gate"), titled(t, written, "Renovation"), titled(t, written, "Pick tiles")
+	if home.String("type") != "section" || home.Has("parent") || gate.String("parent") != home.String("id") ||
+		reno.String("parent") != home.String("id") || tiles.String("parent") != reno.String("id") {
+		t.Fatalf("area: %s", written)
+	}
+	for _, created := range build.Created {
+		if !strings.Contains(written, `"id":"`+created.ID+`"`) {
+			t.Fatalf("reported %s but did not write it: %s", created.ID, written)
+		}
+	}
+	if result := check.CheckText([]byte(written)); !result.OK() {
+		t.Fatalf("invalid: %+v\n%s", result.Errors, written)
+	}
+	for _, bad := range []string{`{"title":"T","children":[{"kind":"area","title":"A"}]}`, `{"kind":"area","title":"A","tags":["x"]}`} {
 		if _, refusal := Preview([]byte(`{"format":"tasks-import/1","items":[`+bad+`]}`), Options{}, testEnv, Library{}); refusal == nil {
 			t.Errorf("%s accepted", bad)
 		}

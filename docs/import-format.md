@@ -725,7 +725,7 @@ at most 1,000 entries and one rule object at most 4,096 bytes.
 | Member | Type | Maps to |
 | --- | --- | --- |
 | `title` | string | title. An item whose title is missing or blank is imported as "Untitled" and says so (`untitled`); one with nothing else in it either is left out (`empty_item_skipped`) |
-| `kind` | `"task"` (default), `"project"` or `"heading"` | a project carries only `id`, `title`, `notes`, `created_at`, `modified_at` and `children`; a heading carries the same, belongs inside a project, and becomes a section there holding its children |
+| `kind` | `"task"` (default), `"project"`, `"heading"` or `"area"` | a project carries only `id`, `title`, `notes`, `created_at`, `modified_at` and `children`; a heading carries the same, belongs inside a project, and becomes a section there holding its children; an area carries the same, is top-level only, and becomes an area (a top-level section) or joins the one of that name, with its tasks in it and any project in it as a list inside the area |
 | `id` | string | the source identifier. Use an id that is stable in the source, such as EventKit's `calendarItemExternalIdentifier` |
 | `notes` | string | notes |
 | `url` | string | a link when http or https; otherwise text in the notes |

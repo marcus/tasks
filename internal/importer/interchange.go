@@ -514,20 +514,26 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 	item.addNotes(raw.Notes)
 	switch raw.Kind {
 	case "", "task":
-	case "project", "heading":
+	case "project", "heading", "area":
 		// A heading groups a project's to-dos (Things): a section inside the
-		// project, carrying the same members a project does.
+		// project, carrying the same members a project does. An area is a
+		// top-level section (daymark GH #4, #6); a project inside one comes
+		// across as a list inside the area.
 		if raw.Kind == "heading" && top {
 			return fail("a heading belongs inside a project")
 		}
+		if raw.Kind == "area" && !top {
+			return fail("an area is a top-level item")
+		}
 		item.project = true
+		item.area = raw.Kind == "area"
 		if raw.URL != "" || len(raw.Links) > 0 || raw.List != "" || raw.Priority != nil || raw.Flagged ||
 			len(raw.Tags) > 0 || raw.Start != nil || raw.Due != nil || raw.Completed || raw.CompletedAt != "" || raw.Cancelled || raw.Someday || raw.Unfiled ||
 			raw.Location != "" || len(raw.Recurrence) > 0 || len(raw.Alarms) > 0 || len(raw.Checklist) > 0 {
-			return fail("a project or heading carries only id, title, notes, created_at, modified_at and children")
+			return fail("a project, heading or area carries only id, title, notes, created_at, modified_at and children")
 		}
 	default:
-		return fail("kind must be \"task\", \"project\" or \"heading\"")
+		return fail("kind must be \"task\", \"project\", \"heading\" or \"area\"")
 	}
 	if raw.List != "" && !top {
 		return fail("list is only valid on a top-level item")
