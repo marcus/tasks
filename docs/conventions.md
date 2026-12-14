@@ -162,6 +162,28 @@ record's whole subtree is the contiguous run of lines beneath it, and sibling
 order is line order. The linter (`tasks check`) enforces this, so the store never
 has to infer structure by scanning.
 
+### Keys and values a newer Tasks wrote
+
+A list can be shared by engines of different ages, so an older engine meets
+what a newer one stored in two ways:
+
+- **A key it doesn't know** is a `check` warning and is kept on write
+  ([ADR 0018](adr/0018-structured-checklists.md)).
+- **A value it can't parse in a field it knows** is, for the open grammars
+  `recur` and `lead`, a warning when it is well-formed: a non-empty JSON string
+  of letters, digits and `.+-:,;/_@=*~!`, at most 128 bytes. The record is kept
+  byte for byte; the task behaves as if the field were absent for scheduling (no
+  roll, no lead); writes to other tasks and to the task's other fields go
+  through. A write that would change the value, or complete a task that repeats
+  by it, is refused with "written by a newer Tasks; upgrade Tasks to ...". Any
+  other unparseable value (wrong type, blank, padded, spaces, control
+  characters) is corruption and an error. Dates, times, states and other closed
+  vocabularies never degrade this way; changing their spelling is a schema
+  version change. See [ADR 0019](adr/0019-newer-values-in-known-fields.md).
+
+`tasks version --json` and the API's `/meta` publish `reads_since`: the oldest
+Tasks release that reads everything this engine writes (1.22.0 today).
+
 ## Tags
 
 ### Contexts (GTD) — where/how you can do it

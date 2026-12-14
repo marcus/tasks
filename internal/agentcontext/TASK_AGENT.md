@@ -476,6 +476,10 @@ added, changed, or removed), and include any external action (Slack, email) —
 so the caller has a full audit trail.
 
 ---
+*Newer engines: a `recur` or `lead` that `check` warns was "written by a newer
+Tasks" belongs to a newer engine sharing the list. Leave it; this build refuses
+to change it or complete that task, and the owner needs a newer Tasks to use it.*
+
 *Escape hatch: if the file is ever edited out-of-band (not by you), `tasks
 check` reports any structural breakage. You should not be making such edits — but
 if exactly one record is broken, a mutation targeting that record (e.g. `schedule

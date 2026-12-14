@@ -28,7 +28,7 @@ tasks next             # NEXT actions grouped by context
 tasks quadrants        # Covey 2×2 (see note below); --json adds "quadrant"
 tasks inbox            # unprocessed captures
 tasks show "<ref>"     # one task in full (fields + notes); --json
-tasks check            # is the file structurally sound? (exit 1 = no)
+tasks check            # is the file structurally sound? (exit 1 = no; "written by a newer Tasks" is a warning)
 tasks config           # where tasks.jsonl/archive.jsonl resolve + urgent_days; --json
 tasks projects [--closed|--all] [--file-order] [--json] # rolled-up projects/areas; state/closed when closed
 tasks project complete "<ref>" # close tasks + stamp DONE
@@ -196,6 +196,12 @@ and treat a mode you do not recognise as the owner's word for an authority you
 must ask about rather than assume. A task already carrying a mode that is no
 longer listed still reads and shows normally; `check` warns about it and nothing
 more, so do not "repair" it.
+
+A `recur` or `lead` that `check` reports as "written by a newer Tasks" belongs
+to a newer engine sharing this list. Leave it alone: this build keeps it, won't
+roll or hide by it, and refuses to change it or complete that task. Tell the
+owner which Tasks version the list needs (`tasks version --json` shows
+`reads_since` for this build; a newer one is needed to use the value).
 
 To pick up delegated work: read `list --agent-ready --json`, `claim` one task
 (a compare-and-set — exactly one worker wins, and a lost race exits non-zero
