@@ -328,6 +328,10 @@ func (j *Journal) blobBytes(sha string) ([]byte, bool) {
 // little disk, never breaks undo, and must not affect task durability.
 func (j *Journal) collect(states []State) {
 	keep := map[string]bool{}
+	// The latest rejoin's recovery record outlives the undo history.
+	for _, sha := range j.rejoinBlobs() {
+		keep[sha] = true
+	}
 	for _, state := range states {
 		for _, sha := range []*string{state.OrgSHA, state.ArchiveSHA} {
 			if sha != nil {
