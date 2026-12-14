@@ -268,8 +268,8 @@ func TestSeveralRefsKeepTheSingleRefFlagRules(t *testing.T) {
 		{[]string{"approve", "Renew the passport", "Book the dentist", "--note", "why"}, "unknown flag: --note"},
 		{[]string{"approve", "Renew the passport", "Book the dentist", "--dry-run"}, "unknown flag: --dry-run"},
 		{[]string{"reject", "Renew the passport", "Book the dentist", "--note"}, "missing value for --note"},
-		{[]string{"approve", "Renew the passport", " "}, "usage: tasks approve <ref>... [--done] [--json]"},
-		{[]string{"approve"}, "usage: tasks approve <ref>... [--done] [--json]"},
+		{[]string{"approve", "Renew the passport", " "}, "usage: tasks approve <ref>... [--done | --delegate <mode>"},
+		{[]string{"approve"}, "usage: tasks approve <ref>... [--done | --delegate <mode>"},
 		{[]string{"reject"}, `usage: tasks reject <ref>... [--note "reason"] [--json]`},
 	} {
 		result := runPinned(t, dir, test.argv...)

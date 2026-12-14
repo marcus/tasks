@@ -85,6 +85,13 @@ func (a *Application) runDelegation(command DelegationCommand, operation *Operat
 	if messages := command.validate(); len(messages) > 0 {
 		return a.refuse(command, invalid(messages...))
 	}
+	if command.Action == ActionDelegate {
+		mode, message := a.agentMode(command.Kind, command.Mode, command.normalizedAgent(), command.SetAgent)
+		if message != "" {
+			return a.refuse(command, invalid(message))
+		}
+		command.Mode = mode
+	}
 	// An optimistic-concurrency guard the store cannot enforce must not be
 	// accepted and dropped. Checking it HERE — read the revision, compare, then
 	// write — would be a guard with a race inside it, which is worse than none
@@ -130,6 +137,9 @@ func (c DelegationCommand) storeRequest(coalesceKey string) store.DelegationRequ
 	if c.Action == ActionDelegate || c.Action == ActionDelegationNote {
 		request.Note, request.SetNote = c.normalizedNote(), c.SetNote
 	}
+	if c.Action == ActionDelegate {
+		request.Agent, request.SetAgent = c.normalizedAgent(), c.SetAgent
+	}
 	return request
 }
 
@@ -154,6 +164,9 @@ func (a *Application) invokeDelegation(command DelegationCommand, coalesceKey st
 	}
 	switch command.Action {
 	case ActionDelegate:
+		if command.SetAgent {
+			return unsupported("reserve a delegation for a named agent")
+		}
 		if command.SetNote {
 			// A store that cannot write the note in the delegation's own
 			// transaction cannot make this one undo step, and half-applying a
@@ -318,6 +331,7 @@ func (a *Application) finish(result Outcome, command DelegationCommand, followUp
 	summary := &DelegationSummary{
 		Action: command.Action, TaskID: command.ID, Previous: previous,
 		Holder: result.Summary.Holder, At: result.Summary.At,
+		ReservedFor: result.Summary.ReservedFor,
 	}
 	result.Summary.Action = string(command.Action)
 	result.Summary.TaskID = command.ID

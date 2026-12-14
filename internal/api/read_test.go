@@ -150,6 +150,13 @@ func TestAdvertisedCapabilitiesAreReallyRouted(t *testing.T) {
 	assertError(t, h.json("POST", "/api/v1/projects/dddd0001/place", "{}", origin), 400, "malformed_request")
 	assertError(t, h.json("POST", "/api/v1/projects/dddd0001/place_all", `{"dry_run":1}`, origin), 422, "validation_failed")
 
+	// Approve and delegate and named agents are proven by reaching their own
+	// validation: a delegate member on approve, and the agent filter.
+	assertError(t, h.json("POST", proposalDecisionsPath,
+		`{"action":"reject","items":[],"delegate":{"mode":"research"}}`, origin), 422, "validation_failed")
+	assertError(t, h.get("/api/v1/tasks?scope=agent_ready&agent=%40work"), 422, "validation_failed")
+	assertStatus(t, h.get("/api/v1/tasks?scope=agent_ready&agent=clara"), 200)
+
 	// Every flag the server publishes is one this test proves routed above; a
 	// new flag without a probe here fails rather than passing unexamined.
 	proven := map[string]bool{
@@ -157,6 +164,7 @@ func TestAdvertisedCapabilitiesAreReallyRouted(t *testing.T) {
 		"views": true, "outline": true, "date_parse": true, "lead_explain": true,
 		"activate": true, "patch_deltas": true, "link_filter": true, "archive_fallback": true, "chains": true, "flows": true, "archive_restore": true, "snapshot": true,
 		"import": true, "area_projects": true, "snapshot_closed": true, "batch_decisions": true, "project_filter": true,
+		"approve_delegate": true, "named_agents": true,
 	}
 	for capability, value := range capabilities {
 		if value == true && !proven[capability] {

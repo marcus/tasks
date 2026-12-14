@@ -16,7 +16,7 @@ import (
 // proposals in ONE write.
 const proposalDecisionsPath = "/api/v1/proposals/decisions"
 
-var proposalDecisionsFields = []string{"action", "complete", "items", "notes"}
+var proposalDecisionsFields = []string{"action", "complete", "items", "notes", "delegate"}
 
 // decideProposals makes one decision about several proposals.
 //
@@ -167,6 +167,23 @@ func proposalBatch(body *jsonObject) (application.ProposalBatch, error) {
 		notes = nil
 	}
 	batch.Notes = notes
+
+	// `delegate` approves AND delegates every root of the batch in the same
+	// write. It is the delegate route's body and belongs to approve alone.
+	delegation, err := delegationMember(body)
+	if err != nil {
+		return none, err
+	}
+	if delegation != nil {
+		if action != store.ProposalApprove {
+			return none, validationError(reason("delegate", "is only allowed when action is approve"))
+		}
+		if batch.Complete {
+			return none, validationError(reason("delegate",
+				"cannot be combined with complete: a completed task cannot be delegated"))
+		}
+		batch.Delegate = delegation
+	}
 	return batch, nil
 }
 

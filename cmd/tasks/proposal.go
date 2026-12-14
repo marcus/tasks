@@ -3,7 +3,9 @@ package main
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/marcus/tasks/internal/application"
 	"github.com/marcus/tasks/internal/query"
@@ -108,6 +110,14 @@ func namesArchivedReject(queries *taskquery.Queries, ref string) bool {
 func (s *surfaceContext) decideProposal(args []string, action string) int {
 	notes := []string{}
 	rest := args
+	var delegation *application.DelegationIntent
+	if action == store.ProposalApprove {
+		intent, remaining, status := approveDelegation(args)
+		if status != 0 {
+			return status
+		}
+		delegation, rest = intent, remaining
+	}
 	if action == store.ProposalReject {
 		var ok bool
 		notes, rest, ok = extractRepeatableFlag(args, "--note")
@@ -118,12 +128,16 @@ func (s *surfaceContext) decideProposal(args []string, action string) int {
 	allowed := []string{"--json"}
 	if action == store.ProposalApprove {
 		allowed = append(allowed, "--done")
+		if delegation != nil {
+			allowed = append(allowed, "--keep-state")
+		}
 	}
 	flags, positional, err := takeFlags(rest, allowed...)
 	if err != nil {
 		return abort(err.Error())
 	}
-	usage := "usage: tasks approve <ref>... [--done] [--json]"
+	usage := "usage: tasks approve <ref>... [--done | --delegate <mode> [--agent <name>] | " +
+		"--to <email> [--delegate <mode>] [--keep-state]] [--note <text>|--note-file <path|->] [--json]"
 	if action == store.ProposalReject {
 		usage = `usage: tasks reject <ref>... [--note "reason"] [--json]`
 	}
@@ -136,9 +150,19 @@ func (s *surfaceContext) decideProposal(args []string, action string) int {
 		}
 	}
 
+	if delegation != nil && flags["--done"] {
+		return abort("approve takes --done or a delegation, not both: a completed task cannot be delegated")
+	}
+	if delegation != nil {
+		delegation.KeepState = flags["--keep-state"]
+	}
+
 	queries, status := s.readQueries(args, action)
 	if status != 0 {
 		return status
+	}
+	if delegation != nil {
+		return s.approveAndDelegate(args, positional, *delegation, flags["--json"], queries)
 	}
 	if len(positional) > 1 {
 		return s.decideProposals(args, action, positional, notes, flags, queries)
@@ -184,6 +208,128 @@ func (s *surfaceContext) decideProposal(args []string, action string) int {
 	}
 	out(verb + " → " + target + ": " + item.Title)
 	return 0
+}
+
+// approveDelegation reads the delegation an approval carries, or nil when it
+// carries none: `--delegate <mode>` and `--agent <name>` for an agent,
+// `--to <email>` for a person (with an optional mode), and the briefing as
+// `--note` or `--note-file`. Without a delegation `--note` is not an approve
+// flag at all, so it is left for the usual unknown-flag refusal.
+func approveDelegation(args []string) (*application.DelegationIntent, []string, int) {
+	mode, rest, hasMode := extractValue(args, "--delegate")
+	to, rest, hasTo := extractValue(rest, "--to")
+	agent, rest, hasAgent := extractValue(rest, "--agent")
+	if !hasMode && !hasTo && !hasAgent {
+		return nil, args, 0
+	}
+	for flag, value := range map[string]string{"--delegate": mode, "--to": to, "--agent": agent} {
+		if err := refuseFlagAsValue(flag, value); err != nil {
+			return nil, nil, abort(err.Error())
+		}
+	}
+	if hasTo && hasAgent {
+		return nil, nil, abort("a named agent belongs to an agent delegation, not a person (--agent with --to)")
+	}
+	note, rest, hasNote, err := noteInput(rest)
+	if err != nil {
+		return nil, nil, abort(err.Error())
+	}
+	if !utf8.ValidString(note) {
+		return nil, nil, abort("delegation note is not valid UTF-8 text")
+	}
+	intent := &application.DelegationIntent{Kind: "agent", Mode: strings.TrimSpace(mode), Agent: agent}
+	if hasTo {
+		intent.Kind, intent.Assignee = "human", to
+	}
+	if hasNote && !clearsNote(note) {
+		intent.Note = note
+	}
+	return intent, rest, 0
+}
+
+// approveAndDelegate approves one or several proposals AND delegates them in
+// one write and one undo step, through the same application command the API's
+// approve and decisions routes run.
+func (s *surfaceContext) approveAndDelegate(args, refs []string, intent application.DelegationIntent,
+	asJSON bool, queries *taskquery.Queries) int {
+
+	items := make([]store.Item, 0, len(refs))
+	for _, ref := range refs {
+		item, code := resolveRef(queries, ref, refScope{includeDone: true})
+		if code != 0 {
+			return code
+		}
+		items = append(items, item)
+	}
+	app, _, status := s.projectApplication()
+	if status != 0 {
+		return status
+	}
+	var result store.MutationResult
+	if len(items) == 1 {
+		result = app.DecideProposal(application.ProposalDecision{
+			ID: items[0].ID, Action: application.ProposalApprove, Delegate: &intent,
+		}, nil).MutationResult
+		if result.Status == store.MutationConflict && len(result.Summary.ProposedDescendantIDs) > 0 {
+			return mutationFailed(result, "decide proposed descendants first")
+		}
+		if result.Status == store.MutationInvalid && result.FirstError() != "" {
+			return mutationFailed(result, result.FirstError())
+		}
+	} else {
+		batch := application.ProposalBatch{Action: application.ProposalApprove, Delegate: &intent}
+		for _, item := range items {
+			batch.Items = append(batch.Items, application.ProposalBatchItem{ID: item.ID})
+		}
+		result = app.DecideProposals(batch, nil).MutationResult
+		if decisionRefused(result) && len(result.Summary.Refusals) > 0 {
+			return reportBatchRefusal(result, store.ProposalApprove, "approved", items, asJSON)
+		}
+		if result.Status == store.MutationInvalid && result.FirstError() != "" {
+			return mutationFailed(result, result.FirstError())
+		}
+	}
+	if status := mutationResultFailed(result, args, store.ProposalApprove,
+		"failed to approve and delegate"); status != 0 {
+		return status
+	}
+	if asJSON {
+		return s.reportTouched(result, result.TouchedIDs, true)
+	}
+	snapshot := s.delegationSnapshot(result)
+	decided := make([]store.Item, 0, len(items))
+	for _, item := range items {
+		if snapshot != nil {
+			for _, candidate := range snapshot.Items() {
+				if candidate.HasID && candidate.ID == item.ID {
+					item = candidate
+					break
+				}
+			}
+		}
+		decided = append(decided, item)
+	}
+	// The roots are the tasks that carry the marker; a proposed child decided
+	// with its parent is approved beneath it, undelegated.
+	if len(decided) == 1 {
+		out("approved → " + delegationHeadline(queries, decided[0]))
+		return 0
+	}
+	for _, item := range decided {
+		if delegationFields(item.Delegation) != nil {
+			out("approved " + itoa(len(decided)) + " proposals → " + delegationTarget(item))
+			return 0
+		}
+	}
+	out("approved " + itoa(len(decided)) + " proposals")
+	return 0
+}
+
+// delegationTarget is a delegation headline without the title: where the
+// work went and in what state it waits.
+func delegationTarget(item store.Item) string {
+	headline := delegationHeadline(nil, item)
+	return strings.TrimSuffix(headline, ": "+item.Title)
 }
 
 // decideProposals is approve or reject over several refs: ONE write and one
@@ -353,6 +499,8 @@ func extractRepeatableFlag(args []string, name string) (values, rest []string, o
 	}
 	return values, rest, true
 }
+
+func itoa(value int) string { return strconv.Itoa(value) }
 
 func init() {
 	register("approve", (*surfaceContext).approve)

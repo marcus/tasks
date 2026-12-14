@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/marcus/tasks/internal/application"
 	"github.com/marcus/tasks/internal/check"
 	"github.com/marcus/tasks/internal/jsonout"
 	"github.com/marcus/tasks/internal/store"
@@ -65,6 +66,12 @@ func (s *Server) snapshot(request *http.Request) (response, error) {
 		w.KeyInt("time_format", q.Context().TimeFormat)
 		w.Key("delegation_modes")
 		w.Strings(modes)
+		w.Key("delegation_agents")
+		w.Strings(s.options.App.DelegationAgents())
+		// The recent delegation targets, newest first, read from the task data
+		// (live and archived markers) so they sync where config does not.
+		w.Key("delegation_targets")
+		writeDelegationTargets(w, application.DelegationTargetsFrom(live, q.ArchiveItems()))
 		// This is the validator for conditional /meta polls. It does not
 		// describe time-dependent view membership or the archive option.
 		w.KeyStr("meta_etag", metaETagValue(read.Revision, metaDigest(s.metaDocument(modes))))
@@ -111,6 +118,23 @@ func (s *Server) snapshot(request *http.Request) (response, error) {
 		return response{}, err
 	}
 	return response{status: http.StatusOK, body: w.Bytes()}, nil
+}
+
+// writeDelegationTargets renders the recent targets: kind, agent (null for
+// the pool and for a person), assignee (a person's address, else null), the
+// mode last used (null when a person was given none), and when.
+func writeDelegationTargets(w *jsonout.Writer, targets []application.DelegationTarget) {
+	w.BeginArray()
+	for _, target := range targets {
+		w.BeginObject()
+		w.KeyStr("kind", target.Kind)
+		w.KeyStrOrNull("agent", target.Agent)
+		w.KeyStrOrNull("assignee", target.Assignee)
+		w.KeyStrOrNull("mode", target.Mode)
+		w.KeyStr("at", target.At)
+		w.EndObject()
+	}
+	w.EndArray()
 }
 
 func (c *resourceContext) writeTasks(w *jsonout.Writer, items []store.Item) {

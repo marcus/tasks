@@ -185,6 +185,12 @@ type ProposalApproveCompleter interface {
 	ApproveAndCompleteProposal(id, expectedRevision, today string) store.MutationResult
 }
 
+// ProposalApproveDelegator accepts a proposal and delegates it in one write.
+type ProposalApproveDelegator interface {
+	ApproveAndDelegateProposal(id, expectedRevision string, delegation store.ProposalDelegation,
+		today string) store.MutationResult
+}
+
 // ProposalBatchDecider makes one decision about several proposals in one
 // write and one journal entry, refusing the whole batch when any item cannot
 // be decided.

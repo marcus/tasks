@@ -581,9 +581,10 @@ func TestApproveMovesAProposalIntoTheList(t *testing.T) {
 	if record := h.recordFor("Research backup providers"); record["state"] != "INBOX" {
 		t.Errorf("the store still holds %v", record["state"])
 	}
-	// A body is refused rather than ignored, and an approve is not repeatable.
+	// A body member other than `delegate` is refused rather than ignored, and
+	// an approve is not repeatable.
 	assertError(t, h.json("POST", "/api/v1/tasks/"+id+"/approve", `{"notes":"x"}`,
-		h.withIfMatch(approved.etag())), 400, "malformed_request")
+		h.withIfMatch(approved.etag())), 422, "validation_failed")
 	again := h.json("POST", "/api/v1/tasks/"+id+"/approve", "", h.withIfMatch(approved.etag()))
 	assertError(t, again, 422, "validation_failed")
 	if !strings.Contains(again.message(), "not PROPOSED") {

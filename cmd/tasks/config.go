@@ -43,6 +43,8 @@ func (s *surfaceContext) configJSON() string {
 	w.KeyStr("date_order", paths.DateOrder)
 	w.Key("delegation_modes")
 	w.Strings(paths.DelegationModes)
+	w.Key("delegation_agents")
+	w.Strings(paths.DelegationAgents)
 	w.KeyStr("tzdb_version", timezones.TZDBVersion())
 	w.KeyBool("timezone_fallback_warning", paths.TimezoneFallbackWarning)
 	w.Key("links")
@@ -93,6 +95,11 @@ func (s *surfaceContext) configHuman() {
 	out(fmt.Sprintf("date_order:  %s  %s", paths.DateOrder, source("date_order")))
 	out(fmt.Sprintf("delegation_modes: %s  %s",
 		strings.Join(paths.DelegationModes, ", "), source("delegation_modes")))
+	agents := strings.Join(paths.DelegationAgents, ", ")
+	if agents == "" {
+		agents = "none"
+	}
+	out(fmt.Sprintf("delegation_agents: %s  %s", agents, source("delegation_agents")))
 	hostname := paths.Hostname
 	if hostname == "" {
 		hostname = "unavailable"
@@ -150,6 +157,7 @@ func (s *surfaceContext) configHuman() {
 var sourceOrder = []string{
 	"org", "archive", "memory", "urgent_days", "max_depth",
 	"theme", "mouse", "timezone", "time_format", "date_order", "delegation_modes",
+	"delegation_agents",
 }
 
 func writeSources(w *jsonout.Writer, sources map[string]string) {

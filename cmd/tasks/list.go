@@ -19,7 +19,7 @@ import (
 // listUsage is the list grammar as `help --json` publishes it. The scopes are
 // alternatives, and so are the two delegation refinements; everything else
 // composes, `--unavailable` with `--someday` included.
-const listUsage = `tasks list [@context] [+tag] [/text] [-A|-B|-C] [--open|--proposed|--done|--archived|--all|--rejected] [--unavailable] [--someday] [--recurring] [--delegated|--agent-ready] [--body] [--project <ref>] [--json]`
+const listUsage = `tasks list [@context] [+tag] [/text] [-A|-B|-C] [--open|--proposed|--done|--archived|--all|--rejected] [--unavailable] [--someday] [--recurring] [--delegated|--agent-ready [--agent <name|none>]] [--body] [--project <ref>] [--json]`
 
 // list prints the tasks a filter names, grouped by state. It is the everyday
 // read, so its defaults matter: `--open` scope, and within that only what is
@@ -650,6 +650,9 @@ func delegationHeadline(queries *taskquery.Queries, item store.Item) string {
 		}
 		return fmt.Sprintf("delegated → %s (%s): %s", marker["assignee"], item.State, item.Title)
 	case "ready":
+		if agent := marker["agent"]; agent != "" {
+			return fmt.Sprintf("agent-ready (%s) for %s: %s", marker["mode"], agent, item.Title)
+		}
 		return fmt.Sprintf("agent-ready (%s): %s", marker["mode"], item.Title)
 	case "claimed":
 		return fmt.Sprintf("claimed by %s: %s", marker["assignee"], item.Title)

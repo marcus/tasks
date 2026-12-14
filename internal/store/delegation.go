@@ -47,6 +47,8 @@ type delegationPlan struct {
 	// previous is the marker this plan replaced, as stored JSON. Captured by
 	// the plan, which is the only place that sees the record before and after.
 	previous string
+	// reserved is the named agent a claim was refused for.
+	reserved string
 }
 
 // delegationMutation is the shared transaction every delegation verb runs in.
@@ -80,6 +82,14 @@ type DelegationRequest struct {
 	// anything about the note must not silently erase one.
 	Note    string
 	SetNote bool
+
+	// Agent is the named agent an agent delegation is reserved for. SetAgent
+	// distinguishes "leave the existing reservation alone" (false) from "write
+	// this one, clearing it back to the pool when empty" (true), the same rule
+	// the note follows. The reserved clearing words are resolved before the
+	// store; here an empty Agent is the only clearing spelling.
+	Agent    string
+	SetAgent bool
 
 	// Worker is the claiming or releasing worker id; on work_ref it is the
 	// worker proving its claim, and empty means the owner.
@@ -233,7 +243,8 @@ func (s *Store) delegationMutation(id, coalesceKey, expectedRevision string,
 			result = MutationResult{
 				Status: planned.status, Errors: planned.errors,
 				Summary: MutationSummary{
-					Holder: planned.holder, At: planned.at, Previous: planned.previous},
+					Holder: planned.holder, At: planned.at, Previous: planned.previous,
+					ReservedFor: planned.reserved},
 			}
 			return nil
 		}
@@ -498,6 +509,16 @@ func (s *Store) planDelegate(target *record.Record, request DelegationRequest) d
 			return delegationPlan{status: MutationInvalid, errors: problems[:1]}
 		}
 	}
+	agent := strings.TrimSpace(request.Agent)
+	if request.SetAgent && agent != "" {
+		if kind != "agent" {
+			return delegationPlan{status: MutationInvalid,
+				errors: []string{"a named agent belongs to an agent delegation, not a person"}}
+		}
+		if message := record.AgentNameError(agent); message != "" {
+			return delegationPlan{status: MutationInvalid, errors: []string{message}}
+		}
+	}
 	if plan := delegationIneligible(target, "delegated"); plan != nil {
 		return *plan
 	}
@@ -526,12 +547,19 @@ func (s *Store) planDelegate(target *record.Record, request DelegationRequest) d
 	// the worst possible reading of an omitted field.
 	retained := ""
 	retainedNote := ""
+	retainedAgent := ""
 	if existing != nil && existing["kind"] == kind {
 		retained = existing["work_ref"]
 		retainedNote = existing["note"]
+		// The reservation is intent about the same agent delegation, so a
+		// restated mode keeps it; a person replacing the pool drops it.
+		retainedAgent = existing["agent"]
 	}
 	if request.SetNote {
 		retainedNote = note
+	}
+	if request.SetAgent {
+		retainedAgent = agent
 	}
 	status := DelegationReady
 	if kind == "human" {
@@ -540,7 +568,7 @@ func (s *Store) planDelegate(target *record.Record, request DelegationRequest) d
 	candidate := map[string]string{
 		"kind": kind, "mode": mode, "assignee": assignee,
 		"at": DelegationStamp(s.now()), "status": status, "work_ref": retained,
-		"note": retainedNote,
+		"note": retainedNote, "agent": retainedAgent,
 	}
 	// Two delegations describe the same state when only the transition stamp
 	// differs: re-delegating at the current mode must not burn an undo slot.
@@ -550,6 +578,9 @@ func (s *Store) planDelegate(target *record.Record, request DelegationRequest) d
 
 	target.Set(DelegationField, orderedDelegation(candidate, nil))
 	label := "delegate " + mode + ": " + target.String("title")
+	if retainedAgent != "" {
+		label = "delegate " + mode + " → " + retainedAgent + ": " + target.String("title")
+	}
 	if kind == "human" {
 		label = "delegate → " + assignee + ": " + target.String("title")
 	}
@@ -576,6 +607,15 @@ func (s *Store) planClaim(target *record.Record, worker string) delegationPlan {
 			status: MutationConflict,
 			errors: []string{"already claimed by " + existing["assignee"] + " at " + existing["at"]},
 			holder: existing["assignee"], at: existing["at"],
+		}
+	}
+	// A reserved task waits for the agent it names. Any other worker is
+	// refused, so the pool cannot pick up work sent to someone in particular.
+	if reserved := existing["agent"]; reserved != "" && !record.SameAgent(reserved, worker) {
+		return delegationPlan{
+			status:   MutationConflict,
+			errors:   []string{"reserved for " + reserved},
+			reserved: reserved, at: existing["at"],
 		}
 	}
 
@@ -647,7 +687,7 @@ func settleDelegationOnClose(target *record.Record) {
 }
 
 func settledDelegation(existing, candidate map[string]string) bool {
-	for _, key := range []string{"kind", "mode", "assignee", "status", "work_ref", "note"} {
+	for _, key := range []string{"kind", "mode", "assignee", "status", "work_ref", "note", "agent"} {
 		if existing[key] != candidate[key] {
 			return false
 		}

@@ -2,6 +2,7 @@ package application
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/marcus/tasks/internal/store"
 )
@@ -176,6 +177,21 @@ func (a *Application) DecideProposal(decision ProposalDecision, operation *Opera
 	if messages := decision.validate(); len(messages) > 0 {
 		return invalid(messages...)
 	}
+	if decision.Delegate != nil {
+		if decision.Action != ProposalApprove {
+			return invalid("only an approval can also delegate the task")
+		}
+		delegation, message := a.proposalDelegation(*decision.Delegate)
+		if message != "" {
+			return invalid(message)
+		}
+		writer, ok := a.store().(ProposalApproveDelegator)
+		if !ok {
+			return unsupported("approve and delegate a proposal")
+		}
+		return Outcome{MutationResult: writer.ApproveAndDelegateProposal(
+			decision.ID, decision.ExpectedRevision, delegation, a.today(operation))}
+	}
 	writer, ok := a.store().(ProposalDecider)
 	if !ok {
 		return unsupported("decide a proposal")
@@ -183,6 +199,30 @@ func (a *Application) DecideProposal(decision ProposalDecision, operation *Opera
 	return Outcome{MutationResult: writer.DecideProposal(
 		decision.ID, string(decision.Action), copyOf(decision.Notes),
 		decision.ExpectedRevision, a.today(operation))}
+}
+
+// proposalDelegation normalizes an approval's delegation the way the delegate
+// verb normalizes its own inputs: the kind inferred from an assignee, the
+// clearing words for note and agent, and a named agent's mode defaulted. The
+// store then holds it to the delegate verb's rules.
+func (a *Application) proposalDelegation(intent DelegationIntent) (store.ProposalDelegation, string) {
+	kind := strings.TrimSpace(intent.Kind)
+	if kind == "" {
+		kind = "agent"
+		if strings.TrimSpace(intent.Assignee) != "" {
+			kind = "human"
+		}
+	}
+	note := DelegationCommand{Note: intent.Note}.normalizedNote()
+	agent := normalizeAgentName(intent.Agent)
+	mode, message := a.agentMode(kind, intent.Mode, agent, agent != "")
+	if message != "" {
+		return store.ProposalDelegation{}, message
+	}
+	return store.ProposalDelegation{
+		Kind: kind, Mode: mode, Agent: agent, Assignee: intent.Assignee,
+		Note: note, KeepState: intent.KeepState,
+	}, ""
 }
 
 // DecideProposals makes one decision about several proposals in a single
@@ -207,10 +247,18 @@ func (a *Application) DecideProposals(batch ProposalBatch, operation *OperationC
 			ID: item.ID, ExpectedRevision: item.ExpectedRevision,
 		})
 	}
-	return Outcome{MutationResult: writer.DecideProposals(store.ProposalBatch{
+	request := store.ProposalBatch{
 		Action: string(batch.Action), Complete: batch.Complete,
 		Items: items, Notes: copyOf(batch.Notes),
-	}, a.today(operation))}
+	}
+	if batch.Delegate != nil {
+		delegation, message := a.proposalDelegation(*batch.Delegate)
+		if message != "" {
+			return invalid(message)
+		}
+		request.Delegate = &delegation
+	}
+	return Outcome{MutationResult: writer.DecideProposals(request, a.today(operation))}
 }
 
 // -- the list-wide operations the TUI drives ------------------------------------
