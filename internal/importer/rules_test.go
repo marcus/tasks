@@ -486,3 +486,15 @@ func TestInterchangeAreas(t *testing.T) {
 		}
 	}
 }
+
+// daymark GH #36: a cancelled checklist entry imports as cancelled.
+func TestInterchangeCancelledChecklistEntry(t *testing.T) {
+	source := []byte(`{"format":"tasks-import/1","items":[{"title":"Trip","checklist":[{"title":"Visa","cancelled":true},{"title":"Bags","completed":true}]}]}`)
+	plan := mustPreview(t, source, Options{}, Library{})
+	if got := string(plan.Proposal.Items[0].Checklist); got != `[{"title":"Visa","cancelled":true},{"title":"Bags","done":true}]` {
+		t.Fatalf("checklist %s", got)
+	}
+	if _, refusal := Preview([]byte(`{"format":"tasks-import/1","items":[{"title":"T","checklist":[{"title":"x","completed":true,"cancelled":true}]}]}`), Options{}, testEnv, Library{}); refusal == nil {
+		t.Fatal("completed and cancelled together accepted")
+	}
+}

@@ -4881,14 +4881,15 @@ components:
       oneOf:
         - type: object
           required: [title]
-          not: { required: [heading] }
+          not: { anyOf: [{ required: [heading] }, { properties: { done: { const: true }, cancelled: { const: true } }, required: [done, cancelled] }] }
           properties:
             title: { type: string, minLength: 1, maxLength: 1000 }
             done: { type: boolean }
+            cancelled: { type: boolean, description: "Dropped rather than done; never together with done (daymark GH #36)." }
             note: { type: string, minLength: 1, maxLength: 10000 }
         - type: object
           required: [heading]
-          not: { anyOf: [{ required: [title] }, { required: [done] }, { required: [note] }] }
+          not: { anyOf: [{ required: [title] }, { required: [done] }, { required: [cancelled] }, { required: [note] }] }
           properties:
             heading: { type: string, minLength: 1, maxLength: 1000 }
 

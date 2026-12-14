@@ -113,6 +113,8 @@ type xCheck struct {
 	// groups the entries after it (ADR 0018).
 	Note    string `json:"note"`
 	Heading string `json:"heading"`
+	// Cancelled marks the entry dropped (daymark GH #36); not with completed.
+	Cancelled bool `json:"cancelled"`
 }
 
 var xWeekdays = map[string]string{
@@ -566,7 +568,9 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 		at := path + ".checklist[" + strconv.Itoa(index) + "]"
 		heading, title := strings.TrimSpace(entry.Heading), strings.TrimSpace(entry.Title)
 		switch {
-		case heading != "" && (title != "" || entry.Completed || entry.Note != ""):
+		case entry.Completed && entry.Cancelled:
+			return fail("checklist[%d] is completed or cancelled, not both", index)
+		case heading != "" && (title != "" || entry.Completed || entry.Cancelled || entry.Note != ""):
 			return fail("checklist[%d] is a heading or an entry, not both", index)
 		case heading != "":
 			next := checklist.Item{Heading: singleLine(entry.Heading)}
@@ -579,7 +583,7 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 		case title == "":
 			p.skipEmpty(at)
 		default:
-			next := checklist.Item{Title: singleLine(entry.Title), Done: entry.Completed, Note: strings.TrimSpace(entry.Note)}
+			next := checklist.Item{Title: singleLine(entry.Title), Done: entry.Completed, Cancelled: entry.Cancelled, Note: strings.TrimSpace(entry.Note)}
 			if _, problems := checklist.Parse(checklist.Encode([]checklist.Item{next})); len(problems.Errors) > 0 {
 				item.lose(LostChecklist, "checklist", entry.Title, LossDropped,
 					"a checklist entry this long can't be kept; it is left out")

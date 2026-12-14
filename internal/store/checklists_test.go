@@ -134,3 +134,18 @@ func TestSyncIgnoresChecklistSpelling(t *testing.T) {
 		t.Fatalf("spelling looked like an edit: %+v", result.Status)
 	}
 }
+
+// daymark GH #36: one device ticking an entry while another cancels it is not
+// an item-wise merge; cancelling one entry while another is ticked is.
+func TestChecklistItemwiseWithCancelled(t *testing.T) {
+	base := json.RawMessage(`[{"title":"a"},{"title":"b"}]`)
+	if _, ok := merge.ChecklistItemwise(base, json.RawMessage(`[{"title":"a","done":true},{"title":"b"}]`),
+		json.RawMessage(`[{"title":"a","cancelled":true},{"title":"b"}]`)); ok {
+		t.Fatal("tick and cancel on one entry merged")
+	}
+	merged, ok := merge.ChecklistItemwise(base, json.RawMessage(`[{"title":"a","done":true},{"title":"b"}]`),
+		json.RawMessage(`[{"title":"a"},{"title":"b","cancelled":true}]`))
+	if !ok || string(merged) != `[{"title":"a","done":true},{"title":"b","cancelled":true}]` {
+		t.Fatalf("merged %s", merged)
+	}
+}

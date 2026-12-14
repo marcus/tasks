@@ -742,7 +742,7 @@ at most 1,000 entries and one rule object at most 4,096 bytes.
 | `someday` | boolean | On Hold (the `defer` marker) for an open task, as Things' Someday. Not with `completed` or `cancelled`; not on a project |
 | `recurrence` | array of rule objects | a repeat, where exact, counted from `due` when the item has one and from `start` otherwise. More than one rule is a loss |
 | `children` | array of items | subtasks, or the tasks of a project. A project cannot sit under a task |
-| `checklist` | array of `{title, completed?, note?}` entries and `{heading}` headings | the task's own checklist ([ADR 0018](adr/0018-structured-checklists.md)): `completed` becomes `done`, a heading groups the entries after it |
+| `checklist` | array of `{title, completed?, cancelled?, note?}` entries and `{heading}` headings | the task's own checklist ([ADR 0018](adr/0018-structured-checklists.md)): `completed` becomes `done`, a heading groups the entries after it |
 | `alarms` | array of alarm objects | reported as lost (`alarm`): alarms are not imported |
 | `location` | string | a `Location:` line in the notes, reported as changed |
 | `flagged` | boolean | reported as lost |

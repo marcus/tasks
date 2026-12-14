@@ -21,7 +21,9 @@ type Item struct {
 	Heading string
 	Title   string
 	Done    bool
-	Note    string
+	// Cancelled marks an entry dropped rather than done (daymark GH #36).
+	Cancelled bool
+	Note      string
 	// Extra keeps keys this build does not know, in source order, so a write
 	// by an older engine never drops what a newer one added.
 	Extra []Field
@@ -128,13 +130,21 @@ func parseItem(raw json.RawMessage) (Item, []string, []string) {
 			} else if string(value) != "false" {
 				errs = append(errs, "done must be true or false")
 			}
+		case "cancelled":
+			if string(value) == "true" {
+				item.Cancelled = true
+			} else if string(value) != "false" {
+				errs = append(errs, "cancelled must be true or false")
+			}
 		default:
 			item.Extra = append(item.Extra, Field{Key: key, Value: value})
 			warns = append(warns, "has unknown key "+fmt.Sprintf("%q", key))
 		}
 	}
 	switch {
-	case seen["heading"] && (seen["title"] || seen["done"] || seen["note"]):
+	case item.Done && item.Cancelled:
+		errs = append(errs, "is done or cancelled, not both")
+	case seen["heading"] && (seen["title"] || seen["done"] || seen["cancelled"] || seen["note"]):
 		errs = append(errs, "is a heading or an entry, not both")
 	case !seen["heading"] && !seen["title"]:
 		errs = append(errs, "needs a title or a heading")
@@ -181,6 +191,9 @@ func Encode(items []Item) json.RawMessage {
 			if item.Done {
 				put("done", []byte("true"))
 			}
+			if item.Cancelled {
+				put("cancelled", []byte("true"))
+			}
 			if item.Note != "" {
 				put("note", str(item.Note))
 			}
@@ -200,8 +213,8 @@ func Unchecked(items []Item) ([]Item, bool) {
 	changed := false
 	out := make([]Item, len(items))
 	for index, item := range items {
-		if item.Done {
-			item.Done = false
+		if item.Done || item.Cancelled {
+			item.Done, item.Cancelled = false, false
 			changed = true
 		}
 		out[index] = item

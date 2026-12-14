@@ -26,6 +26,8 @@ func TestCLIChecklistVerbsAndMigration(t *testing.T) {
 		{"checklist", "Trip", "check", "2"},
 		{"checklist", "Trip", "uncheck", "1"},
 		{"checklist", "Trip", "remove", "4"},
+		{"checklist", "Trip", "cancel", "1"},
+		{"checklist", "Trip", "uncancel", "1"},
 	}
 	for _, args := range steps {
 		if result := runCLI(t, dir, args...); result.status != 0 {

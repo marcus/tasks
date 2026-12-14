@@ -79,3 +79,21 @@ func TestUncheckedOpensEveryEntry(t *testing.T) {
 		t.Fatal("already open reported a change")
 	}
 }
+
+// daymark GH #36: an entry can be cancelled, never also done; a repeat clears it.
+func TestCancelledEntries(t *testing.T) {
+	items, problems := Parse(json.RawMessage(`[{"title":"a","cancelled":true,"note":"n"},{"title":"b","done":true}]`))
+	if len(problems.Errors) != 0 || string(Encode(items)) != `[{"title":"a","cancelled":true,"note":"n"},{"title":"b","done":true}]` {
+		t.Fatalf("round trip: %v %s", problems.Errors, Encode(items))
+	}
+	if _, problems := Parse(json.RawMessage(`[{"title":"a","cancelled":true,"done":true}]`)); len(problems.Errors) == 0 {
+		t.Fatal("done and cancelled together accepted")
+	}
+	if _, problems := Parse(json.RawMessage(`[{"heading":"H","cancelled":true}]`)); len(problems.Errors) == 0 {
+		t.Fatal("a cancelled heading accepted")
+	}
+	open, changed := Unchecked(items)
+	if !changed || string(Encode(open)) != `[{"title":"a","note":"n"},{"title":"b"}]` {
+		t.Fatalf("unchecked: %s", Encode(open))
+	}
+}

@@ -26,7 +26,8 @@ kinds:
 ```
 
 - An **entry** has `title` (one nonblank line), optional `done` (true; absent
-  means open) and optional `note` (text). A **heading** has only `heading`
+  means open), optional `cancelled` (dropped rather than done; never with
+  `done`; daymark GH #36) and optional `note` (text). A **heading** has only `heading`
   (one nonblank line) and groups the entries after it until the next heading.
 - An empty checklist is absent, like any empty field. Sections may not carry
   one. Unknown keys inside an item are warnings, as for delegation, and are

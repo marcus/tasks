@@ -708,6 +708,18 @@ func ChecklistItemwise(baseValue, oursValue, theirsValue json.RawMessage) (json.
 			item.Done = theirs.Done
 		}
 		switch {
+		case ours.Cancelled == theirs.Cancelled:
+			item.Cancelled = ours.Cancelled
+		case ours.Cancelled != base.Cancelled:
+			item.Cancelled = ours.Cancelled
+		default:
+			item.Cancelled = theirs.Cancelled
+		}
+		if item.Done && item.Cancelled {
+			// One side ticked it, the other cancelled it: not item-wise.
+			return nil, false
+		}
+		switch {
 		case ours.Note == theirs.Note:
 			item.Note = ours.Note
 		case ours.Note == base.Note:

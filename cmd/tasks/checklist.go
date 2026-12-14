@@ -11,7 +11,7 @@ import (
 	"github.com/marcus/tasks/internal/taskquery"
 )
 
-const checklistUsage = `usage: tasks checklist <ref> [add "text" [--note "text"] | heading "text" | check <n> | uncheck <n> | remove <n> | --set-json '[...]'] [--json] [--dry-run]`
+const checklistUsage = `usage: tasks checklist <ref> [add "text" [--note "text"] | heading "text" | check <n> | uncheck <n> | cancel <n> | uncancel <n> | remove <n> | --set-json '[...]'] [--json] [--dry-run]`
 
 // checklist reads or changes a task's structured checklist (ADR 0018). Items
 // are numbered from 1 in order, headings included. Every change replaces the
@@ -100,6 +100,19 @@ func (s *surfaceContext) checklist(args []string) int {
 			return abort(verb + " needs the number of an entry (see `tasks checklist " + rest[0] + "`)")
 		}
 		next[index].Done = verb == "check"
+		if next[index].Done {
+			next[index].Cancelled = false
+		}
+		describe = verb + " " + strconv.Quote(items[index].Title)
+	case verb == "cancel" || verb == "uncancel":
+		index, ok := number()
+		if !ok || items[index].IsHeading() {
+			return abort(verb + " needs the number of an entry (see `tasks checklist " + rest[0] + "`)")
+		}
+		next[index].Cancelled = verb == "cancel"
+		if next[index].Cancelled {
+			next[index].Done = false
+		}
 		describe = verb + " " + strconv.Quote(items[index].Title)
 	case verb == "remove":
 		index, ok := number()
@@ -151,8 +164,11 @@ func printChecklist(item store.Item, items []checklist.Item, asJSON bool) int {
 			out(fmt.Sprintf("%3d  %s", index+1, bold(entry.Heading)))
 		default:
 			box := "[ ]"
-			if entry.Done {
+			switch {
+			case entry.Done:
 				box = "[x]"
+			case entry.Cancelled:
+				box = "[-]"
 			}
 			out(fmt.Sprintf("%3d  %s %s", index+1, box, entry.Title))
 			if entry.Note != "" {
