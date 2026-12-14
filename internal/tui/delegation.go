@@ -129,8 +129,15 @@ func (m *Model) DelegateSelected() {
 				// The vocabulary is read at PAINT time and never captured here:
 				// a configured set is the store's, and the modal open over it
 				// must offer what that store will actually accept.
-				Options: func() []FieldOption { return delegateModeOptions(m.app.DelegationModes()) },
+				Options: func() []FieldOption {
+					return withOpenMode(delegateModeOptions(m.app.DelegationModes()), marker)
+				},
 				Validate: func(value string) string {
+					// `open` (agent decides) stays valid while the task keeps the
+					// named agent it was left to, which this form does not change.
+					if strings.TrimSpace(value) == record.ModeOpen && marker["agent"] != "" {
+						return ""
+					}
 					return delegateModeError(value, m.app.DelegationModes())
 				},
 			},
@@ -231,6 +238,15 @@ func delegateInitialMode(marker map[string]string, modes record.ModeVocabulary) 
 		return available[0]
 	}
 	return ""
+}
+
+// withOpenMode offers "agent decides" on a task reserved for a named agent, so
+// editing its briefing does not force a mode onto it.
+func withOpenMode(options []FieldOption, marker map[string]string) []FieldOption {
+	if marker["agent"] == "" {
+		return options
+	}
+	return append(options, FieldOption{Value: record.ModeOpen, Label: "agent decides"})
 }
 
 func delegateModeOptions(modes record.ModeVocabulary) []FieldOption {
