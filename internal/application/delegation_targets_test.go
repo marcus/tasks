@@ -53,8 +53,9 @@ func TestDelegationTargetsDedupeAndOrder(t *testing.T) {
 // Agents introduce themselves: a proposer of kind agent and a claiming worker
 // join the targets, deduplicated with delegations case-insensitively and
 // reported lowercase. Their activity moves the target up; only a delegation
-// states its mode. Names that are not agent names (a display name with a
-// space, a harness/model/session worker id, a person proposer) are left out.
+// states its mode. A proposer's display name is slugged ("Claude Code" is
+// claude-code) and a worker id names its first path segment; a person
+// proposer and names that yield no agent are left out.
 func TestDelegationTargetsLearnAgentsFromProposalsAndClaims(t *testing.T) {
 	proposed := func(name, kind, updated string) store.Item {
 		return store.Item{ProposedBy: &record.Proposer{Name: name, Kind: kind}, Updated: updated + "#phone"}
@@ -67,16 +68,23 @@ func TestDelegationTargetsLearnAgentsFromProposalsAndClaims(t *testing.T) {
 		proposed("Marcus", "human", "2026-12-14T12:00:00Z"),
 		markedItem(`{"kind":"agent","mode":"implement","status":"claimed","assignee":"Pane","at":"2026-12-13T08:00:00Z"}`),
 		markedItem(`{"kind":"agent","mode":"implement","status":"claimed","assignee":"claude-code/claude-opus-5/9a11","at":"2026-12-14T13:00:00Z"}`),
+		proposed("Codex", "agent", "2026-12-11T09:00:00Z"),
+		proposed("42", "agent", "2026-12-14T14:00:00Z"),
+		proposed("codex/gpt-6.1/77", "agent", "2026-12-10T09:00:00Z"),
+		markedItem(`{"kind":"agent","mode":"implement","status":"claimed","assignee":"Claude Code/x/1","at":"2026-12-14T14:00:00Z"}`),
 	}
 	got := DelegationTargetsFrom(live)
-	want := []DelegationTarget{
+	// The pool entry comes from the implement markers; its newest is the
+	// claim by a worker id that names no agent. Claude Code proposed at 11:00
+	// and claimed at 13:00 as claude-code.
+	sortWant := []DelegationTarget{
+		{Kind: "agent", Mode: "implement", At: "2026-12-14T14:00:00Z"},
+		{Kind: "agent", Agent: "claude-code", At: "2026-12-14T13:00:00Z"},
 		{Kind: "agent", Agent: "clara", Mode: "research", At: "2026-12-14T09:00:00Z"},
-		{Kind: "agent", Mode: "implement", At: "2026-12-14T13:00:00Z"},
 		{Kind: "agent", Agent: "pane", At: "2026-12-13T08:00:00Z"},
 		{Kind: "agent", Agent: "wren", At: "2026-12-12T09:00:00Z"},
+		{Kind: "agent", Agent: "codex", At: "2026-12-11T09:00:00Z"},
 	}
-	// The pool entry comes from both implement markers; the newest is first.
-	sortWant := []DelegationTarget{want[1], want[0], want[2], want[3]}
 	if fmt.Sprint(got) != fmt.Sprint(sortWant) {
 		t.Fatalf("targets = %+v\nwant %+v", got, sortWant)
 	}

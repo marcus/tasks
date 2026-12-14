@@ -446,8 +446,11 @@ If you are a worker picking up delegated work rather than managing the list:
 3. `tasks claim "<ref>" --worker <id> --json`. The claim is a
    compare-and-set: exactly one worker can ever hold a task, and a lost race
    exits non-zero naming the current holder. Pick another task and move on.
-   A worker id looks like `<harness>/<model>/<session-id>`, and
-   `TASKS_WORKER_ID` supplies it when the flag is omitted.
+   A worker id looks like `<agent>/<model>/<session-id>`, and
+   `TASKS_WORKER_ID` supplies it when the flag is omitted. Its first segment
+   is your agent name, the slug of your display name (`Claude Code` is
+   `claude-code`; see docs/agent-slug.md), which is how the owner's pickers
+   learn to offer you.
 4. Read your authority from the `mode` on the task the claim returns, not from
    memory, and your instructions from its `note`. Mode `open` on a task reserved
    for you means your judgment (see Mode open above).

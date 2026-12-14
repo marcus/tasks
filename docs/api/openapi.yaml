@@ -7056,8 +7056,10 @@ components:
             case-insensitively), with the mode it was last used with, read from
             live and archived markers. Read from the data rather than config so
             it syncs. Agents also join from a proposal's `proposed_by` (kind
-            `agent`) and from claim workers, when the name is a valid agent
-            name; agent names are lowercase; `at` is the newest activity and
+            `agent`) and from claim workers, named by the shared identity rule
+            in docs/agent-slug.md (a worker id names its first path segment; a
+            display name is slugged, so "Claude Code" is `claude-code`); agent
+            names are lowercase; `at` is the newest activity and
             `mode` the newest delegation's, null for an agent that has only
             proposed or claimed. CLI: `tasks delegation-targets --json`.
           items: { $ref: "#/components/schemas/DelegationTarget" }

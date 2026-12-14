@@ -1,0 +1,159 @@
+{
+  "rule": "docs/agent-slug.md",
+  "slug": [
+    {
+      "display": "Claude Code",
+      "agent": "claude-code"
+    },
+    {
+      "display": "Codex",
+      "agent": "codex"
+    },
+    {
+      "display": "Cursor",
+      "agent": "cursor"
+    },
+    {
+      "display": "clara",
+      "agent": "clara"
+    },
+    {
+      "display": "CLARA",
+      "agent": "clara"
+    },
+    {
+      "display": "  Claude   Code  ",
+      "agent": "claude-code"
+    },
+    {
+      "display": "Claude - Code",
+      "agent": "claude-code"
+    },
+    {
+      "display": "Claude--Code",
+      "agent": "claude-code"
+    },
+    {
+      "display": "GitHub Copilot (Chat)",
+      "agent": "github-copilot-chat"
+    },
+    {
+      "display": "Gemini 2.5 Pro",
+      "agent": "gemini-2.5-pro"
+    },
+    {
+      "display": "my_bot",
+      "agent": "my_bot"
+    },
+    {
+      "display": "wren@aerie",
+      "agent": "wren-aerie"
+    },
+    {
+      "display": "Clàude Côde",
+      "agent": "cl-ude-c-de"
+    },
+    {
+      "display": ".hidden.",
+      "agent": "hidden"
+    },
+    {
+      "display": "-Codex-",
+      "agent": "codex"
+    },
+    {
+      "display": "Claude Code/claude-opus-5",
+      "agent": "claude-code-claude-opus-5"
+    },
+    {
+      "display": "3D Bot",
+      "agent": ""
+    },
+    {
+      "display": "42",
+      "agent": ""
+    },
+    {
+      "display": "",
+      "agent": ""
+    },
+    {
+      "display": "   ",
+      "agent": ""
+    },
+    {
+      "display": "🤖",
+      "agent": ""
+    },
+    {
+      "display": "Any",
+      "agent": ""
+    },
+    {
+      "display": "None",
+      "agent": ""
+    },
+    {
+      "display": "a234567890123456789012345678901234567890123456789012345678901234567890",
+      "agent": "a234567890123456789012345678901234567890123456789012345678901234"
+    },
+    {
+      "display": "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb xyz",
+      "agent": "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  ],
+  "identity": [
+    {
+      "identity": "claude-code/claude-opus-5/9a11d0c2",
+      "agent": "claude-code"
+    },
+    {
+      "identity": "Codex/gpt-6.1/77",
+      "agent": "codex"
+    },
+    {
+      "identity": "clara",
+      "agent": "clara"
+    },
+    {
+      "identity": "Pane",
+      "agent": "pane"
+    },
+    {
+      "identity": "Claude Code/claude-opus-5/9a11",
+      "agent": ""
+    },
+    {
+      "identity": "/claude-opus-5/9a11",
+      "agent": ""
+    },
+    {
+      "identity": "pool/x/y",
+      "agent": ""
+    },
+    {
+      "identity": "",
+      "agent": ""
+    },
+    {
+      "identity": "Claude Code",
+      "agent": "claude-code"
+    },
+    {
+      "identity": "  Cursor ",
+      "agent": "cursor"
+    },
+    {
+      "identity": "claude-code/abc",
+      "agent": "claude-code"
+    },
+    {
+      "identity": "42/x",
+      "agent": ""
+    },
+    {
+      "identity": "Any",
+      "agent": ""
+    }
+  ]
+}

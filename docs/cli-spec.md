@@ -873,9 +873,12 @@ agent once anything was sent to it. Agents also introduce themselves: an agent n
 `proposed_by` (kind `agent`) or holding a claim joins the list, deduplicated
 with past delegations, so an agent that has proposed or claimed anything is
 offered on every device with no config. Agent names are reported lowercase
-(clients capitalize for display); a proposer name or worker id that is not a
-valid agent name (a display name with a space, a `harness/model/session`
-worker id) is left out. A target's `at` is its newest activity of any kind;
+(clients capitalize for display). A proposer name or worker id names its agent
+by the shared identity rule in [agent-slug.md](agent-slug.md): a worker id
+`claude-code/claude-opus-5/9a11d0c2` names its first path segment when that is
+a valid agent name, and a display name is slugged (`Claude Code` is
+`claude-code`, `Codex` is `codex`). An identity that names no agent (`42`,
+`Claude Code/x/1`) is left out. A target's `at` is its newest activity of any kind;
 its `mode` is the mode of its newest delegation, null for an agent that has
 only proposed or claimed. HTTP: `delegation_targets` in `GET
 /api/v1/snapshot`.

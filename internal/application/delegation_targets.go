@@ -47,9 +47,10 @@ func (a *Application) DelegationTargets(operation *OperationContext) ([]Delegati
 //   - a claim: the worker id holding agent work.
 //
 // Agents are keyed by name case-insensitively and reported lowercase. A
-// proposer name or worker id that is not a valid agent name (a display name
-// with spaces, a `harness/model/session` worker id) cannot be delegated to
-// and is left out. A target's `At` is its newest activity of any kind; its
+// proposer's display name becomes an agent by record.AgentSlug ("Claude Code"
+// is `claude-code`), the same rule Daymark's MCP layer mints worker ids with;
+// a worker id names the agent in its first path segment
+// (record.AgentFromWorker). A name that yields no valid agent name is left out. A target's `At` is its newest activity of any kind; its
 // `Mode` is the mode of its newest DELEGATION, since only a delegation states
 // one, and stays empty for an agent that has only proposed or claimed.
 func DelegationTargetsFrom(groups ...[]store.Item) []DelegationTarget {
@@ -90,12 +91,12 @@ func DelegationTargetsFrom(groups ...[]store.Item) []DelegationTarget {
 				note(key, target, true)
 			}
 			if marker != nil && marker["kind"] == "agent" && marker["status"] == "claimed" {
-				if name, ok := agentTargetName(marker["assignee"]); ok {
+				if name := record.AgentFromIdentity(marker["assignee"]); name != "" {
 					note("agent:"+name, DelegationTarget{Kind: "agent", Agent: name, At: marker["at"]}, false)
 				}
 			}
 			if proposer := item.ProposedBy; proposer != nil && proposer.Kind == "agent" {
-				if name, ok := agentTargetName(proposer.Name); ok {
+				if name := record.AgentFromIdentity(proposer.Name); name != "" {
 					note("agent:"+name, DelegationTarget{Kind: "agent", Agent: name, At: stampInstant(item.Updated)}, false)
 				}
 			}
@@ -119,16 +120,6 @@ func DelegationTargetsFrom(groups ...[]store.Item) []DelegationTarget {
 		targets = targets[:MaxDelegationTargets]
 	}
 	return targets
-}
-
-// agentTargetName is a name as a delegation target reports it: lowercase, and
-// only when it is a valid agent name.
-func agentTargetName(name string) (string, bool) {
-	name = strings.TrimSpace(name)
-	if name == "" || record.AgentNameError(name) != "" {
-		return "", false
-	}
-	return strings.ToLower(name), true
 }
 
 // stampInstant is the instant half of an `updated` stamp
