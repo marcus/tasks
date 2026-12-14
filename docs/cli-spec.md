@@ -69,8 +69,8 @@ refused; reading it never is.
 `timezone = Area/Location` sets the evaluation/display zone for floating times
 and all-day boundaries. Resolution is `TASKS_TIMEZONE`, config, a valid IANA
 `TZ`, the host `/etc/localtime` zoneinfo link, then `Etc/UTC` with a fallback
-warning. `time_format = 12|24` controls human output; JSON always uses `HH:MM`
-and RFC 3339. Full IANA identifiers are accepted for stored fixed values;
+warning. `time_format = 12|24` controls human output, including every clock the
+TUI paints; JSON always uses `HH:MM` and RFC 3339. Full IANA identifiers are accepted for stored fixed values;
 abbreviations such as `PST` are rejected.
 
 A dotted `prompt.<name>` namespace toggles short facts injected into every agent

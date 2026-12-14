@@ -67,6 +67,18 @@ func ClockLabel(hour, minute, timeFormat int) string {
 // Clock is ClockLabel in the reader's own format.
 func (c Context) Clock(hour, minute int) string { return ClockLabel(hour, minute, c.TimeFormat) }
 
+// WallClock is a stored or projected "HH:MM" wall time in the reader's own
+// format, so a stored spelling and a rendered one never disagree on a screen.
+// A value it cannot read comes back unchanged: a field the reader can see is
+// worth more than one that vanished because its shape was unexpected.
+func (c Context) WallClock(local string) string {
+	hour, minute, ok := splitLocal(local)
+	if !ok || hour < 0 || hour > 23 || minute < 0 || minute > 59 {
+		return local
+	}
+	return c.Clock(hour, minute)
+}
+
 // StampLabel is a stored instant as the reader sees it: "thu 08-27 11:03a", or
 // "thu 08-27 11:03" under time_format 24. The weekday leads because a bare
 // month-day does not say whether the handoff was a working day, which is the

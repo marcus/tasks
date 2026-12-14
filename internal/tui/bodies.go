@@ -193,6 +193,7 @@ func shortDue(request BuildRequest, item store.Item) string {
 		} else {
 			label = value.LocalTime
 		}
+		label = request.Queries.Context().WallClock(label)
 	}
 	return request.styler().Paint(dueSlot(date.Sub(request.Queries.Today())), label)
 }
@@ -229,10 +230,11 @@ func badge(request BuildRequest, item store.Item) string {
 // a lead is a derived date no stamp on either task carries.
 func availabilityStamp(request BuildRequest, availability taskquery.Availability) string {
 	if availability.Value != nil && availability.Value.LocalTime != "" {
-		if projected, err := availability.Value.Projected(request.Queries.Context()); err == nil {
-			return projected.Local
+		context := request.Queries.Context()
+		if projected, err := availability.Value.Projected(context); err == nil {
+			return context.WallClock(projected.Local)
 		}
-		return availability.Value.LocalTime
+		return context.WallClock(availability.Value.LocalTime)
 	}
 	if !availability.Scheduled.Zero() {
 		return fmt.Sprintf("%d/%d", int(availability.Scheduled.Month), availability.Scheduled.Day)

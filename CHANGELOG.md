@@ -11,6 +11,10 @@
 
 - **Proposals no longer take the host context.** An agent's proposal on a machine with `host_context` configured was tagged with that machine's context, such as `@home`, which says where the owner captures and nothing about the suggestion. `propose`, `capture --state PROPOSED` and a `PROPOSED` HTTP create now skip it; `--context` still tags, and HTTP `apply_host_context: true` asks for it.
 
+### Bug fixes
+
+- **The TUI honors `time_format` for every clock.** Deadline and scheduled times in the detail panel, the agenda, row badges, the project panel and the time control were always 24-hour, so a `time_format = 12` panel could show `17:00` next to `5:46p`. They now use the configured format, as `tasks list` does.
+
 ## [1.23.0] - 2026-12-14
 
 ### Features
