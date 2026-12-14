@@ -45,8 +45,8 @@ func TestDelegationNoteShape(t *testing.T) {
 // note is a KNOWN key and emits last, so a record that predates it keeps its
 // byte layout while a record that carries one has a stable place for it.
 func TestNoteIsTheLastDeclaredKey(t *testing.T) {
-	if last := DelegationKeyOrder[len(DelegationKeyOrder)-1]; last != "note" {
-		t.Fatalf("last declared key = %q, want note appended after work_ref", last)
+	if got := DelegationKeyOrder[len(DelegationKeyOrder)-2:]; !reflect.DeepEqual(got, []string{"note", "agent"}) {
+		t.Fatalf("last declared keys = %q, want note then agent appended after work_ref", got)
 	}
 	marker := map[string]any{"note": "brief", "kind": "agent", "mode": "research",
 		"status": "ready", "at": "2026-07-27T18:04:11Z", "work_ref": "https://example.invalid/x"}

@@ -855,7 +855,25 @@ func (q *Queries) delegationMatch(item store.Item, filter query.Filter) bool {
 	if filter.DelegatedOnly() {
 		return record.DelegationObject(decodeDelegation(item.Delegation))
 	}
-	return q.AgentReady(item)
+	if !q.AgentReady(item) {
+		return false
+	}
+	return agentReservationMatch(item, filter.Agent())
+}
+
+// agentReservationMatch narrows the claimable queue by reservation: every task
+// when no agent was asked for, only unreserved ones for the pool, and only the
+// ones reserved for a named agent (compared case-insensitively) otherwise.
+func agentReservationMatch(item store.Item, agent string) bool {
+	if agent == "" {
+		return true
+	}
+	marker, _ := decodeDelegation(item.Delegation).(map[string]any)
+	reserved, _ := marker["agent"].(string)
+	if agent == query.AgentPool {
+		return reserved == ""
+	}
+	return record.SameAgent(reserved, agent)
 }
 
 // AgentReady is the one definition of claimable agent work: an agent marker

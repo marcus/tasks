@@ -16,7 +16,9 @@ var (
 // tolerate), naming the release that will ship the change. Clients such as
 // Daymark show it to say which Tasks a shared library needs. 1.22.0 is the
 // first release that keeps a newer value in a known field (ADR 0020) and reads
-// a yearly repeat on several dates.
+// a yearly repeat on several dates. (A named agent left to decide is stored as
+// the mode word `open` rather than as a missing mode for exactly this reason:
+// 1.22 reads it with a vocabulary warning.)
 const ReadsSince = "1.22.0"
 
 func init() {

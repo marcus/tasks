@@ -1717,6 +1717,127 @@
           ]
         }
       ]
+    },
+    {
+      "id": "approve-and-delegate",
+      "title": "Approve Proposals and Send Them to One Agent",
+      "description": "Two proposals are approved and reserved for a named agent in one write and one undo step. Later another worker's claim is refused and the named agent's succeeds.",
+      "provenance": "Authored from cmd/tasks/proposal.go, internal/application/mutate.go, internal/application/delegation_targets.go, internal/store/proposal.go, internal/store/delegation.go and internal/store/approve_delegate_test.go.",
+      "status": "current",
+      "participants": [
+        {
+          "id": "owner",
+          "element": "developer",
+          "title": "Owner"
+        },
+        {
+          "id": "mutate",
+          "element": "cli.mutate",
+          "title": "approve --delegate"
+        },
+        {
+          "id": "app",
+          "element": "application.commands",
+          "title": "Application"
+        },
+        {
+          "id": "core",
+          "element": "store.core",
+          "title": "Store Transaction"
+        },
+        {
+          "id": "journal",
+          "element": "store.journal",
+          "title": "Undo Journal"
+        },
+        {
+          "id": "worker",
+          "element": "developer",
+          "title": "Agent Worker"
+        }
+      ],
+      "steps": [
+        {
+          "type": "message",
+          "id": "request",
+          "from": "owner",
+          "to": "mutate",
+          "title": "tasks approve A B --agent clara",
+          "kind": "call"
+        },
+        {
+          "type": "message",
+          "id": "batch",
+          "from": "mutate",
+          "to": "app",
+          "title": "One batch with a delegate intent",
+          "kind": "call"
+        },
+        {
+          "type": "message",
+          "id": "default-mode",
+          "from": "app",
+          "to": "app",
+          "title": "Take the mode last used with clara from recent targets",
+          "kind": "call"
+        },
+        {
+          "type": "message",
+          "id": "decide",
+          "from": "app",
+          "to": "core",
+          "title": "Check the intent once, then every item, all or nothing",
+          "kind": "call"
+        },
+        {
+          "type": "message",
+          "id": "apply",
+          "from": "core",
+          "to": "core",
+          "title": "Approve each, move to TODO, mark the roots reserved for clara",
+          "kind": "call"
+        },
+        {
+          "type": "message",
+          "id": "history",
+          "from": "core",
+          "to": "journal",
+          "title": "One entry: approve and delegate 2 proposals → clara (research)",
+          "kind": "call"
+        },
+        {
+          "type": "message",
+          "id": "done",
+          "from": "mutate",
+          "to": "owner",
+          "title": "approved 2 proposals → agent-ready (research) for clara",
+          "kind": "return"
+        },
+        {
+          "type": "message",
+          "id": "other-claim",
+          "from": "worker",
+          "to": "core",
+          "title": "claim as wren",
+          "kind": "call"
+        },
+        {
+          "type": "message",
+          "id": "reserved",
+          "from": "core",
+          "to": "worker",
+          "title": "Conflict: reserved for clara",
+          "kind": "return"
+        },
+        {
+          "type": "message",
+          "id": "own-claim",
+          "from": "worker",
+          "to": "core",
+          "title": "claim as clara: ready → claimed, agent kept",
+          "kind": "call"
+        }
+      ]
     }
   ]
 }

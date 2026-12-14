@@ -268,8 +268,8 @@ func TestSeveralRefsKeepTheSingleRefFlagRules(t *testing.T) {
 		{[]string{"approve", "Renew the passport", "Book the dentist", "--note", "why"}, "unknown flag: --note"},
 		{[]string{"approve", "Renew the passport", "Book the dentist", "--dry-run"}, "unknown flag: --dry-run"},
 		{[]string{"reject", "Renew the passport", "Book the dentist", "--note"}, "missing value for --note"},
-		{[]string{"approve", "Renew the passport", " "}, "usage: tasks approve <ref>... [--done] [--json]"},
-		{[]string{"approve"}, "usage: tasks approve <ref>... [--done] [--json]"},
+		{[]string{"approve", "Renew the passport", " "}, "usage: tasks approve <ref>... [--done | --delegate <mode>"},
+		{[]string{"approve"}, "usage: tasks approve <ref>... [--done | --delegate <mode>"},
 		{[]string{"reject"}, `usage: tasks reject <ref>... [--note "reason"] [--json]`},
 	} {
 		result := runPinned(t, dir, test.argv...)
@@ -382,9 +382,12 @@ func TestSeveralRefsWriteWhatTheHTTPBatchWrites(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		call := func(method, path, body string) map[string]any {
+		call := func(method, path, body string, ifMatch ...string) map[string]any {
 			request := httptest.NewRequest(method, path, strings.NewReader(body))
 			request.Host = "127.0.0.1:4747"
+			for _, revision := range ifMatch {
+				request.Header.Set("If-Match", `"`+revision+`"`)
+			}
 			if body != "" {
 				request.Header.Set("Content-Type", "application/json")
 			}
@@ -399,6 +402,17 @@ func TestSeveralRefsWriteWhatTheHTTPBatchWrites(t *testing.T) {
 		for _, id := range ids {
 			task, _ := call("GET", "/api/v1/tasks/"+id, "")["data"].(map[string]any)
 			items = append(items, map[string]any{"id": id, "revision": task["revision"]})
+		}
+		// The single route: POST /tasks/{id}/approve with the same members as
+		// its body, guarded by If-Match.
+		if action == "approve-single" {
+			encoded, err := json.Marshal(members)
+			if err != nil {
+				t.Fatal(err)
+			}
+			revision, _ := items[0]["revision"].(string)
+			call("POST", "/api/v1/tasks/"+ids[0]+"/approve", string(encoded), revision)
+			return
 		}
 		body := map[string]any{"action": action, "items": items}
 		for name, value := range members {
@@ -424,6 +438,23 @@ func TestSeveralRefsWriteWhatTheHTTPBatchWrites(t *testing.T) {
 			"approve", map[string]any{"complete": true}, []string{"ccee0005", "ccee0006", "ccee0002"}},
 		{"reject --note", []string{"reject", "ccee0003", "ccee0004", "--note", "Not this quarter.", "--note", "Later."},
 			"reject", map[string]any{"notes": []string{"Not this quarter.", "Later."}}, []string{"ccee0003", "ccee0004"}},
+		// Approve and delegate: the CLI flags and the `delegate` member are the
+		// same command, over a batch with a proposal tree and over one task.
+		{"approve --delegate --agent", []string{"approve", "ccee0005", "ccee0006", "ccee0002",
+			"--delegate", "research", "--agent", "clara", "--note", "Find the form."},
+			"approve", map[string]any{"delegate": map[string]any{"mode": "research", "agent": "clara", "note": "Find the form."}},
+			[]string{"ccee0005", "ccee0006", "ccee0002"}},
+		{"approve --to --keep-state", []string{"approve", "ccee0003", "ccee0004", "--to", "pat@example.com",
+			"--delegate", "refine", "--keep-state"},
+			"approve", map[string]any{"delegate": map[string]any{"assignee": "pat@example.com", "mode": "refine", "keep_state": true}},
+			[]string{"ccee0003", "ccee0004"}},
+		{"approve --agent with no mode", []string{"approve", "ccee0003", "ccee0004", "--agent", "clara"},
+			"approve", map[string]any{"delegate": map[string]any{"agent": "clara"}}, []string{"ccee0003", "ccee0004"}},
+		{"single approve --delegate", []string{"approve", "ccee0002", "--delegate", "implement"},
+			"approve-single", map[string]any{"delegate": map[string]any{"mode": "implement"}}, []string{"ccee0002"}},
+		{"single approve --to", []string{"approve", "ccee0003", "--to", "pat@example.com", "--note", "Call first."},
+			"approve-single", map[string]any{"delegate": map[string]any{"assignee": "pat@example.com", "note": "Call first."}},
+			[]string{"ccee0003"}},
 	} {
 		viaCLI, viaHTTP := seedStore(t, batchFixture), seedStore(t, batchFixture)
 		if result := runCLIAs(viaCLI, test.argv...); result.status != 0 {

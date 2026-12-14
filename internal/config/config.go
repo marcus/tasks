@@ -66,8 +66,12 @@ type Paths struct {
 	// record.ModeVocabulary because config resolves SETTINGS; Modes turns it
 	// into the value the store and the checker carry.
 	DelegationModes []string
-	Links           map[string]string
-	LinkSystems     map[string]string
+	// DelegationAgents are the configured named agents (`delegation_agents`).
+	// They feed pickers only: config is per device and does not sync, so a
+	// write never checks membership.
+	DelegationAgents []string
+	Links            map[string]string
+	LinkSystems      map[string]string
 	// DocLinkPatterns are the configured `doc_link_patterns`: URL shapes
 	// (`*` wildcard) classified as the `doc` link system.
 	DocLinkPatterns   []string
@@ -126,6 +130,8 @@ func Resolve(defaultDir string, env determinism.Env, hostname func() string) Pat
 	dateOrder, dateOrderSource := pickDateOrder(conf, env)
 	delegationModes, delegationModesSource, modeWarnings := pickDelegationModes(conf, env)
 	warnings = append(warnings, modeWarnings...)
+	delegationAgents, delegationAgentsSource, agentWarnings := pickDelegationAgents(conf, env)
+	warnings = append(warnings, agentWarnings...)
 	detectedHostname, hostContext, hostContextSource := pickHostContext(conf.hostContexts, hostname)
 
 	return Paths{
@@ -134,7 +140,7 @@ func Resolve(defaultDir string, env determinism.Env, hostname func() string) Pat
 		UrgentDays: urgentDays, MaxDepth: maxDepth,
 		Theme: theme, Colors: conf.colors, Mouse: mouse,
 		Timezone: timezone, TimeFormat: timeFormat, TimezoneFallbackWarning: timezoneWarning,
-		DateOrder: dateOrder, DelegationModes: delegationModes,
+		DateOrder: dateOrder, DelegationModes: delegationModes, DelegationAgents: delegationAgents,
 		Links: conf.links, LinkSystems: conf.linkSystems,
 		DocLinkPatterns: links.ParseDocPatterns(conf.strings["doc_link_patterns"]),
 		Hostname:        detectedHostname, HostContext: hostContext,
@@ -146,6 +152,7 @@ func Resolve(defaultDir string, env determinism.Env, hostname func() string) Pat
 			"urgent_days": urgentSource, "max_depth": maxDepthSource, "theme": themeSource,
 			"mouse": mouseSource, "timezone": timezoneSource, "time_format": timeFormatSource,
 			"date_order": dateOrderSource, "delegation_modes": delegationModesSource,
+			"delegation_agents": delegationAgentsSource,
 		},
 		ConfigFile: file,
 	}
@@ -198,8 +205,8 @@ func ForDir(dir string, env determinism.Env) Paths {
 		Theme: DefaultTheme, Colors: map[string]string{}, Mouse: true,
 		Timezone: timezones.Fallback, TimeFormat: DefaultTimeFormat,
 		TimezoneFallbackWarning: false, DateOrder: DefaultDateOrder,
-		DelegationModes: record.BuiltinModes().Modes(),
-		Links:           map[string]string{}, LinkSystems: map[string]string{},
+		DelegationModes: record.BuiltinModes().Modes(), DelegationAgents: []string{},
+		Links: map[string]string{}, LinkSystems: map[string]string{},
 		DocLinkPatterns: []string{},
 		HostContexts:    map[string]string{},
 		PromptFacts:     ResolvePromptFacts(nil),
@@ -209,6 +216,7 @@ func ForDir(dir string, env determinism.Env) Paths {
 			"urgent_days": "default", "max_depth": "default", "theme": "default",
 			"mouse": "default", "timezone": "pinned", "time_format": "default",
 			"date_order": "default", "delegation_modes": "default",
+			"delegation_agents": "default",
 		},
 		ConfigFile: ConfigFile(env),
 	}
@@ -427,6 +435,29 @@ func pickDelegationModes(conf parsedConfig, env determinism.Env) ([]string, stri
 	return modes.Modes(), source, warnings
 }
 
+// pickDelegationAgents resolves the configured named agents the way
+// pickDelegationModes resolves modes: TASKS_DELEGATION_AGENTS, then the config
+// file, then none. A malformed list warns and falls through whole.
+func pickDelegationAgents(conf parsedConfig, env determinism.Env) ([]string, string, []string) {
+	candidates := []struct{ value, source string }{
+		{env.Get("TASKS_DELEGATION_AGENTS"), "TASKS_DELEGATION_AGENTS env"},
+		{conf.strings["delegation_agents"], "config file"},
+	}
+	warnings := []string{}
+	for _, candidate := range candidates {
+		if strings.TrimSpace(candidate.value) == "" {
+			continue
+		}
+		agents, reason := record.ParseAgentList(candidate.value)
+		if reason == "" {
+			return agents, candidate.source, warnings
+		}
+		warnings = append(warnings, fmt.Sprintf(
+			"tasks: ignoring delegation_agents from %s (%s)", candidate.source, reason))
+	}
+	return []string{}, "default", warnings
+}
+
 func pickUrgentDays(conf parsedConfig, env determinism.Env) (int, string) {
 	if value := env.Get("TASKS_URGENT_DAYS"); value != "" {
 		if days, ok := parseDays(value); ok {
@@ -596,8 +627,8 @@ func (c parsedConfig) assign(key, value string, env determinism.Env) {
 			number, _ := strconv.Atoi(value)
 			c.numbers[key] = number
 		}
-	case key == "delegation_modes":
-		// Stored raw: pickDelegationModes owns the validation, so a malformed
+	case key == "delegation_modes", key == "delegation_agents":
+		// Stored raw: the pick functions own the validation, so a malformed
 		// list can WARN about itself instead of disappearing here.
 		c.strings[key] = value
 	case key == "doc_link_patterns":

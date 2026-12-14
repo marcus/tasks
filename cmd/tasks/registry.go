@@ -62,7 +62,7 @@ func dispatch(name string) (commandFunc, bool) {
 var canonicalCommands = map[string]bool{
 	"-p": true, "activate": true, "agenda": true, "approve": true,
 	"archive": true, "cancel": true, "capture": true, "chain": true, "check": true, "checklist": true, "migrate": true,
-	"claim": true, "config": true, "defer": true, "delegate": true,
+	"claim": true, "config": true, "defer": true, "delegate": true, "delegation-targets": true,
 	"delete": true, "done": true, "due": true, "flow": true, "help": true, "history": true,
 	"id": true, "import": true, "import apply": true, "import preview": true,
 	"inbox": true, "install-merge-driver": true, "lead": true, "link": true, "links": true,
@@ -89,7 +89,7 @@ var aliasTokens = map[string]string{
 	"capture": "capture", "chain": "chain", "check": "check", "checklist": "checklist", "claim": "claim", "migrate": "migrate",
 	"close": "done", "complete": "done", "config": "config",
 	"d": "done", "deadline": "due", "defer": "defer",
-	"delegate": "delegate", "delete": "delete", "done": "done",
+	"delegate": "delegate", "delegation-targets": "delegation-targets", "delete": "delete", "done": "done",
 	"drop": "cancel", "due": "due", "every": "recur",
 	"flow": "flow", "fix": "repair", "help": "help", "history": "history", "i": "inbox",
 	"id": "id", "import": "import", "inbox": "inbox", "install-merge-driver": "install-merge-driver", "k": "check",

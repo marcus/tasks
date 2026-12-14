@@ -264,9 +264,11 @@ func delegationMarker(request BuildRequest, item store.Item) string {
 		return styler.Paint("muted", " "+DelegatedGlyph+
 			delegationAssignee(styler, delegation["assignee"]))
 	case delegationReady:
-		return styler.Paint("muted", " "+DelegatedGlyph+delegationText(delegation["mode"]))
+		// A named agent left to decide has no mode to show; its name says
+		// whom the task waits for.
+		return styler.Paint("muted", " "+DelegatedGlyph+delegationText(defaultMode(delegation)))
 	case delegationClaimed:
-		return styler.Paint("accent", " "+ClaimedGlyph+delegationText(delegation["mode"]))
+		return styler.Paint("accent", " "+ClaimedGlyph+delegationText(defaultMode(delegation)))
 	default:
 		return ""
 	}
@@ -322,6 +324,19 @@ func sortedDelegationKeys(delegation map[string]string) []string {
 // corrupted by data it merely displays: an escape in an assignee bleeds reverse
 // video into the following rows and the frame border. Dropping the bytes leaves
 // the payload as inert text.
+// defaultMode is the word a compact row shows for an agent marker: its mode,
+// or, when the mode is left to a named agent (`open`) or absent, that agent's
+// name, which says more in a narrow pane than "agent decides".
+func defaultMode(delegation map[string]string) string {
+	if mode := delegation["mode"]; mode != "" && mode != record.ModeOpen {
+		return mode
+	}
+	if agent := delegation["agent"]; agent != "" {
+		return agent
+	}
+	return delegation["mode"]
+}
+
 func delegationText(value string) string {
 	return strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {

@@ -81,6 +81,9 @@ type Options struct {
 	// DocLinkPatterns are the configured `doc_link_patterns`, carried for the
 	// same reason as LinkSystems.
 	DocLinkPatterns []string
+	// DelegationAgents are the configured named agents. They feed pickers
+	// only; a write never checks membership.
+	DelegationAgents []string
 }
 
 var hostContextPattern = regexp.MustCompile(`^@\S+$`)
@@ -96,6 +99,7 @@ type Application struct {
 	linkShorthands      map[string]string
 	linkSystems         map[string]string
 	docLinkPatterns     []string
+	delegationAgents    []string
 }
 
 // New validates the options and builds an application.
@@ -115,6 +119,7 @@ func New(options Options) (*Application, error) {
 		linkShorthands:      copyMap(options.LinkShorthands),
 		linkSystems:         copyMap(options.LinkSystems),
 		docLinkPatterns:     append([]string{}, options.DocLinkPatterns...),
+		delegationAgents:    append([]string{}, options.DelegationAgents...),
 	}, nil
 }
 
@@ -135,6 +140,11 @@ func (a *Application) LinkShorthands() map[string]string { return copyMap(a.link
 
 // LinkSystems is a copy of the configured `system.<name>` host rows.
 func (a *Application) LinkSystems() map[string]string { return copyMap(a.linkSystems) }
+
+// DelegationAgents is a copy of the configured named agents.
+func (a *Application) DelegationAgents() []string {
+	return append([]string{}, a.delegationAgents...)
+}
 
 // DocLinkPatterns is a copy of the configured `doc_link_patterns`.
 func (a *Application) DocLinkPatterns() []string { return append([]string{}, a.docLinkPatterns...) }

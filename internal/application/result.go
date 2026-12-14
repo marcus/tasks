@@ -220,6 +220,8 @@ type DelegationSummary struct {
 	// the whole content of a conflict.
 	Holder string
 	At     string
+	// ReservedFor is the named agent a refused claim was reserved for.
+	ReservedFor string
 }
 
 // decodeMarker reads a stored delegation object into flat strings. Nested and

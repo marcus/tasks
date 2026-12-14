@@ -11,9 +11,12 @@ import (
 
 const DelegationField = "delegation"
 
-// note is APPENDED last so every record written before it existed keeps its
-// exact byte layout.
-var DelegationKeyOrder = []string{"kind", "mode", "status", "assignee", "at", "work_ref", "note"}
+// note and then agent are APPENDED last so every record written before they
+// existed keeps its exact byte layout. Older binaries preserve an unknown
+// delegation member and emit it after the known ones in source order, which
+// puts agent in exactly this place, so an old and a new writer agree byte for
+// byte.
+var DelegationKeyOrder = []string{"kind", "mode", "status", "assignee", "at", "work_ref", "note", "agent"}
 
 const (
 	delegationAssigneeLimit = 200
@@ -54,7 +57,7 @@ func DelegationStoredErrors(value any, modes ModeVocabulary) (errors []string, w
 	modes = Modes(modes)
 	errors = DelegationErrorsWith(value, anyWellShapedMode{modes})
 	if object, ok := value.(map[string]any); ok {
-		if mode, ok := object["mode"].(string); ok && ValidModeName(mode) && !modes.Valid(mode) {
+		if mode, ok := object["mode"].(string); ok && ValidModeName(mode) && !modes.Valid(mode) && mode != ModeOpen {
 			warnings = append(warnings, fmt.Sprintf(
 				"delegation.mode %s is not in the configured vocabulary %s; the record is kept as it is",
 				rubyInspect(mode), modes.Quoted()))
@@ -84,8 +87,141 @@ func DelegationErrorsWith(value any, modes ModeVocabulary) []string {
 	if note, present := object["note"]; present {
 		messages = append(messages, delegationNoteErrors(note)...)
 	}
+	if agent, present := object["agent"]; present {
+		messages = append(messages, delegationAgentErrors(object, agent)...)
+	}
 	return messages
 }
+
+// delegationAgentErrors holds a stored `agent` to the rules a write is held
+// to: only an agent delegation names one, and it follows the agent-name
+// grammar. A claim whose holder differs from the reserved agent is NOT an
+// error: a Tasks before 1.26 ignores the reservation when it claims, and a file
+// one of those wrote must stay readable and writable here.
+func delegationAgentErrors(object map[string]any, value any) []string {
+	if object["kind"] != "agent" {
+		return []string{"delegation.agent is only allowed on an agent delegation"}
+	}
+	text, ok := value.(string)
+	if !ok {
+		return []string{"delegation.agent must be a string"}
+	}
+	if message := AgentNameError(text); message != "" {
+		return []string{"delegation." + message}
+	}
+	return nil
+}
+
+// namedAgent reports a marker reserved for a named agent (a non-empty string;
+// whether it is a valid name is the agent check's question).
+func namedAgent(object map[string]any) bool {
+	name, ok := object["agent"].(string)
+	return ok && name != ""
+}
+
+// ModeOpen is the "agent decides" mode: a named agent given no mode chooses
+// how far to go. It is stored as a mode word rather than as a missing mode
+// because a Tasks before 1.26 refuses an agent marker with no mode (and with it
+// the whole file), while a well-shaped mode outside its vocabulary is only a
+// warning there. It is valid only with a named agent, always accepted whatever
+// `delegation_modes` says, and reserved so no configured vocabulary can list
+// it.
+const ModeOpen = "open"
+
+// DelegationModeLabel is how every surface prints a delegation's mode to a
+// person: " (research)", " (agent decides)" for ModeOpen, or nothing when
+// there is none.
+func DelegationModeLabel(mode string) string {
+	switch mode {
+	case "":
+		return ""
+	case ModeOpen:
+		return " (agent decides)"
+	}
+	return " (" + mode + ")"
+}
+
+// AgentNameLimit bounds a named agent.
+const AgentNameLimit = 64
+
+// AgentClearWords are the spellings that mean "no named agent": on a write
+// they clear a reservation back to the pool, and on a list filter `none` asks
+// for the unreserved pool. They are reserved so no agent can ever be named
+// one of them.
+var AgentClearWords = []string{"any", "none", "off", "pool"}
+
+// AgentNameError is the ONE agent-name grammar every surface and the store
+// apply: a letter, then up to 63 letters, digits, dots, underscores or
+// hyphens. No `@`, so a mistyped email or a context can never become an
+// agent, and none of the reserved clearing words. It answers "" for a valid
+// name. Names compare case-insensitively and are stored as written.
+func AgentNameError(name string) string {
+	if !validAgentName(name) {
+		return fmt.Sprintf("agent %s must be a letter followed by up to %d letters, digits, '.', '_' or '-' (no '@' or spaces)",
+			rubyInspect(name), AgentNameLimit-1)
+	}
+	if AgentClearWord(name) {
+		return fmt.Sprintf("agent %s is reserved (any, none, off and pool mean no named agent)", rubyInspect(name))
+	}
+	return ""
+}
+
+// AgentClearWord reports whether a value is one of the reserved spellings for
+// "no named agent", compared case-insensitively.
+func AgentClearWord(value string) bool {
+	for _, word := range AgentClearWords {
+		if strings.EqualFold(strings.TrimSpace(value), word) {
+			return true
+		}
+	}
+	return false
+}
+
+func validAgentName(name string) bool {
+	if name == "" || len(name) > AgentNameLimit {
+		return false
+	}
+	for index, r := range name {
+		letter := (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')
+		if index == 0 {
+			if !letter {
+				return false
+			}
+			continue
+		}
+		if !letter && !(r >= '0' && r <= '9') && r != '.' && r != '_' && r != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+// ParseAgentList reads a configured agent list (`clara, wren`): comma
+// separated, each entry held to the agent-name grammar, no name twice in any
+// case. An empty list is valid and means no configured agents. It answers the
+// reason the list was refused, or "".
+func ParseAgentList(value string) ([]string, string) {
+	agents := []string{}
+	seen := map[string]bool{}
+	for _, field := range strings.Split(value, ",") {
+		name := strings.TrimSpace(field)
+		if name == "" {
+			continue
+		}
+		if message := AgentNameError(name); message != "" {
+			return nil, message
+		}
+		if seen[strings.ToLower(name)] {
+			return nil, fmt.Sprintf("%q is listed twice", name)
+		}
+		seen[strings.ToLower(name)] = true
+		agents = append(agents, name)
+	}
+	return agents, ""
+}
+
+// SameAgent compares two agent names the way a reservation does.
+func SameAgent(left, right string) bool { return strings.EqualFold(left, right) }
 
 func DelegationValid(value any) bool { return len(DelegationErrors(value)) == 0 }
 func DelegationObject(value any) bool {
@@ -206,6 +342,14 @@ func delegationKindErrors(object map[string]any, modes ModeVocabulary) []string 
 // asks the vocabulary seam; there is no literal list here.
 func delegationModeErrors(object map[string]any, modes ModeVocabulary) []string {
 	modes = Modes(modes)
+	// `open` is outside every vocabulary on purpose: it is accepted on an
+	// agent delegation reserved for a named agent, and nowhere else.
+	if mode, ok := object["mode"].(string); ok && mode == ModeOpen {
+		if object["kind"] == "agent" && namedAgent(object) {
+			return nil
+		}
+		return []string{"delegation.mode \"open\" (agent decides) is only allowed on an agent delegation with a named agent"}
+	}
 	if mode, ok := object["mode"].(string); !ok || !modes.Valid(mode) {
 		return []string{fmt.Sprintf("delegation.mode %s must be one of %s",
 			rubyInspect(valueAt(object, "mode")), modes.Quoted())}

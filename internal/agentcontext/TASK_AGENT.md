@@ -140,6 +140,11 @@ task merely because it also contains task text.
   - decide several:   `tasks approve "<ref>" "<ref>" …` or `tasks reject "<ref>"
                       "<ref>" … [--note "why"]` — ONE write and ONE undo step,
                       all or nothing; do not run the command once per proposal
+  - approve and delegate: `tasks approve "<ref>"… --delegate <mode> [--agent
+                      <name>]` or `--to <email> [--delegate <mode>]`, with
+                      `--note`; ONE write and ONE undo step. The tasks land in
+                      TODO (a person's in WAITING), not INBOX. Only when the
+                      owner asks for both decisions.
   - nest a new task:  `tasks capture "<text>" --under "<ref>"`  (child of a task; ≤ max_depth)
   - delegate to a person: `tasks delegate "<ref>" --to <email>`  (a real
                       address: local@domain.tld; moves it to WAITING,
@@ -147,6 +152,12 @@ task merely because it also contains task text.
   - offer to agents:  `tasks delegate "<ref>" refine|research|implement`
     (the set is configurable — `tasks config --json` reports the live one)
                       (replacing a person returns the task to TODO)
+  - reserve for one agent: `tasks delegate "<ref>" [<mode>] --agent <name>`
+                      (only that worker id may claim it; with no mode the agent
+                      decides how far to go, stored as mode `open`; the pool
+                      always needs a real mode;
+                      `--agent any` returns it to the pool; `tasks
+                      delegation-targets --json` lists recent targets)
   - brief the receiver: add `--note "<text>"`, `--note-file <path>`, or
                       `--note-file -` (stdin) to either delegate spelling. Who,
                       mode, and briefing are ONE write and ONE undo step; never
@@ -338,8 +349,10 @@ Keep the distinction crisp:
 ## Delegation: handing work to a person or an agent
 
 Approval asks "is this the owner's work?"; delegation asks "who holds the next
-action on work already accepted?" They are independent — a `PROPOSED` task
-cannot be delegated, and approving one does not delegate it.
+action on work already accepted?" They are independent: a `PROPOSED` task
+cannot be delegated, and a plain approve does not delegate it. When the owner
+asks for both, `tasks approve "<ref>" --delegate <mode> [--agent <name>]` (or
+`--to <email>`) makes the two decisions in one write and one undo step.
 
 An accepted live task may carry one `delegation` object: either a **person**
 (an email `assignee`, status `delegated`, which moves the task to `WAITING`) or
@@ -351,11 +364,18 @@ survives completion and archival.
 The marker has three orthogonal parts:
 
 - **who** — the person or the pool.
-- **`mode`** — the authority. Required for an agent, which must know what it
-  may do before it starts. **Optional for a person**, where it grants nothing
+- **`mode`** — the authority. Required for the agent pool, which must know
+  what it may do before it starts. **A named agent may be given `open`**
+  ("agent decides"): a task reserved for you with mode `open` leaves it to your
+  judgment how far to go (see [Mode open](#mode-open-your-judgment)). **Optional for a person**, where it grants nothing
   and simply says what was asked for: `mode: refine` on a human delegation
   means "Pat, tighten the task, don't build it", exactly as it does for an
   agent.
+- **`agent`**: optional, on an agent delegation only: the named agent the
+  task is reserved for (`--agent clara`). Only a worker whose id matches it
+  (case-insensitively) may claim it; anyone else gets `conflict: reserved for
+  clara`. It adds no authority of its own; the `mode` does, and `open` leaves
+  the extent to the named agent.
 - **`note`** — the briefing the receiver reads: how to work on the task, where
   the work should land, what to avoid. At most 2000 characters, paragraphs
   allowed. **Read it before you start.** It is on the marker in `show`, in both
@@ -400,23 +420,44 @@ own approval gates — repository instructions remain the only authority on
 commit and push policy. A vague `implement` task must be refined or released
 with a blocker note, never interpreted expansively.
 
+### Mode open: your judgment
+
+A task reserved for you by name (`agent` is your worker id) may carry
+`mode: "open"`, shown as "agent decides". That is the owner saying "handle it as you see fit": decide how far to go from
+the task, its `note`, its links and your own standing instructions. Go as far
+as the task plainly calls for and no further: tighten it, research it, or do
+it. You may complete it when it is genuinely finished and nothing is left for
+the owner to choose; "refine never completes" is a rule of the `refine` mode
+and binds you only when the mode is `refine`. Everything outside any mode still
+holds: no scope expansion, deployment, messaging, purchases, destructive
+external actions or credential changes the task does not plainly ask for, and a
+repository's own instructions stay the only authority on commit and push. Say
+in your `workref` or a note how far you took it. A pool task always has a mode;
+`open` on a task not reserved for you is not yours.
+
 ### Heartbeat pickup
 
 If you are a worker picking up delegated work rather than managing the list:
 
-1. `tasks list --agent-ready --json` for candidates — never parse display
-   text.
+1. `tasks list --agent-ready --json` for candidates (never parse display
+   text). A named agent lists its own queue with `--agent <your-id>`; a task
+   reserved for someone else is not yours to claim.
 2. Choose one task within your actual capabilities.
 3. `tasks claim "<ref>" --worker <id> --json`. The claim is a
    compare-and-set: exactly one worker can ever hold a task, and a lost race
    exits non-zero naming the current holder. Pick another task and move on.
-   A worker id looks like `<harness>/<model>/<session-id>`, and
-   `TASKS_WORKER_ID` supplies it when the flag is omitted.
+   A worker id looks like `<agent>/<model>/<session-id>`, and
+   `TASKS_WORKER_ID` supplies it when the flag is omitted. Its first segment
+   is your agent name, from your display name (`Claude Code` is
+   `claude-code`; see docs/agent-slug.md), which is how the owner's pickers
+   learn to offer you.
 4. Read your authority from the `mode` on the task the claim returns, not from
-   memory, and your instructions from its `note`.
+   memory, and your instructions from its `note`. Mode `open` on a task reserved
+   for you means your judgment (see Mode open above).
 5. Do only what that mode permits, within what that note asks for.
 6. Attach progress and `tasks workref "<ref>" <url-or-id> --worker <id>`.
-7. Finish: complete the task (`implement` only, criteria actually met), or
+7. Finish: complete the task (`implement`, or `open`, and only when it is
+   genuinely finished), or
    `tasks release "<ref>" --worker <id> --note "why it's blocked"`.
 8. Never recursively delegate, promote your own mode, or hold more than you
    can finish in one session.

@@ -86,6 +86,9 @@ type MutationSummary struct {
 	Holder     string
 	At         string
 	TaskID     string
+	// ReservedFor is the named agent a claim was refused for: the task waits
+	// for that agent, and the claiming worker is someone else.
+	ReservedFor string
 	// From and To are a state transition's endpoints, which a proposal decision
 	// reports and the CLI prints. A move reuses them for the old and the new
 	// parent id, which is the same question asked of a different axis.

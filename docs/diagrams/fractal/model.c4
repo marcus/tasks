@@ -50,8 +50,8 @@ model {
     }
 
     mutate = component 'Mutation Commands' {
-      description 'Capture, chains, branching follow-ups, archive restore, bulk import, project lifecycle commands and approve or reject over several refs use the facade. Patches and changesets call the store directly and carry conflict tokens.'
-      metadata { uid 'cli.mutate' fractalColor '#82A6B6' evidence ['cmd/tasks/mutcli.go', 'cmd/tasks/priority.go', 'cmd/tasks/chain.go', 'cmd/tasks/flow.go', 'cmd/tasks/restore.go', 'cmd/tasks/import.go', 'cmd/tasks/capture.go', 'cmd/tasks/move.go', 'cmd/tasks/delete.go', 'cmd/tasks/delegate.go', 'cmd/tasks/project.go', 'cmd/tasks/proposal.go', 'cmd/tasks/undo.go'] }
+      description 'Capture, chains, branching follow-ups, archive restore, bulk import, project lifecycle commands, approve or reject over several refs and approve and delegate use the facade; delegate asks it for a named agent\'s default mode. Patches and changesets call the store directly and carry conflict tokens.'
+      metadata { uid 'cli.mutate' fractalColor '#82A6B6' evidence ['cmd/tasks/mutcli.go', 'cmd/tasks/priority.go', 'cmd/tasks/chain.go', 'cmd/tasks/flow.go', 'cmd/tasks/restore.go', 'cmd/tasks/import.go', 'cmd/tasks/capture.go', 'cmd/tasks/move.go', 'cmd/tasks/delete.go', 'cmd/tasks/delegate.go', 'cmd/tasks/project.go', 'cmd/tasks/proposal.go', 'cmd/tasks/targets.go', 'cmd/tasks/undo.go'] }
     }
 
     prompt = component 'Agent Prompt (tasks -p)' {
@@ -172,8 +172,8 @@ model {
       metadata { uid 'application' fractalColor '#739886' evidence ['internal/application/application.go', 'docs/adr/0005-application-boundary.md'] }
 
       commands = component 'Typed Commands' {
-        description 'CreateTask (host context for accepted creates only; a PROPOSED create carries its proposer), typed patches, changesets, DeleteTask, decisions (one proposal, or a batch as one write and one undo step), delegation, chain and follow-up configuration, archive sweep, targeted restore, bulk import, private sync, projects, areas (create, reorder among siblings, remove when empty), projects inside areas (create in an area, place between areas and the Projects heading, mark the lists of an area), the one-time checklist migration (ADR 0018), and per-view task order (ADR 0019).'
-        metadata { uid 'application.commands' fractalColor '#739886' evidence ['internal/application/command.go', 'internal/application/create.go', 'internal/application/mutate.go', 'internal/application/flow.go', 'internal/application/restore.go', 'internal/application/import.go', 'internal/application/sync.go', 'internal/application/delegate.go', 'internal/application/project.go', 'internal/application/areaprojects.go', 'internal/application/vieworder.go'] }
+        description 'CreateTask (host context for accepted creates only; a PROPOSED create carries its proposer), typed patches, changesets, DeleteTask, decisions (one proposal, or a batch as one write and one undo step, optionally approving and delegating in that same write), delegation (an agent delegation may be reserved for a named agent, whose mode defaults to the one last used with it), recent delegation targets read from live and archived markers, chain and follow-up configuration, archive sweep, targeted restore, bulk import, private sync, projects, areas (create, reorder among siblings, remove when empty), projects inside areas (create in an area, place between areas and the Projects heading, mark the lists of an area), the one-time checklist migration (ADR 0018), and per-view task order (ADR 0019).'
+        metadata { uid 'application.commands' fractalColor '#739886' evidence ['internal/application/command.go', 'internal/application/create.go', 'internal/application/mutate.go', 'internal/application/flow.go', 'internal/application/restore.go', 'internal/application/import.go', 'internal/application/sync.go', 'internal/application/delegate.go', 'internal/application/delegation_targets.go', 'internal/application/project.go', 'internal/application/areaprojects.go', 'internal/application/vieworder.go'] }
       }
 
       readmodel = component 'Read Model & Queries' {
@@ -253,8 +253,8 @@ model {
     metadata { uid 'store' fractalColor '#89A579' evidence ['internal/store/store.go', 'internal/store/mutation.go', 'docs/conventions.md'] }
 
     core = component 'Store Transactions' {
-      description 'Exclusive lock, snapshot, preflight, plan and commit. Moves target a task, section or the file root. Completion can schedule a chain step or create follow-up tasks. The same lock guards open limits, archive restores and verified private sync with a protected recovery checkpoint, a reviewed rejoin that builds the chosen union directly and installs it in at most two one-direction steps, and decides project placement in areas, the area archive refusal and structural renames.'
-      metadata { uid 'store.core' fractalColor '#89A579' evidence ['internal/store/write.go', 'internal/store/chain.go', 'internal/store/flow.go', 'internal/store/mutation.go', 'internal/store/delete.go', 'internal/store/patch.go', 'internal/store/changeset.go', 'internal/store/placement.go', 'internal/store/delegation.go', 'internal/store/archive.go', 'internal/store/restore.go', 'internal/store/import.go', 'internal/store/sync.go', 'internal/store/sync_merge.go', 'internal/store/sync_rejoin.go', 'internal/store/project.go', 'internal/store/sections.go', 'internal/store/areaprojects.go', 'internal/store/checklists.go', 'internal/checklist/checklist.go', 'internal/store/vieworder.go', 'internal/ranks/ranks.go', 'internal/store/repair.go'] }
+      description 'Exclusive lock, snapshot, preflight, plan and commit. Moves target a task, section or the file root. Completion can schedule a chain step or create follow-up tasks. The same lock guards open limits, archive restores and verified private sync with a protected recovery checkpoint, a reviewed rejoin that builds the chosen union directly and installs it in at most two one-direction steps, and decides project placement in areas, the area archive refusal and structural renames. A proposal decision can delegate its roots in the same commit, and a claim refuses a worker other than the agent a task is reserved for.'
+      metadata { uid 'store.core' fractalColor '#89A579' evidence ['internal/store/write.go', 'internal/store/chain.go', 'internal/store/flow.go', 'internal/store/mutation.go', 'internal/store/delete.go', 'internal/store/patch.go', 'internal/store/changeset.go', 'internal/store/placement.go', 'internal/store/delegation.go', 'internal/store/proposal.go', 'internal/store/archive.go', 'internal/store/restore.go', 'internal/store/import.go', 'internal/store/sync.go', 'internal/store/sync_merge.go', 'internal/store/sync_rejoin.go', 'internal/store/project.go', 'internal/store/sections.go', 'internal/store/areaprojects.go', 'internal/store/checklists.go', 'internal/checklist/checklist.go', 'internal/store/vieworder.go', 'internal/ranks/ranks.go', 'internal/store/repair.go'] }
     }
 
     lock = component 'Advisory Store Lock' {
@@ -273,8 +273,8 @@ model {
     }
 
     record = component 'Canonical Records' {
-      description 'Order-preserving JSONL parser and canonical emitter: fixed key order, empties omitted, Ruby-compatible escaping, unknown keys kept. Optional recur_anchor follows recur and requires it. proposed_by records who proposed a task, written once at a PROPOSED create and kept as provenance.'
-      metadata { uid 'store.record' fractalColor '#89A579' evidence ['internal/record/parse.go', 'internal/record/emit.go', 'internal/record/chain.go', 'internal/record/flow.go', 'internal/record/mutate.go', 'internal/record/proposedby.go', 'docs/conventions.md'] }
+      description 'Order-preserving JSONL parser and canonical emitter: fixed key order, empties omitted, Ruby-compatible escaping, unknown keys kept. Optional recur_anchor follows recur and requires it. proposed_by records who proposed a task, written once at a PROPOSED create and kept as provenance. delegation.agent is appended after note, where older writers already keep it as an unknown member.'
+      metadata { uid 'store.record' fractalColor '#89A579' evidence ['internal/record/parse.go', 'internal/record/emit.go', 'internal/record/chain.go', 'internal/record/flow.go', 'internal/record/mutate.go', 'internal/record/proposedby.go', 'internal/record/delegation.go', 'docs/conventions.md'] }
     }
 
     check = component 'Invariant Checker' {

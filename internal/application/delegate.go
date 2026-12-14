@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/marcus/tasks/internal/record"
 	"github.com/marcus/tasks/internal/store"
 )
 
@@ -85,6 +86,13 @@ func (a *Application) runDelegation(command DelegationCommand, operation *Operat
 	if messages := command.validate(); len(messages) > 0 {
 		return a.refuse(command, invalid(messages...))
 	}
+	if command.Action == ActionDelegate {
+		current := ""
+		if marker := a.markerOf(command.ID); marker != nil && marker["kind"] == "agent" {
+			current = marker["mode"]
+		}
+		command.Mode = PoolMode(command.Kind, command.Mode, command.normalizedAgent(), command.SetAgent, current)
+	}
 	// An optimistic-concurrency guard the store cannot enforce must not be
 	// accepted and dropped. Checking it HERE — read the revision, compare, then
 	// write — would be a guard with a race inside it, which is worse than none
@@ -130,6 +138,9 @@ func (c DelegationCommand) storeRequest(coalesceKey string) store.DelegationRequ
 	if c.Action == ActionDelegate || c.Action == ActionDelegationNote {
 		request.Note, request.SetNote = c.normalizedNote(), c.SetNote
 	}
+	if c.Action == ActionDelegate {
+		request.Agent, request.SetAgent = c.normalizedAgent(), c.SetAgent
+	}
 	return request
 }
 
@@ -154,6 +165,9 @@ func (a *Application) invokeDelegation(command DelegationCommand, coalesceKey st
 	}
 	switch command.Action {
 	case ActionDelegate:
+		if command.SetAgent {
+			return unsupported("reserve a delegation for a named agent")
+		}
 		if command.SetNote {
 			// A store that cannot write the note in the delegation's own
 			// transaction cannot make this one undo step, and half-applying a
@@ -237,7 +251,7 @@ func (a *Application) delegateStateFollowUp(command DelegationCommand, previous 
 			return Outcome{}
 		}
 		target = "TODO"
-		label = "agent-ready (" + command.Mode + "): " + item.Title
+		label = "agent-ready" + record.DelegationModeLabel(command.Mode) + ": " + item.Title
 	}
 	return a.patchField(command.ID, store.FieldState, target, label, coalesceKey, operation)
 }
@@ -318,6 +332,7 @@ func (a *Application) finish(result Outcome, command DelegationCommand, followUp
 	summary := &DelegationSummary{
 		Action: command.Action, TaskID: command.ID, Previous: previous,
 		Holder: result.Summary.Holder, At: result.Summary.At,
+		ReservedFor: result.Summary.ReservedFor,
 	}
 	result.Summary.Action = string(command.Action)
 	result.Summary.TaskID = command.ID

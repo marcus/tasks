@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/marcus/tasks/internal/record"
 )
 
 const (
@@ -33,11 +35,14 @@ type Filter struct {
 	bodySearch      bool
 	delegatedOnly   bool
 	agentReadyOnly  bool
-	contexts        []string
-	tags            []string
-	priority        string
-	state           string
-	text            []string
+	// agent narrows the agent-ready queue to one reservation: a named agent,
+	// AgentPool for the unreserved pool only, or "" for everything.
+	agent    string
+	contexts []string
+	tags     []string
+	priority string
+	state    string
+	text     []string
 	// project is the stable id of the one section the selection is limited to,
 	// or "" for the whole store. It is an id and never a title: the adapter that
 	// accepted a friendly ref resolved it before the filter was built.
@@ -46,19 +51,23 @@ type Filter struct {
 
 // FilterOptions supplies Filter's constructor fields.
 type FilterOptions struct {
-	Scope           *string  `json:"scope"`
-	DeferredOnly    bool     `json:"deferred_only"`
-	UnavailableOnly bool     `json:"unavailable_only"`
-	SomedayOnly     bool     `json:"someday_only"`
-	RecurringOnly   bool     `json:"recurring_only"`
-	BodySearch      bool     `json:"body_search"`
-	DelegatedOnly   bool     `json:"delegated_only"`
-	AgentReadyOnly  bool     `json:"agent_ready_only"`
-	Contexts        []string `json:"contexts"`
-	Tags            []string `json:"tags"`
-	Priority        *string  `json:"priority"`
-	State           *string  `json:"state"`
-	Text            []string `json:"text"`
+	Scope           *string `json:"scope"`
+	DeferredOnly    bool    `json:"deferred_only"`
+	UnavailableOnly bool    `json:"unavailable_only"`
+	SomedayOnly     bool    `json:"someday_only"`
+	RecurringOnly   bool    `json:"recurring_only"`
+	BodySearch      bool    `json:"body_search"`
+	DelegatedOnly   bool    `json:"delegated_only"`
+	AgentReadyOnly  bool    `json:"agent_ready_only"`
+	// Agent narrows --agent-ready to the tasks reserved for one named agent;
+	// "none" (or "off", "pool") asks for the unreserved pool only, and "any"
+	// is the same as leaving it out.
+	Agent    *string  `json:"agent"`
+	Contexts []string `json:"contexts"`
+	Tags     []string `json:"tags"`
+	Priority *string  `json:"priority"`
+	State    *string  `json:"state"`
+	Text     []string `json:"text"`
 	// Project limits the selection to the tasks inside one section, named by
 	// its stable id. Empty means no limit.
 	Project string `json:"project"`
@@ -85,6 +94,10 @@ func NewFilter(options FilterOptions) (Filter, error) {
 	if options.AgentReadyOnly && scope != ScopeOpen {
 		return Filter{}, fmt.Errorf("--agent-ready is only valid with --open")
 	}
+	agent, err := agentFilter(options.Agent, options.AgentReadyOnly)
+	if err != nil {
+		return Filter{}, err
+	}
 	priority := ""
 	if options.Priority != nil {
 		priority = strings.ToUpper(*options.Priority)
@@ -102,7 +115,7 @@ func NewFilter(options FilterOptions) (Filter, error) {
 	return Filter{
 		scope: scope, deferredOnly: options.DeferredOnly, unavailableOnly: options.UnavailableOnly,
 		somedayOnly: options.SomedayOnly, recurringOnly: options.RecurringOnly, bodySearch: options.BodySearch,
-		delegatedOnly: options.DelegatedOnly, agentReadyOnly: options.AgentReadyOnly,
+		delegatedOnly: options.DelegatedOnly, agentReadyOnly: options.AgentReadyOnly, agent: agent,
 		contexts: copyStrings(options.Contexts), tags: copyStrings(options.Tags), priority: priority,
 		state: state, text: copyStrings(options.Text), project: options.Project,
 	}, nil
@@ -166,6 +179,19 @@ func ParseCLI(args []string) (ParsedFilter, error) {
 			options.DelegatedOnly = true
 		case "--agent-ready":
 			options.AgentReadyOnly = true
+		case "--agent":
+			if options.Agent != nil {
+				return ParsedFilter{}, fmt.Errorf("--agent names one agent; give it once")
+			}
+			if index+1 >= len(args) || strings.HasPrefix(args[index+1], "--") ||
+				strings.TrimSpace(args[index+1]) == "" {
+				return ParsedFilter{}, fmt.Errorf("missing value for --agent")
+			}
+			index++
+			if !utf8.ValidString(args[index]) {
+				return ParsedFilter{}, fmt.Errorf("invalid byte sequence in UTF-8")
+			}
+			options.Agent = stringPointer(args[index])
 		case "--body", "-b":
 			options.BodySearch = true
 		case "--json":
@@ -252,6 +278,35 @@ func (filter Filter) BodySearch() bool { return filter.bodySearch }
 func (filter Filter) DelegatedOnly() bool { return filter.delegatedOnly }
 
 func (filter Filter) AgentReadyOnly() bool { return filter.agentReadyOnly }
+
+// AgentPool is the Agent filter value that asks for the unreserved pool only.
+const AgentPool = "\x00pool"
+
+// Agent is the reservation the agent-ready queue is narrowed to: a named
+// agent, AgentPool for unreserved tasks only, or "" for every task.
+func (filter Filter) Agent() string { return filter.agent }
+
+// agentFilter validates the --agent value. It narrows the claimable queue, so
+// it is refused anywhere else rather than silently ignored.
+func agentFilter(value *string, agentReady bool) (string, error) {
+	if value == nil {
+		return "", nil
+	}
+	if !agentReady {
+		return "", fmt.Errorf("--agent is only valid with --agent-ready")
+	}
+	name := strings.TrimSpace(*value)
+	switch {
+	case strings.EqualFold(name, "any"):
+		return "", nil
+	case record.AgentClearWord(name):
+		return AgentPool, nil
+	}
+	if message := record.AgentNameError(name); message != "" {
+		return "", fmt.Errorf("%s", message)
+	}
+	return name, nil
+}
 
 func (filter Filter) Contexts() []string { return copyStrings(filter.contexts) }
 

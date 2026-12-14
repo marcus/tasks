@@ -85,6 +85,8 @@ tasks approve "<ref>"             # accept PROPOSED → INBOX
 tasks approve "<ref>" --done      # accept AND complete it (one undo step)
 tasks reject "<ref>" [--note "why"] # decline PROPOSED → CANCELLED (+ rationale)
 tasks approve "<ref>" "<ref>" "<ref>" # several at once: ONE write, ONE undo step
+tasks approve "<ref>" --delegate research --agent clara --note "brief" # approve AND delegate: one undo step, lands in TODO
+tasks approve "<ref>" --to pat@example.com # approve and hand to a person (→ WAITING; --keep-state for TODO)
 tasks reject "<ref>" "<ref>" --note "why" # …the note lands on every one
 tasks unreject "<ref>"            # restore a declined proposal → PROPOSED, same id
 tasks delegate "<ref>" --to pat@example.com # hand to a person (→ WAITING)
@@ -98,9 +100,14 @@ cat brief.md | tasks delegate "<ref>" implement --note-file -  # …or from stdi
 # who + mode + note are ONE write and ONE undo step; never delegate then note.
 # omitting --note keeps any existing briefing; --note off|none|"" clears it
 tasks delegate "<ref>" --note "revised brief"  # rewrite the briefing only
+tasks delegate "<ref>" research --agent clara  # reserve for one named agent; only worker "clara" may claim
+tasks delegate "<ref>" --agent clara           # reserved for clara, she decides how far to go (mode open)
+tasks delegate "<ref>" research --agent any    # back to the pool (none|off|pool too); omitting --agent keeps it
+tasks list --agent-ready --agent clara --json  # what is reserved for clara (--agent none: unreserved pool)
+tasks delegation-targets --json                # recent targets with the mode last used (null: left to the agent)
 tasks undelegate "<ref>"         # clear the marker; revokes any live claim
 tasks workref "<ref>" <url|off>  # where the work happened; off/none clears
-tasks claim "<ref>" --worker <id> --json # atomic single-winner pickup
+tasks claim "<ref>" --worker <id> --json # atomic single-winner pickup; "reserved for <name>" if not yours
 tasks release "<ref>" --worker <id> --note "blocked: why" # hand a claim back
 tasks done "<ref>"               # mark DONE + closed date (cascades to open subtasks)
 tasks cancel "<ref>" [--note "why"] # mark CANCELLED + closed date (+ rationale)
@@ -192,7 +199,7 @@ asks you to approve that specific proposal.
 the owner has already accepted. An accepted live task may carry one
 `delegation` with three orthogonal parts: **who** — a person (an email, which
 moves it to `WAITING`) or the agent pool; **mode** — the authority, required
-for an agent and optional for a person, where it simply says what was asked
+for the agent pool, `open` ("agent decides") allowed for a named agent and optional for a person, where it simply says what was asked
 for; and **note** — the briefing the receiver reads. `workref` records the one
 reference to where the work happened and survives completion and archival.
 
@@ -224,6 +231,16 @@ to a newer engine sharing this list. Leave it alone: this build keeps it, won't
 roll or hide by it, and refuses to change it or complete that task. Tell the
 owner which Tasks version the list needs (`tasks version --json` shows
 `reads_since` for this build; a newer one is needed to use the value).
+
+A task may be reserved for one named agent (`delegation.agent`); only a worker
+whose id matches it may claim it, and a named agent reads its own queue with
+`list --agent-ready --agent <id> --json`. A task reserved for you with mode
+`open` ("agent decides") leaves the extent to your judgment: go as far as the task plainly calls
+for, complete it only when it is genuinely finished (the "refine never
+completes" rule binds only the `refine` mode), and keep every limit `open`
+does not lift (no scope expansion, deployment, messaging, purchases or destructive
+external actions the task does not ask for; repository rules on commit and
+push). Say in a `workref` or note how far you took it.
 
 To pick up delegated work: read `list --agent-ready --json`, `claim` one task
 (a compare-and-set — exactly one worker wins, and a lost race exits non-zero

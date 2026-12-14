@@ -25,7 +25,7 @@ import (
 // listQueryKeys is App::LIST_QUERY_KEYS.
 var listQueryKeys = []string{
 	"scope", "state", "context", "tag", "priority", "text", "body",
-	"deferred", "available", "recurring", "delegated", "link", "project",
+	"deferred", "available", "recurring", "delegated", "link", "project", "agent",
 }
 
 // delegationScopes are the two open-live refinements `scope` accepts on top of
@@ -140,6 +140,10 @@ func (s *Server) metaDocument(modes []string) []byte {
 	w.Strings(modes)
 	w.Key("delegation_statuses")
 	w.Strings(metaDelegationStatues)
+	// The configured named agents. Pickers offer them; a write never checks
+	// membership, because config is per device and does not sync.
+	w.Key("delegation_agents")
+	w.Strings(s.options.App.DelegationAgents())
 	w.KeyInt("max_depth", s.options.MaxDepth)
 	w.KeyInt("urgent_days", s.urgentDays)
 	w.KeyStr("timezone", s.options.Timezone)
@@ -177,6 +181,7 @@ var metaCapabilities = []string{
 	"activate", "patch_deltas", "date_parse", "lead_explain", "outline",
 	"link_filter", "archive_fallback", "chains", "flows", "archive_restore", "snapshot",
 	"import", "area_projects", "snapshot_closed", "batch_decisions", "project_filter",
+	"approve_delegate", "named_agents",
 }
 
 // metaDigest is the short digest of the /meta document and the build that
@@ -311,6 +316,16 @@ func buildFilter(params url.Values) (query.Filter, *bool, error) {
 			"must be open, proposed, done, archived, all, rejected, delegated, or agent_ready"))
 	}
 	agentReadyOnly := scope == "agent_ready"
+	// `agent` narrows the agent-ready queue to one reservation, as the CLI's
+	// `--agent` does: a name, `none` for the unreserved pool, `any` for all.
+	var agent *string
+	if params.Has("agent") {
+		if !agentReadyOnly {
+			return query.Filter{}, nil, validationError(reason("agent", "is only valid with scope=agent_ready"))
+		}
+		value := params.Get("agent")
+		agent = &value
+	}
 	delegated, err := booleanQuery(params, "delegated", nil)
 	if err != nil {
 		return query.Filter{}, nil, err
@@ -404,7 +419,7 @@ func buildFilter(params url.Values) (query.Filter, *bool, error) {
 		UnavailableOnly: available != nil && !*available,
 		RecurringOnly:   *recurring,
 		DelegatedOnly:   delegatedOnly, AgentReadyOnly: agentReadyOnly,
-		Project: project,
+		Project: project, Agent: agent,
 	})
 	if buildErr != nil {
 		return query.Filter{}, nil, validationError(reason("query", safeArgumentMessage(buildErr.Error())))

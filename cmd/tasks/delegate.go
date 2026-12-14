@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/marcus/tasks/internal/application"
 	"github.com/marcus/tasks/internal/jsonout"
 	"github.com/marcus/tasks/internal/record"
 	"github.com/marcus/tasks/internal/store"
@@ -16,7 +17,7 @@ import (
 // a configured set reaches the usage line without a second literal here.
 func delegateUsage(modes record.ModeVocabulary) string {
 	return "usage: tasks delegate <ref> <" + strings.Join(record.Modes(modes).Modes(), "|") + ">" +
-		" [--note <text>|--note-file <path|->]  |  " +
+		" [--agent <name|any>] [--note <text>|--note-file <path|->]  |  " +
 		"tasks delegate <ref> --to <email> [<mode>] [--note …] [--keep-state]  |  " +
 		"tasks delegate <ref> --note <text|off>"
 }
@@ -125,6 +126,7 @@ const workerHint = "pass --worker <id> or set TASKS_WORKER_ID"
 func (s *surfaceContext) delegate(args []string) int {
 	usage := delegateUsage(s.writeStore().Modes())
 	to, rest, _ := extractValue(args, "--to")
+	agent, rest, hasAgent := extractValue(rest, "--agent")
 	note, rest, hasNote, err := noteInput(rest)
 	if err != nil {
 		return abort(err.Error())
@@ -141,8 +143,16 @@ func (s *surfaceContext) delegate(args []string) int {
 	// A mode is valid alongside --to: who holds the work and what KIND of
 	// delegation it is are orthogonal facts, and a person can be asked to
 	// review just as an agent can.
-	if to == "" && mode == "" && !hasNote {
+	if to == "" && mode == "" && !hasNote && !hasAgent {
 		return abort(usage)
+	}
+	if hasAgent {
+		if to != "" {
+			return abort("a named agent belongs to an agent delegation, not a person (--agent with --to)")
+		}
+		if err := refuseFlagAsValue("--agent", agent); err != nil {
+			return abort(err.Error())
+		}
 	}
 	if !utf8.ValidString(note) {
 		// argv and a file both hand over bytes; there is nothing to re-tag, so
@@ -161,13 +171,23 @@ func (s *surfaceContext) delegate(args []string) int {
 	// A note with no assignee and no mode is a briefing REWRITE on the
 	// delegation that already exists: an owner correcting instructions should
 	// not have to restate who holds the work and in what mode.
-	if to == "" && mode == "" {
+	if to == "" && mode == "" && !hasAgent {
 		return s.delegationNote(args, item, note, flags["--json"])
 	}
 
 	kind, assignee := "agent", ""
 	if to != "" {
 		kind, assignee = "human", to
+	}
+	// A named agent may be sent no mode: it then decides how far to go. The
+	// pool needs one, so moving a reservation back to it with no mode keeps
+	// the task's current agent mode.
+	if hasAgent {
+		current := ""
+		if marker := delegationFields(item.Delegation); marker != nil && marker["kind"] == "agent" {
+			current = marker["mode"]
+		}
+		mode = application.PoolMode(kind, mode, agent, true, current)
 	}
 
 	// The marker this write will REPLACE, read before the write. Whether an
@@ -188,6 +208,7 @@ func (s *surfaceContext) delegate(args []string) int {
 	result := writer.WriteDelegation(store.DelegationRequest{
 		ID: item.ID, Verb: store.VerbDelegate, Kind: kind, Mode: mode, Assignee: assignee,
 		Note: stored, SetNote: hasNote, CoalesceKey: coalesceKey,
+		Agent: application.NormalizeAgentName(agent), SetAgent: hasAgent,
 	})
 	if status := s.delegationFailed(result, args, "delegate"); status != 0 {
 		return status
@@ -256,7 +277,7 @@ func (s *surfaceContext) delegateStateFollowUp(writer *store.Store, item store.I
 			return false
 		}
 		target = "TODO"
-		label = "agent-ready (" + mode + "): " + current.Title
+		label = "agent-ready" + record.DelegationModeLabel(mode) + ": " + current.Title
 	}
 
 	today, status := s.today()
@@ -356,7 +377,10 @@ func (s *surfaceContext) delegationFailed(result store.MutationResult, args []st
 		// for the JSON envelope, `human` speaks the reader's clock on stderr.
 		message := "conflict: " + defaultText(result.FirstError(), "delegation conflict")
 		human := s.localizedStamps(message, result.Summary.At)
-		if action == "claim" && result.Summary.Holder != "" {
+		if action == "claim" && result.Summary.ReservedFor != "" {
+			message = "conflict: reserved for " + result.Summary.ReservedFor
+			human = message
+		} else if action == "claim" && result.Summary.Holder != "" {
 			// Composed from the STRUCTURED holder and instant rather than
 			// rewritten out of prose: a worker id is free-form enough to be
 			// spelled like a timestamp, and a substring swap would translate
@@ -374,6 +398,9 @@ func (s *surfaceContext) delegationFailed(result store.MutationResult, args []st
 			w.KeyStrOrNull("id", result.Summary.TaskID)
 			w.KeyStrOrNull("holder", result.Summary.Holder)
 			w.KeyStrOrNull("at", result.Summary.At)
+			if result.Summary.ReservedFor != "" {
+				w.KeyStr("reserved_for", result.Summary.ReservedFor)
+			}
 			w.KeyStr("message", message)
 			w.EndObject()
 			out(w.String())
@@ -461,7 +488,8 @@ func (s *surfaceContext) printDelegationHeadlineChanged(result store.MutationRes
 	if stateChanged {
 		marker := delegationFields(item.Delegation)
 		if marker != nil && marker["status"] == "ready" {
-			headline = "agent-ready (" + marker["mode"] + ") → " + item.State + ": " + item.Title
+			headline = "agent-ready" + record.DelegationModeLabel(marker["mode"]) + agentSuffix(marker) +
+				" → " + item.State + ": " + item.Title
 		}
 	}
 	out(headline)
@@ -473,6 +501,14 @@ func (s *surfaceContext) printDelegationHeadlineChanged(result store.MutationRes
 // neighbouring edit.
 func (s *surfaceContext) delegationCoalesceKey(action string) string {
 	return "delegation-" + action + "-" + s.mintDelegationKey()
+}
+
+// agentSuffix names the agent a ready delegation is reserved for: " for clara".
+func agentSuffix(marker map[string]string) string {
+	if agent := marker["agent"]; agent != "" {
+		return " for " + agent
+	}
+	return ""
 }
 
 func defaultText(value, fallback string) string {

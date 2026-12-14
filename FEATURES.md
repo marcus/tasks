@@ -297,6 +297,9 @@ the human-readable tour of that contract.
   optional note.
 - Several refs on either verb are one decision: one write, one undo
   step, all or nothing.
+- `tasks approve <ref>... --delegate <mode> [--agent <name>]` (or
+  `--to <email>`) approves and delegates in one write and one undo
+  step; the tasks land in TODO (a person's in WAITING), not INBOX.
 - `priority` / `retitle` / `tag` / `note` can still edit a proposal
   without accepting it.
 - The TUI Inbox tab badges pending approvals as `inbox 1!`. When the
@@ -317,6 +320,17 @@ the human-readable tour of that contract.
   The briefing prints in `show`, previews under both delegation list
   scopes, and is carried whole by every `--json`, including
   `list --agent-ready --json`.
+- Reserve agent work for one named agent: `tasks delegate <ref>
+  research --agent clara`. Only worker `clara` can claim it;
+  `tasks list --agent-ready --agent clara` is her queue, and
+  `--agent any` returns the task to the pool. The mode is optional for
+  a named agent: `tasks delegate <ref> --agent clara` leaves it to her
+  how far to go (shown as "agent decides", stored as mode `open`). The
+  pool always needs a real mode.
+- `delegation_agents = clara, wren` in the config names agents for
+  pickers; `tasks delegation-targets` lists recent targets (including
+  agents that proposed or claimed work) with the
+  mode last used.
 - `tasks undelegate` clears the marker and any live claim.
 - `tasks workref` records the single place the work actually happened.
   Survives completion and archival.

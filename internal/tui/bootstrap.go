@@ -77,9 +77,10 @@ func NewRuntime(options RuntimeOptions) (*Model, error) {
 			taskquery.WithLinkConfig(paths.Links, paths.LinkSystems),
 			taskquery.WithDocLinkPatterns(paths.DocLinkPatterns),
 		},
-		LinkShorthands:  paths.Links,
-		LinkSystems:     paths.LinkSystems,
-		DocLinkPatterns: paths.DocLinkPatterns,
+		LinkShorthands:   paths.Links,
+		DelegationAgents: paths.DelegationAgents,
+		LinkSystems:      paths.LinkSystems,
+		DocLinkPatterns:  paths.DocLinkPatterns,
 	})
 	if err != nil {
 		return nil, err

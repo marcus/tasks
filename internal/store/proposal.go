@@ -42,7 +42,7 @@ const ProposalApproveComplete = "approve_complete"
 // meaningful on a rejection — withdrawal rationale appended to the body in the
 // SAME write, so the reason and the decision cannot come apart.
 func (s *Store) DecideProposal(id, action string, notes []string, expectedRevision, today string) MutationResult {
-	return s.decideProposal(id, action, notes, expectedRevision, today, false)
+	return s.decideProposal(id, action, notes, expectedRevision, today, false, nil)
 }
 
 // ApproveAndCompleteProposal accepts a proposal AND completes the accepted task
@@ -60,15 +60,172 @@ func (s *Store) DecideProposal(id, action string, notes []string, expectedRevisi
 // the approval lands first, in the working copy, and the completion runs against
 // the now-accepted task.
 func (s *Store) ApproveAndCompleteProposal(id, expectedRevision, today string) MutationResult {
-	return s.decideProposal(id, ProposalApprove, nil, expectedRevision, today, true)
+	return s.decideProposal(id, ProposalApprove, nil, expectedRevision, today, true, nil)
+}
+
+// ApproveAndDelegateProposal accepts a proposal AND delegates the accepted task
+// in ONE transaction, one journal entry, and one revision check, for the same
+// reason ApproveAndCompleteProposal exists: approve-then-delegate composed from
+// two writes has a reachable half-applied state and costs two undos.
+//
+// The accepted task lands in TODO, or WAITING when it goes to a person and
+// KeepState is false. Delegating IS the triage, so INBOX would ask its owner to
+// triage it a second time.
+func (s *Store) ApproveAndDelegateProposal(id, expectedRevision string, delegation ProposalDelegation,
+	today string) MutationResult {
+	return s.decideProposal(id, ProposalApprove, nil, expectedRevision, today, false, &delegation)
+}
+
+// ProposalApproveDelegate names the compound decision in a mutation summary.
+const ProposalApproveDelegate = "approve_delegate"
+
+// ProposalDelegation is what an approval delegates the accepted task with:
+// the delegate verb's inputs, already normalized by the caller. Agent empty is
+// the pool; Note empty is no briefing.
+type ProposalDelegation struct {
+	Kind      string
+	Mode      string
+	Agent     string
+	Assignee  string
+	Note      string
+	KeepState bool
+}
+
+// request is the delegate verb's request this intent stands for, so the
+// marker an approval writes is built by the very plan `delegate` uses.
+func (d ProposalDelegation) request(id string) DelegationRequest {
+	return DelegationRequest{
+		ID: id, Verb: VerbDelegate, Kind: d.Kind, Mode: strings.TrimSpace(d.Mode),
+		Assignee: strings.TrimSpace(d.Assignee), Note: strings.TrimSpace(d.Note), SetNote: true,
+		Agent: strings.TrimSpace(d.Agent), SetAgent: true,
+	}
+}
+
+// delegationIntentError holds an approval's delegation to the delegate verb's
+// input rules ONCE, before anything is read or written, so a bad intent
+// refuses the whole decision with the delegate verb's own sentence.
+func (s *Store) delegationIntentError(d *ProposalDelegation, action string, complete bool) *MutationResult {
+	if d == nil {
+		return nil
+	}
+	refuse := func(message string) *MutationResult {
+		return &MutationResult{Status: MutationInvalid, Errors: []string{message}}
+	}
+	if action != ProposalApprove {
+		return refuse("only an approval can also delegate the task")
+	}
+	if complete {
+		return refuse("a completed task cannot be delegated")
+	}
+	request := d.request("")
+	if message := delegateInputErrorWith(request.Kind, request.Mode, request.Assignee, request.Agent, s.Modes()); message != "" {
+		return refuse(message)
+	}
+	if request.Note != "" {
+		if problems := record.DelegationNoteErrors(request.Note); len(problems) > 0 {
+			return refuse(problems[0])
+		}
+	}
+	if request.Agent != "" {
+		if request.Kind != "agent" {
+			return refuse("a named agent belongs to an agent delegation, not a person")
+		}
+		if message := record.AgentNameError(request.Agent); message != "" {
+			return refuse(message)
+		}
+	}
+	return nil
+}
+
+// applyProposalDelegation is the delegate half of an approval, written into
+// the same working copy the approvals were. Every task decided in this write
+// lands in TODO; the ROOTS of the decision (the decided tasks with no decided
+// ancestor) carry the marker, and one delegated to a person waits in WAITING
+// unless KeepState. Proposed descendants decided with a root are approved and
+// stay beneath it, undelegated: the root is the work that was handed over.
+//
+// A refusal answers with the record index it is about, so a batch can name the
+// item.
+func (s *Store) applyProposalDelegation(working []record.Record, decided []int, d *ProposalDelegation,
+	context patchContext) (int, *MutationResult) {
+
+	ids := make(map[string]bool, len(decided))
+	for _, index := range decided {
+		ids[working[index].String("id")] = true
+	}
+	byID := recordsByID(working)
+	isRoot := func(index int) bool {
+		current := working[index]
+		for {
+			parent, ok := byID[current.String("parent")]
+			if !ok {
+				return true
+			}
+			if ids[parent.String("id")] {
+				return false
+			}
+			current = parent
+		}
+	}
+	ordered := append([]int(nil), decided...)
+	sort.Sort(sort.Reverse(sort.IntSlice(ordered)))
+	for _, index := range ordered {
+		root := isRoot(index)
+		target := "TODO"
+		if root && d.Kind == "human" && !d.KeepState {
+			target = "WAITING"
+		}
+		applied := patchState(working, index, TextValue(target), context)
+		if applied.status != MutationOK {
+			return index, &MutationResult{Status: applied.status, Errors: applied.errors, Summary: applied.summary}
+		}
+		if !root {
+			continue
+		}
+		planned := s.planDelegate(&working[index], d.request(working[index].String("id")))
+		if planned.status != MutationOK {
+			return index, &MutationResult{Status: planned.status, Errors: planned.errors}
+		}
+		if marker, present := working[index].Get(DelegationField); present {
+			if shape := record.DelegationErrorsWith(decodeAny(marker), s.Modes()); len(shape) > 0 {
+				return index, &MutationResult{Status: MutationInvalid, Errors: shape}
+			}
+		}
+	}
+	return -1, nil
+}
+
+// delegationTargetLabel names where an approval delegated to, for the undo
+// step: `clara (research)`, `agent pool (research)`, or a person's address
+// with the mode when there is one.
+func delegationTargetLabel(d *ProposalDelegation) string {
+	mode := strings.TrimSpace(d.Mode)
+	if d.Kind == "human" {
+		label := strings.TrimSpace(d.Assignee)
+		if mode != "" {
+			label += " (" + mode + ")"
+		}
+		return label
+	}
+	name := strings.TrimSpace(d.Agent)
+	if name == "" {
+		name = "agent pool"
+	}
+	if mode == "" {
+		mode = record.ModeOpen
+	}
+	return name + record.DelegationModeLabel(mode)
 }
 
 func (s *Store) decideProposal(id, action string, notes []string,
-	expectedRevision, today string, complete bool) MutationResult {
+	expectedRevision, today string, complete bool, delegation *ProposalDelegation) MutationResult {
 
 	if action != ProposalApprove && action != ProposalReject {
 		return MutationResult{Status: MutationInvalid,
 			Errors: []string{"proposal action must be approve or reject"}}
+	}
+	if refusal := s.delegationIntentError(delegation, action, complete); refusal != nil {
+		return *refusal
 	}
 
 	var result MutationResult
@@ -108,13 +265,19 @@ func (s *Store) decideProposal(id, action string, notes []string,
 			result = *refusal
 			return nil
 		}
+		if delegation != nil {
+			if _, refusal := s.applyProposalDelegation(working, []int{index}, delegation, context); refusal != nil {
+				result = *refusal
+				return nil
+			}
+		}
 		if _, err := record.Dump(working); err != nil {
 			result = MutationResult{Status: MutationInvalid, Errors: []string{err.Error()}}
 			return nil
 		}
 
-		summaryAction, target := decisionOutcome(action, complete)
-		result = s.commit(before, working, decisionLabel(action, complete, []string{title}), "")
+		summaryAction, target := decisionOutcomeWith(action, complete, delegation)
+		result = s.commit(before, working, decisionLabelWith(action, complete, delegation, []string{title}), "")
 		if result.Status == MutationOK {
 			result.TouchedIDs = touched
 			result.Summary = MutationSummary{Action: summaryAction, From: "PROPOSED", To: target}
@@ -148,6 +311,10 @@ type ProposalBatch struct {
 	Items    []ProposalBatchItem
 	// Notes are withdrawal rationale appended to EVERY rejected task's body.
 	Notes []string
+	// Delegate approves AND delegates in the same write: every decided task
+	// lands in TODO and the roots of the batch carry the marker. It belongs to
+	// approve alone and excludes Complete.
+	Delegate *ProposalDelegation
 }
 
 // ProposalRefusal is one item a batch could not decide, and why. Status is the
@@ -228,6 +395,9 @@ func (s *Store) DecideProposals(batch ProposalBatch, today string) MutationResul
 	if refusal != nil {
 		return *refusal
 	}
+	if refusal := s.delegationIntentError(batch.Delegate, action, batch.Complete); refusal != nil {
+		return *refusal
+	}
 
 	var result MutationResult
 	err := s.withLock(func() error {
@@ -304,6 +474,19 @@ func (s *Store) DecideProposals(batch ProposalBatch, today string) MutationResul
 			}
 			touchedBy[position] = touched
 		}
+		if batch.Delegate != nil {
+			if at, refusal := s.applyProposalDelegation(working, indexes, batch.Delegate, context); refusal != nil {
+				id := batch.Items[0].ID
+				for position, index := range indexes {
+					if index == at {
+						id = batch.Items[position].ID
+					}
+				}
+				result = proposalBatchRefused(action, false, []ProposalRefusal{proposalRefusalOf(id, *refusal)})
+				result.Summary.Action = ProposalApproveDelegate
+				return nil
+			}
+		}
 		if _, err := record.Dump(working); err != nil {
 			result = MutationResult{Status: MutationInvalid, Errors: []string{err.Error()}}
 			return nil
@@ -313,8 +496,8 @@ func (s *Store) DecideProposals(batch ProposalBatch, today string) MutationResul
 		for _, index := range indexes {
 			titles = append(titles, records[index].String("title"))
 		}
-		summaryAction, target := decisionOutcome(action, batch.Complete)
-		result = s.commit(before, working, decisionLabel(action, batch.Complete, titles), "")
+		summaryAction, target := decisionOutcomeWith(action, batch.Complete, batch.Delegate)
+		result = s.commit(before, working, decisionLabelWith(action, batch.Complete, batch.Delegate, titles), "")
 		switch {
 		case result.Status == MutationOK:
 			result.TouchedIDs = batchTouchedIDs(working, batch.Items, touchedBy)
@@ -694,6 +877,32 @@ func decisionOutcome(action string, complete bool) (summaryAction, target string
 		return ProposalApprove, "INBOX"
 	}
 	return ProposalReject, "CANCELLED"
+}
+
+// decisionOutcomeWith is decisionOutcome for a decision that may also
+// delegate. A delegated approval ends in TODO, or WAITING for a person.
+func decisionOutcomeWith(action string, complete bool, delegation *ProposalDelegation) (string, string) {
+	if delegation == nil {
+		return decisionOutcome(action, complete)
+	}
+	if delegation.Kind == "human" && !delegation.KeepState {
+		return ProposalApproveDelegate, "WAITING"
+	}
+	return ProposalApproveDelegate, "TODO"
+}
+
+// decisionLabelWith names the undo step of a decision that may also delegate:
+// `approve and delegate proposal: <title> → clara (research)`, or
+// `approve and delegate 3 proposals → clara (research)`.
+func decisionLabelWith(action string, complete bool, delegation *ProposalDelegation, titles []string) string {
+	if delegation == nil {
+		return decisionLabel(action, complete, titles)
+	}
+	target := " → " + delegationTargetLabel(delegation)
+	if len(titles) == 1 {
+		return "approve and delegate proposal: " + titles[0] + target
+	}
+	return "approve and delegate " + itoa(len(titles)) + " proposals" + target
 }
 
 // decisionLabel names the undo step. One proposal is named by its title; a

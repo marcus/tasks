@@ -183,6 +183,23 @@ type ProposalDecision struct {
 	Action           ProposalAction
 	ExpectedRevision string
 	Notes            []string
+	// Delegate, when set, approves AND delegates in one write and one undo
+	// step. It belongs to approve alone.
+	Delegate *DelegationIntent
+}
+
+// DelegationIntent is what an approval delegates the accepted task with: the
+// delegate verb's inputs. Kind is inferred when empty, as the API's delegate
+// route infers it: an assignee means a person, otherwise the agent pool.
+type DelegationIntent struct {
+	Kind     string
+	Mode     string
+	Agent    string
+	Assignee string
+	// Note is the stored briefing; any of the clearing words leaves none.
+	Note string
+	// KeepState leaves a task delegated to a person in TODO instead of WAITING.
+	KeepState bool
 }
 
 func (d ProposalDecision) validate() []string {
@@ -212,6 +229,9 @@ type ProposalBatch struct {
 	Items    []ProposalBatchItem
 	// Notes are withdrawal rationale recorded on every rejected task.
 	Notes []string
+	// Delegate approves AND delegates every root of the batch in the same
+	// write. It belongs to approve alone and excludes Complete.
+	Delegate *DelegationIntent
 }
 
 // ProposalBatchItem names one proposal and the revision the caller read. An
@@ -306,10 +326,29 @@ type DelegationCommand struct {
 	Note    string
 	SetNote bool
 
+	// AgentName reserves an agent delegation for one named agent. SetAgent
+	// distinguishes "leave any existing reservation alone" (false) from "write
+	// this one" (true); a SetAgent with an empty name, or one of the reserved
+	// words any, none, off or pool, clears it back to the pool.
+	AgentName string
+	SetAgent  bool
+
 	KeepState bool
 	Force     bool
 
 	ExpectedRevision string
+}
+
+// normalizedAgent applies the clearing words: any, none, off and pool all mean
+// "no named agent".
+func (c DelegationCommand) normalizedAgent() string { return normalizeAgentName(c.AgentName) }
+
+func normalizeAgentName(name string) string {
+	trimmed := strings.TrimSpace(name)
+	if record.AgentClearWord(trimmed) {
+		return ""
+	}
+	return trimmed
 }
 
 // Human reports a delegation to a named person.

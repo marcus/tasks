@@ -208,13 +208,14 @@ func buildServer(paths config.Paths, env determinism.Env, port int, log io.Write
 	}
 
 	app, err := application.New(application.Options{
-		Factory:         func() application.Store { return newStore() },
-		TemporalContext: temporalContext,
-		HostContext:     paths.HostContext,
-		QueryOptions:    queryOptions,
-		LinkShorthands:  paths.Links,
-		LinkSystems:     paths.LinkSystems,
-		DocLinkPatterns: paths.DocLinkPatterns,
+		Factory:          func() application.Store { return newStore() },
+		TemporalContext:  temporalContext,
+		HostContext:      paths.HostContext,
+		QueryOptions:     queryOptions,
+		LinkShorthands:   paths.Links,
+		LinkSystems:      paths.LinkSystems,
+		DocLinkPatterns:  paths.DocLinkPatterns,
+		DelegationAgents: paths.DelegationAgents,
 	})
 	if err != nil {
 		return nil, err

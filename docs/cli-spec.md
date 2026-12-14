@@ -48,9 +48,10 @@ overridable by the `TASKS_MAX_DEPTH` env var, default 4.
 `delegate <ref> <mode>` accepts and every refusal quotes back. It is a
 comma-separated list of bare lowercase words (letters, digits and underscores,
 starting with a letter); a mode carries no label or description, because the
-label is the word. `off`, `none`, `clear`, and `release` are **reserved**: they
-are the words the delegation surface already spends — `release` is a verb, and
-the clear words clear a work reference or a note — so a mode spelled like one of
+label is the word. `off`, `none`, `clear`, `release` and `open` are **reserved**: they
+are the words the delegation surface already spends — `release` is a verb, the
+clear words clear a work reference or a note, and `open` is the built-in "agent
+decides" mode a named agent may be given — so a mode spelled like one of
 them would make an instruction indistinguishable from a mode. The collision is
 reported when the config is read, not at the moment the verb is needed. The default is `refine, research, implement`, and
 `TASKS_DELEGATION_MODES` overrides the file. A list this binary cannot honour —
@@ -181,12 +182,21 @@ detail-panel slots like `panel_title`, `detail_label`, `description`, `note`,
   degrades to the solid border rather than erroring. Only rendered on truecolor
   terminals; `mono`/`NO_COLOR` never sweep it.
 
+`delegation_agents = clara, wren` names the agents work can be reserved for
+(see Named agents under Delegation and pickup). Each entry follows the
+agent-name grammar; `TASKS_DELEGATION_AGENTS` overrides the file, and a list
+with a bad name or a duplicate (case-insensitive) is ignored whole with a
+warning on stderr, leaving no configured agents. The default is none. The list
+feeds pickers only: a write never checks a name against it, because config is
+per device and does not sync, so a phone must be able to reserve work for an
+agent only another machine's config names.
+
 `tasks config` prints the resolved paths, `urgent_days`, `max_depth`, `theme`,
 `mouse`, the effective IANA `timezone`, `time_format` (12 or 24), `date_order`
 (`mdy` or `dmy` — see Dates and times), `delegation_modes` (the resolved
-vocabulary, in order), and tzdb version (+ any `color.*`, link, and `prompt.*`
-overrides), and where each came from. `--json` emits `delegation_modes` as an
-array and its source alongside the others.
+vocabulary, in order), `delegation_agents` (`none` when empty), and tzdb version (+ any `color.*`, link, and `prompt.*`
+overrides), and where each came from. `--json` emits `delegation_modes` and
+`delegation_agents` as arrays and their sources alongside the others.
 `--json` includes `prompt_facts` (the effective name→boolean map).
 
 **Multi-device Git merge plumbing.** Every Store write stamps only task records
@@ -662,9 +672,44 @@ restorable.
 HTTP clients use `scope=proposed` or `scope=rejected` and the explicit
 `POST /api/v1/tasks/{id}/approve`, `/reject`, or `/unreject` intent routes with
 `If-Match`; all three return the transitioned task plus its new ETag. Reject may
-optionally carry a `notes` body field; approve and unreject take no body.
+optionally carry a `notes` body field; approve may carry a `delegate` body field
+(see Approve and delegate above; any other member is `422`) and unreject takes
+no body.
 Approve additionally accepts `?complete=true`, which completes the accepted task
 in the same write and returns it `DONE`.
+
+**Approve and delegate.** An approval can also delegate the accepted task in
+the same write, which is one journal entry and one undo step, single or batch:
+
+```sh
+tasks approve <ref>... --delegate <mode> [--agent <name>] [--note <text> | --note-file <path|->]
+tasks approve <ref>... --agent <name>          # agent decides (stored as mode open)
+tasks approve <ref>... --to <email> [--delegate <mode>] [--keep-state] [--note …]
+```
+
+The delegation inputs are the `delegate` verb's and are held to its rules
+(mode vocabulary, address shape, agent-name grammar, note length) once, before
+anything is read; a bad one refuses the whole decision with the `delegate`
+verb's own sentence. With `--agent` the mode may be left out: the agent decides
+how far to go (`mode: open`). The pool always needs a mode. Every task decided in the write lands in **TODO**, not
+INBOX: delegating is the triage. The **roots** of the decision (decided tasks
+with no decided ancestor) carry the marker; a proposed child decided with its
+parent is approved beneath it, undelegated. A root delegated to a person lands
+in **WAITING** unless `--keep-state`. `--done` is refused alongside a
+delegation (`a completed task cannot be delegated`), and so is a delegation on
+`reject`. Output: `approved → agent-ready (research) for clara: <title>`,
+`approved → delegated → pat@example.com (refine, WAITING): <title>`, or for
+several refs `approved 3 proposals → agent-ready (research) for clara`; with no
+mode, `approved → agent-ready (agent decides) for clara: <title>`. The
+history label is `approve and delegate proposal: <title> → clara (research)`
+or `approve and delegate 3 proposals → clara (research)`; the pool reads
+`agent pool (research)` and a person their address (plus ` (<mode>)` when
+given). `undo` restores PROPOSED with no marker, byte for byte. A refused batch
+reports like any other batch refusal. HTTP: an optional `{"delegate": {…}}` body
+on `POST /api/v1/tasks/{id}/approve` and a `delegate` member on `POST
+/api/v1/proposals/decisions`, the same object `POST /tasks/{id}/delegate`
+takes; `?complete=true` (or `"complete": true`) with a delegation is `422`. The
+mutation summary's action is `approve_delegate`.
 
 Several proposals are decided in one write with `POST
 /api/v1/proposals/decisions`: `{"action": "approve" | "reject", "items":
@@ -712,6 +757,9 @@ followed by a note write.
 | `delegate <ref> <mode> --note-file -` | the briefing read from stdin |
 | `delegate <ref> --to <email> [<mode>]` | hand to a person; sets WAITING unless `--keep-state` |
 | `delegate <ref> --note <text\|off>` | rewrite or clear the briefing on the delegation that already exists |
+| `delegate <ref> <mode> --agent <name>` | agent-ready, reserved for one named agent |
+| `delegate <ref> --agent <name>` | reserved for that agent, agent decides how far to go (`mode: open`) |
+| `delegate <ref> <mode> --agent any` | back to the unreserved pool (`none`, `off`, `pool` too) |
 
 `--note` and `--note-file` are mutually exclusive; passing both is refused
 rather than resolved, because a caller that passed both meant one of them.
@@ -756,9 +804,88 @@ conversion on a screen where every other date was already projected. A stored
 `at` this build cannot parse is printed exactly as stored rather than dropped —
 a field a person can see and question beats a field that quietly vanished.
 
-`PROPOSED`, closed, and archived tasks
-refuse delegation with an error naming the state; approval and delegation stay
-two independent owner decisions. Human delegation sets WAITING by default
+**Named agents.** An agent delegation may carry an optional `agent`, which
+reserves the task for one named agent: `delegate <ref> <mode> --agent clara`.
+The name follows a grammar of its own, `[A-Za-z][A-Za-z0-9._-]{0,63}`: no `@`,
+so a mistyped email or a context can never become an agent, and `any`, `none`,
+`off` and `pool` are reserved because they are the clearing and filter words.
+Names compare case-insensitively and are stored as written. A `ready` marker
+with `agent` can be claimed only by a worker whose id matches it
+(case-insensitively); any other worker gets `conflict: reserved for clara` (exit
+1; `--json` adds `"reserved_for"` with `"holder": null`). A claim keeps `agent`
+beside the claiming `assignee` as provenance, `release` returns to `ready` with
+it kept, and `undelegate` clears all of it. A `delegate` that omits `--agent`
+keeps an existing reservation (the note's rule), `--agent any` (or `none`,
+`off`, `pool`) clears it back to the pool (with no mode it keeps the task's
+current agent mode, unless that is `open`), and handing the task to a person
+drops it. `--agent` with `--to` is refused. A recurring task carries `agent`
+forward with the mode. Over HTTP the `delegate` body's `agent` member follows the
+note's three cases: absent keeps, `null` or a clearing word clears, a name
+reserves.
+
+**Agent decides: `mode: open`.** `--agent <name>` with no mode (or an HTTP
+`agent` with no `mode`, or the mode `open` stated) reserves the task and leaves
+it to that agent how far to go. It is stored as the built-in mode word `open`
+rather than as a missing mode, because a Tasks before 1.26 refuses an agent
+marker with no mode (and with it every write to the library) while it only
+warns about a well-shaped mode outside its vocabulary. `open` is valid only on
+an agent delegation with a named agent: on the pool or on a person it is
+refused (`an agent-pool delegation needs a mode, one of refine/research/implement;
+name an agent (--agent) to leave the mode to it`). It is accepted whatever
+`delegation_modes` says and is reserved, so a configured vocabulary that lists
+`open` is ignored with a warning like one that lists `off`. The pool always
+needs a real mode: `delegate <ref> --agent any` with no mode restates the
+task's current agent mode, and is refused when that is `open`. A stated mode is
+what is written: `delegate <ref> --agent clara` on a task delegated in
+`research` leaves the mode to clara. Rows print `agent-ready (agent decides)
+for clara: <title>`, `show` prints `agent-ready (agent decides) for clara`, and
+`--json` keeps `"mode":"open"`.
+
+`list --agent-ready --agent clara` lists only the tasks reserved for clara,
+`--agent none` (or `off`, `pool`) only the unreserved pool, and `--agent any`
+everything, which is also what `--agent-ready` alone lists. `--agent` is valid
+only with `--agent-ready`. A reserved row prints `agent-ready (research) for
+clara: <title>`, and `--json` carries `delegation.agent`. HTTP: `GET
+/api/v1/tasks?scope=agent_ready&agent=clara` (`agent` only with
+`scope=agent_ready`, `422` otherwise).
+
+**Older Tasks and reservations.** A Tasks before 1.26 keeps `agent` on most
+rewrites, but its `delegate` rebuilds the marker from the fields it knows (so
+restating the mode there drops `agent`) and its `claim` ignores the
+reservation. A reservation is therefore enforced only when every writer of the
+library runs 1.26 or later. Nothing becomes unreadable: an older `check`
+reports `agent` as an unknown delegation key and `open` as a mode outside its
+vocabulary (warnings), and a claim an older writer took by another worker id is
+not an error here either. An older release cannot make its own delegation
+writes (claim, note, work reference) on a task whose mode is `open`, because it
+checks the marker it writes against its vocabulary; its other writes, and
+`undelegate`, work.
+
+**Recent targets.** `tasks delegation-targets [--json]` lists where work was
+recently delegated: newest first, one entry per target (a named agent, the
+unreserved pool, or a person; names and addresses compared case-insensitively)
+with the mode it was last used with, from live and archived markers, at most
+12. `--json` is an array of `{"kind", "agent", "assignee", "mode", "at"}`, with
+`agent` null for the pool and for a person, `assignee` null for an agent, and
+`mode` null for a person given none (`open` for an agent left to decide). It is read from the task data rather than
+config, so it syncs: a phone that never saw `delegation_agents` still offers an
+agent once anything was sent to it. Agents also introduce themselves: an agent named in a proposal's
+`proposed_by` (kind `agent`) or holding a claim joins the list, deduplicated
+with past delegations, so an agent that has proposed or claimed anything is
+offered on every device with no config. Agent names are reported lowercase
+(clients capitalize for display). A proposer name or worker id names its agent
+by the shared identity rule in [agent-slug.md](agent-slug.md): a worker id
+`claude-code/claude-opus-5/9a11d0c2` names its first path segment when that is
+a valid agent name, a name that is already a valid agent name is kept, and
+any other display name is slugged (`Claude Code` is `claude-code`). An identity that names no agent (`42`,
+`Claude Code/x/1`) is left out. A target's `at` is its newest activity of any kind;
+its `mode` is the mode of its newest delegation, null for an agent that has
+only proposed or claimed. HTTP: `delegation_targets` in `GET
+/api/v1/snapshot`.
+
+`PROPOSED`, closed, and archived tasks refuse delegation with an error naming
+the state. Approval and delegation are two owner decisions, which `approve
+--delegate` can make in one write (see Approve and delegate). Human delegation sets WAITING by default
 (`--keep-state` opts out) because that is exactly what WAITING encodes, and
 replacing that person with the agent pool leaves WAITING again — agent-ready
 work is actionable. Agent delegation otherwise never changes lifecycle state,
@@ -834,7 +961,8 @@ claim,release}`, `PUT /api/v1/tasks/{id}/work_ref`, and
 other task write, and the precondition is compared inside the store's own
 delegation transaction — it is honoured, not accepted and dropped. A success is
 `200` with the whole canonical task and a fresh `ETag`, so a worker claims and
-reads its authority in one round trip. A lost claim race is `409 conflict` with
+reads its authority in one round trip. A claim on a task reserved for another
+agent is `409 conflict` with `details.reserved_for`. A lost claim race is `409 conflict` with
 `holder` and `at` as their own detail fields rather than as prose an agent
 would have to re-parse; a stale precondition is `412`; a mode outside the
 configured vocabulary is `422` quoting the set that was actually enforced. The
@@ -1617,7 +1745,7 @@ commands that emit the error object today:
 | Command | Error codes |
 |---|---|
 | **every `--json` command** | `unsupported_schema_version` (see the schema version gate below) |
-| `claim`, `release`, `delegate`, `undelegate`, `workref` | `conflict` (lost race / worker mismatch) |
+| `claim`, `release`, `delegate`, `undelegate`, `workref` | `conflict` (lost race / worker mismatch; on `claim`, a task reserved for another agent adds `reserved_for`) |
 | `archive` | `conflict` (with `reason`: `open_descendants`, `archive_conflict`, `preview_changed`, `write_failed`) |
 | `undo`, `redo` | `empty`, `conflict` (with `reason`: `journal_conflict`, `stale_store_revision`) |
 | `history` | `unavailable` |
@@ -1678,7 +1806,8 @@ than what would be nicer.
 | `delegate` | ✅ | `{touched: [task]}`; conflict error object on a lost race |
 | `undelegate` | ✅ | `{touched: [task]}` |
 | `workref` | ✅ | `{touched: [task]}` |
-| `claim` | ✅ | the full canonical task resource; `conflict` error object on a lost race |
+| `claim` | ✅ | the full canonical task resource; `conflict` error object on a lost race or a reservation for another agent |
+| `delegation-targets` | ✅ | an array of `{kind, agent, assignee, mode, at}`, newest first, at most 12 |
 | `release` | ✅ | `{touched: [task]}`; `conflict` error object on a worker mismatch |
 | `done` | ✅ | `{touched: [task]}` |
 | `due` | ✅ | `{touched: [task]}`; `--explain`: the `/dates/parse` payload |
@@ -1779,8 +1908,9 @@ and heartbeat. The CLI has no equivalent to either: a local caller reads
 
 | Command | Alias | Status | Description |
 |---|---|---|---|
-| `list [filters]` | `l` | ✅ | All tasks grouped by state. Filters compose: `@context`, `+tag`, `/text` or bare word, `-A/-B/-C`, lifecycle scope `--open/-o` (default), `--proposed` (ranked in triage order, priority, then soonest deadline-or-scheduled boundary, then file order, in both the text and `--json` forms), `--done/-d`, `--archived/-x`, `--rejected`, or `--all/-a` (mutually exclusive). `--rejected` is the declined-proposal review scope: `CANCELLED` tasks carrying the `rejected` marker, live plus recently archived, declined within the last 30 days, printed as one flat newest-first list (`<rejected date>  <headline>`, archived rows labelled) with the `tasks unreject` hint instead of the state-grouped view; ties keep the live row ahead of the archived one and otherwise file order. Effectively unavailable tasks are hidden from the default open scope; `--unavailable` (compatibility alias `--deferred/-D`) lists timed, inherited, and indefinite blockers; `--someday/--on-hold` selects tasks carrying their own indefinite marker. `--deferred` and `--someday` are mutually exclusive; `--unavailable --someday` is accepted and keeps the on-hold tasks that are unavailable. With a closed/archive scope, legacy `--deferred` and `--someday` filter the own marker; explicit `--unavailable` is rejected because every closed task is unavailable for lifecycle reasons. `--recurring/-R` lists tasks with a schedule; every list row with one shows `↻ <humanized schedule>`. `--delegated` selects tasks carrying a delegation (human or agent, ready or claimed) in file order and composes with any lifecycle scope, but only *within* that scope, so it is not "every delegated task": under the default `--open` it still inherits the open scope's availability rule, and a delegated task with a future `scheduled` date or a blocked/on-hold ancestor is hidden until you ask for it (`--all --delegated`, which also reviews closed provenance, or `--unavailable --delegated`, which lists exactly the hidden ones). `--agent-ready` lists the claimable queue, agent kind, unclaimed, accepted live state, and available under the ordinary prerequisite/ancestor rules, ranked by priority, then soonest deadline-or-scheduled boundary, then file order; it is only valid with `--open` and is mutually exclusive with `--delegated`. Both print one flat line per task (`agent-ready (<mode>): …`, `delegated → <email> (<STATE>): …`, `claimed by <id>: …`) instead of the state-grouped view. `--body/-b` widens text matching into notes. `--project <ref>` limits any of that to the tasks **inside one project or area, or a list inside one**, see Listing one project's tasks below. `--json` |
+| `list [filters]` | `l` | ✅ | All tasks grouped by state. Filters compose: `@context`, `+tag`, `/text` or bare word, `-A/-B/-C`, lifecycle scope `--open/-o` (default), `--proposed` (ranked in triage order, priority, then soonest deadline-or-scheduled boundary, then file order, in both the text and `--json` forms), `--done/-d`, `--archived/-x`, `--rejected`, or `--all/-a` (mutually exclusive). `--rejected` is the declined-proposal review scope: `CANCELLED` tasks carrying the `rejected` marker, live plus recently archived, declined within the last 30 days, printed as one flat newest-first list (`<rejected date>  <headline>`, archived rows labelled) with the `tasks unreject` hint instead of the state-grouped view; ties keep the live row ahead of the archived one and otherwise file order. Effectively unavailable tasks are hidden from the default open scope; `--unavailable` (compatibility alias `--deferred/-D`) lists timed, inherited, and indefinite blockers; `--someday/--on-hold` selects tasks carrying their own indefinite marker. `--deferred` and `--someday` are mutually exclusive; `--unavailable --someday` is accepted and keeps the on-hold tasks that are unavailable. With a closed/archive scope, legacy `--deferred` and `--someday` filter the own marker; explicit `--unavailable` is rejected because every closed task is unavailable for lifecycle reasons. `--recurring/-R` lists tasks with a schedule; every list row with one shows `↻ <humanized schedule>`. `--delegated` selects tasks carrying a delegation (human or agent, ready or claimed) in file order and composes with any lifecycle scope, but only *within* that scope, so it is not "every delegated task": under the default `--open` it still inherits the open scope's availability rule, and a delegated task with a future `scheduled` date or a blocked/on-hold ancestor is hidden until you ask for it (`--all --delegated`, which also reviews closed provenance, or `--unavailable --delegated`, which lists exactly the hidden ones). `--agent-ready` lists the claimable queue, agent kind, unclaimed, accepted live state, and available under the ordinary prerequisite/ancestor rules, ranked by priority, then soonest deadline-or-scheduled boundary, then file order; it is only valid with `--open` and is mutually exclusive with `--delegated`. `--agent <name|none|any>` narrows it to one reservation (only valid with `--agent-ready`; see Named agents). Both print one flat line per task (`agent-ready (<mode>): …`, `agent-ready (<mode>) for <agent>: …`, `delegated → <email> (<STATE>): …`, `claimed by <id>: …`) instead of the state-grouped view. `--body/-b` widens text matching into notes. `--project <ref>` limits any of that to the tasks **inside one project or area, or a list inside one**, see Listing one project's tasks below. `--json` |
 | `agenda` | `a` | ✅ | Available dated items, soonest first. `--json` |
+| `delegation-targets` | | ✅ | Recent delegation targets, newest first, one per named agent, the unreserved pool, or person, with the mode last used; live and archived markers, at most 12. Human lines `clara · research`, `clara · agent decides`, `any agent · implement`, `pat@example.com`. `--json` is an array of `{kind, agent, assignee, mode, at}`. See Recent targets under Delegation and pickup. HTTP: `delegation_targets` in `/snapshot`. |
 | `next` | `n` | ✅ | NEXT actions by context. With none, prints a one-line empty state rather than nothing — dating lands work in `TODO`, so an empty NEXT list commonly sits beside a full agenda. The pointer at the agenda is only made when `agenda` really has rows: `No next actions. Dated work is on the agenda; mark one with: tasks state <ref> NEXT`, else `No next actions. Mark one with: tasks state <ref> NEXT`. `--json` is unaffected (an empty array). |
 | `quadrants` | `q` | ✅ | Covey 2×2 from priority (A/B ⇒ important) + a `DEADLINE` within `urgent_days` (default 3, overdue counts) ⇒ urgent, with `important`/`urgent` tags as overrides. `--json` adds `quadrant`. |
 | `inbox` | `i` | ✅ | Unprocessed INBOX items. `--json` |
@@ -1975,7 +2105,7 @@ The TUI editor offers Start / Deadline beside a repeat with both dates.
 |---|---|---|---|
 | `done <ref>` | `complete`, `close`, `d` | ✅ | Mark DONE + `closed` date, cascading to every open descendant (see Cascading completion); recurring descendants close outright and their recur cookie is retired. A recurring task (recur cookie on its date) rolls forward and stays open instead — output shows `↻ <title> → next <date>` — and does **not** cascade. `--dry-run` also previews how many open descendants would close. |
 | `cancel <ref> [--note "text"]` | `drop` | ✅ | Mark CANCELLED + `closed` date. Repeatable `--note` appends withdrawal rationale to the body (same join semantics as `propose --note`), visible in `show`. |
-| `approve <ref>... [--done]` | | ✅ | Accept a PROPOSED task into INBOX. A live non-proposal resolves normally and reports its current state as the semantic error; a proposal with proposed descendants refuses so decisions proceed leaves first. Undoable. `--done` accepts **and** completes it in the same write — one journal entry, so `undo` restores `PROPOSED` exactly — for a proposal whose work is already finished; rejecting would record a decline, which is the wrong history. The completion cascades to accepted open descendants like `done`. HTTP: `POST /api/v1/tasks/{id}/approve?complete=true`. Several refs (at most 200) are decided in ONE write and one undo step, all or nothing: an unresolvable ref exits 2 and a task that cannot be approved exits 1, naming each such task by id and title on stderr (and in an error object under `--json`), with nothing written either way. HTTP: `POST /api/v1/proposals/decisions`. |
+| `approve <ref>... [--done]` | | ✅ | Accept a PROPOSED task into INBOX. A live non-proposal resolves normally and reports its current state as the semantic error; a proposal with proposed descendants refuses so decisions proceed leaves first. Undoable. `--done` accepts **and** completes it in the same write — one journal entry, so `undo` restores `PROPOSED` exactly — for a proposal whose work is already finished; rejecting would record a decline, which is the wrong history. The completion cascades to accepted open descendants like `done`. HTTP: `POST /api/v1/tasks/{id}/approve?complete=true`. Several refs (at most 200) are decided in ONE write and one undo step, all or nothing: an unresolvable ref exits 2 and a task that cannot be approved exits 1, naming each such task by id and title on stderr (and in an error object under `--json`), with nothing written either way. HTTP: `POST /api/v1/proposals/decisions`. `--delegate <mode> [--agent <name>]`, `--agent <name>`, or `--to <email> [--delegate <mode>] [--keep-state]`, with `--note`/`--note-file`, approves **and** delegates in the same write and undo step; the tasks land in TODO (a person's root in WAITING) and only the roots carry the marker. `--done` is exclusive with a delegation. See Approve and delegate. |
 | `reject <ref>... [--note "text"]` | | ✅ | Decline a PROPOSED task into CANCELLED and stamp `closed`. Repeatable `--note` records withdrawal rationale on the body in the same write (mirrors `propose --note`). Uses the same broad live-ref/current-state/refusal/undo contract as `approve`, including several refs in one write and one undo step; the notes are recorded on every rejected task. |
 | `unreject <ref>` | | ✅ | Restore one declined proposal to `PROPOSED` in place: same id, title, body (including the withdrawal note the reject appended), tags and links. Nothing is created, so a restore can never mint a second id for work that already has one. Refuses anything that is not a live task that is `CANCELLED` **and** carries the `rejected` marker — an ordinary cancellation was never a review decision — and refuses an archived reject, which cannot be restored in place. Clears `closed` and the `rejected` marker, and inherits the PROPOSED rules (no recurrence, no delegation, no accepted descendants). Undoable. `--json` reports the touched task. HTTP: `POST /api/v1/tasks/{id}/unreject` with `If-Match`, no body.
 | `state <ref> <STATE>` | `mv` | ✅ | Any state transition (PROPOSED/INBOX/TODO/NEXT/WAITING/DONE/CANCELLED). Enforces: entering DONE/CANCELLED sets `closed`; leaving them clears it. A proposal cannot transition directly to DONE or carry recurrence; use `approve`/`reject` for review intent. Entering DONE cascades to accepted open descendants (see Cascading completion); entering CANCELLED does not. Resolves refs across proposed, open, and closed live tasks so you can repair state explicitly. |
@@ -1993,12 +2123,12 @@ The TUI editor offers Start / Deadline beside a repeat with both dates.
 | `checklist <ref> [add "text" [--note "text"] \| heading "text" \| check <n> \| uncheck <n> \| cancel <n> \| uncancel <n> \| remove <n> \| --set-json '[...]'] [--json] [--dry-run] [--include-done]` | | ✅ | The task's structured checklist ([ADR 0018](adr/0018-structured-checklists.md)). With no change it lists the items numbered from 1, headings included (`--json` → `{id, checklist}`). `add` appends an entry (optionally with its own note), `heading` appends a heading, `check`/`uncheck` set an entry's `done`, `cancel`/`uncancel` its `cancelled` (each clears the other), `remove` deletes an item, and `--set-json` replaces the whole list (`[]` clears it). Each change is one checked write against the store's own baseline, the same as HTTP `PATCH` with `checklist`. A number out of range, a heading given to `check`, or an invalid item exits 1 and writes nothing. |
 | `migrate checklists [--json]` | | ✅ | Move every live and archived task's legacy checklist lines (`- [ ] `, `- [x] `, `- [X] ` at the start of a body line) into its `checklist` field, in order, in one undoable write. A task that already has the field is left alone; one whose lines can't all be entries (too long, or more than 500) is left as it was and named (`--json` → `{migrated_ids, skipped_ids}`). Keeps no state in the library: with nothing to move it writes nothing and prints `no checklists to migrate`. Daymark runs it once per device. HTTP: `POST /migrations/checklists`. |
 | `migrate cancelled-checklist-items [--json]` | | ✅ | Turn every live and archived checklist entry stored as done with a ` (canceled)` or ` (cancelled)` suffix (how an earlier Things import kept cancelled items) into a cancelled entry without the suffix, in one undoable write. With nothing to convert it writes nothing. `--json` → `{migrated_ids, skipped_ids}`; a task whose checklist can't be read is skipped and named. HTTP: `POST /migrations/cancelled-checklist-items`. |
-| `delegate <ref> <mode> [--note <text>|--note-file <path|->]` | | ✅ | Mark the task agent-ready at that authority mode (`delegation: {kind: agent, status: ready, mode}`). Repeating it on an already-ready task updates the mode and keeps any `work_ref`; re-stating the mode it already has is a clean no-op (exit 0, no undo slot, no new `at`); a claimed task refuses with a conflict naming the holder (`undelegate` first). Replacing a *human* delegation is a different delegation, so its `work_ref` is dropped. Lifecycle state is untouched except when this replaces a human delegation on a WAITING task: the WAITING that delegating to a person set is undone (to `TODO`) in the same undo step, because agent-ready work is actionable again. `--keep-state` opts out (it applies to both kinds of `delegate`). Prints `agent-ready (<mode>): <title>`, or `agent-ready (<mode>) \u2192 <STATE>: <title>` when the state moved. `--note <text>`, `--note-file <path>` and `--note-file -` (stdin) write the receiver-facing briefing in the SAME store write, so the whole three-part delegation is one undo step; `--note off`/`none`/`""` clears it, and omitting the flag leaves any existing briefing alone. |
+| `delegate <ref> [<mode>] [--agent <name\|any>] [--note <text>|--note-file <path|->]` | | ✅ | Mark the task agent-ready at that authority mode (`delegation: {kind: agent, status: ready, mode}`). Repeating it on an already-ready task updates the mode and keeps any `work_ref`; re-stating the mode it already has is a clean no-op (exit 0, no undo slot, no new `at`); a claimed task refuses with a conflict naming the holder (`undelegate` first). Replacing a *human* delegation is a different delegation, so its `work_ref` is dropped. Lifecycle state is untouched except when this replaces a human delegation on a WAITING task: the WAITING that delegating to a person set is undone (to `TODO`) in the same undo step, because agent-ready work is actionable again. `--keep-state` opts out (it applies to both kinds of `delegate`). Prints `agent-ready (<mode>): <title>`, or `agent-ready (<mode>) \u2192 <STATE>: <title>` when the state moved. `--note <text>`, `--note-file <path>` and `--note-file -` (stdin) write the receiver-facing briefing in the SAME store write, so the whole three-part delegation is one undo step; `--note off`/`none`/`""` clears it, and omitting the flag leaves any existing briefing alone. `--agent <name>` reserves the task for one named agent (the mode may then be omitted: the agent decides how far to go, stored as `mode: open`; a pool delegation always needs a real mode); `--agent any`/`none`/`off`/`pool` clears the reservation and omitting `--agent` keeps it. A reserved task prints `agent-ready (<mode>) for <agent>: <title>`, or `agent-ready (agent decides) for <agent>: <title>` with mode `open`. See Named agents. |
 | `delegate <ref> --to <email> [<mode>] [--note …] [--keep-state]` | | ✅ | Hand the task to a person (`delegation: {kind: human, status: delegated, assignee}`) and move it to WAITING — the next action is outside the owner's control. `--keep-state` opts out. `<email>` must be a real address shape (a non-empty local part, exactly one `@`, and a dotted domain), so `@work` — one keystroke from the TUI's context filter — and `pat@localhost` are refused rather than silently parking the task in WAITING. Replaces an agent delegation (and vice versa): one delegation per task, and a change of kind drops the old `work_ref`. A `<mode>` positional is accepted and optional here — a person can be asked for a refine just as an agent can — and `--note`/`--note-file` behave exactly as they do for an agent delegation. The state change and the note are folded into the same undo step. Prints `delegated \u2192 <email> (<STATE>): <title>`, with the mode in the parenthesis when one was stated. |
 | `delegate <ref> --note <text|off>` | | ✅ | Rewrite (or clear) the briefing on the delegation the task ALREADY carries, without restating who holds it or in what mode — so a correction does not read as a re-delegation. Refuses an undelegated task (`task is not delegated`). It is an owner decision: unlike `workref`, a holding worker may not rewrite its own instructions. Restamps `at` on a `delegated` or `ready` marker (owner intent, which the multi-device order resolves by later `at`) but deliberately NOT on a `claimed` one, where `at` is claim time. Prints `delegation note set: <title>` or `delegation note cleared: <title>`. |
 | `undelegate <ref>` | | ✅ | Clear the marker, revoking any live claim; afterwards the stale worker's `release`/`workref` fail their worker match. Lifecycle state is left alone — undelegating does not leave WAITING. An undelegated task is a clean no-op (exit 0, no undo slot). It is also the delegation **repair** route: alone among these verbs it may strip a marker some other writer left malformed even while `tasks check` calls the file invalid — provided that record is the only thing wrong and no `expected_revision`/`If-Match` was supplied (see Repairing an invalid record). Being a repair, `undo` deliberately restores the malformed bytes. |
 | `workref <ref> <url-or-id\|off\|none>` | `work-ref` | ✅ | Record the single reference to where the work lives (ticket, PR, brief, session); setting overwrites, and `off` or `none` (either word, case-insensitive, on every surface) clears it. At most 500 characters, one line, no control characters. The owner may always write it; an agent adds `--worker <id>` to prove its claim still matches (deliberately **not** defaulted from `TASKS_WORKER_ID`, so an exported worker id cannot silently change who is writing). Survives completion and archival. |
-| `claim <ref> --worker <id> [--json]` | | ✅ | Atomic compare-and-set from `ready` to `claimed` under the store mutation lock — exactly one worker can ever hold a task. `--worker` defaults from `TASKS_WORKER_ID`; the flag always wins, and missing both is a usage error (exit 1). A lost race exits 1 with `conflict: already claimed by <holder> at <ts>` on stderr — `<ts>` in the reader's own zone and clock format, as every human print of `delegation.at` is — plus a `{"error":"conflict","action":"claim","id","holder","at","message"}` object on stdout under `--json`, whose `at` and `message` both keep the stored UTC instant. Success prints `claimed by <id>: <title>`; `--json` re-emits the **full canonical task resource** (the `show --json` shape) so an agent claims and reads its authority in one step. |
+| `claim <ref> --worker <id> [--json]` | | ✅ | Atomic compare-and-set from `ready` to `claimed` under the store mutation lock — exactly one worker can ever hold a task. `--worker` defaults from `TASKS_WORKER_ID`; the flag always wins, and missing both is a usage error (exit 1). A lost race exits 1 with `conflict: already claimed by <holder> at <ts>` on stderr — `<ts>` in the reader's own zone and clock format, as every human print of `delegation.at` is — plus a `{"error":"conflict","action":"claim","id","holder","at","message"}` object on stdout under `--json`, whose `at` and `message` both keep the stored UTC instant. A task reserved for another named agent exits 1 with `conflict: reserved for <agent>`, and under `--json` `{"error":"conflict","action":"claim","id","holder":null,"at","reserved_for","message"}`. Success prints `claimed by <id>: <title>`; `--json` re-emits the **full canonical task resource** (the `show --json` shape) so an agent claims and reads its authority in one step. |
 | `release <ref> --worker <id> [--note "text"] [--force]` | | ✅ | Hand a claim back (`claimed → ready`, assignee dropped, `work_ref` kept). Requires the worker id matching the live claim unless `--force` (the owner override, which needs no worker). `--note` appends a blocker line to the body through the ordinary note seam, folded into the **same undo step** as the release. A worker mismatch exits 1 with `conflict: claim is held by <holder>, not "<id>"`. Prints `released → agent-ready (<mode>): <title>`. |
 | `move <ref> ("Section" \| --under <ref> \| --top)` | | ✅ | Relocate a task's whole subtree by re-pointing its `parent`. Exactly one destination: a positional **section** name (out of `Inbox` into `Work`), `--under <ref>` to **nest** below another task, or `--top` to **unnest** to the section level. A section name resolves in the same widening tiers as `capture --project` (exact top-level, exact any-level, substring top-level, substring any-level; case-insensitive), so a **nested project sub-section** — e.g. a project under the "Projects" root — is a valid destination, not just a top-level heading. Section and `--top` moves are never depth-checked; `--under` is capped at `max_depth` (over-cap exits 1 with a depth message). Nesting under itself or a descendant exits 1 (cycle). `--top` on an already-top-level task prints "already at top level" (exit 0, no-op). Resolves accepted open tasks and PROPOSED tasks: filing a proposal is a location change, not a decision, so the task stays PROPOSED and the destination refs may name a proposal only when the moving subtree is itself proposed (accepted work under an undecided proposal is refused — exit 2 at ref resolution, or exit 1 from the store backstop when `--include-done` widens the ref scope). See Nesting. |
 | `move <ref> ["Section" \| --under <ref> \| --root] [--before <ref>] [--store-revision REV]` | | ✅ | Place the whole subtree before a sibling or append to an explicit destination. A lone anchor infers its parent. Use `--root` for unfiled tasks. A store pin guards the displayed order. See Manual sibling placement for the exact forms and output. |
@@ -2208,7 +2338,7 @@ no fuzzy refs (a transport difference per design rule 7). See
 | `undo [--store-revision REV] [--json]` | | ✅ | Revert the last mutation via the on-disk journal (`internal/journal`, under `$XDG_STATE_HOME/tasks/journal/`), shared with the TUI and across CLI runs. Refuses (exit 1) if `tasks.jsonl` changed out-of-band since that edit — resolve with `git diff` / `git checkout -- tasks.jsonl`. `--store-revision REV` pins the step to the revision `tasks history` reported, refusing (`reason: stale_store_revision`, nothing written) when any write landed since — the precondition `POST /api/v1/history/undo` requires; an empty value is a usage error. `--json` emits `{action: "undo", label, store_revision}` naming the mutation it reverted and the revision it left, or an `empty`/`conflict` error object. |
 | `redo [--store-revision REV] [--json]` | | ✅ | Replay the last undone mutation; same shared journal, conflict guard, and `--store-revision` pin as `undo`, including the `{action: "redo", label, store_revision}` result and its `empty`/`conflict` error objects. |
 | `-p [--provider N] [--model N] "prompt"` | | ✅ | Natural-language request via a headless LLM agent (Claude CLI by default, or any configured harness). Leading `--provider`/`--model` override the config default for one run; see [LLM agent settings](#llm-agent-settings). Deliberately has no `--json` — see the opt-out in Structured output (`--json`) coverage. |
-| `config [--json]` | | ✅ | Print resolved file paths, `urgent_days`, `max_depth`, theme/colors, effective `timezone`, `time_format`, `delegation_modes`, tzdb version, fallback warning, prompt facts, and each setting's source. |
+| `config [--json]` | | ✅ | Print resolved file paths, `urgent_days`, `max_depth`, theme/colors, effective `timezone`, `time_format`, `delegation_modes`, `delegation_agents`, tzdb version, fallback warning, prompt facts, and each setting's source. |
 | `install-merge-driver [DATA_REPO] [--json]` | | ✅ | Verify both JSONL paths select `merge=tasksjsonl`, then idempotently configure Git with the absolute installed executable. Defaults to the configured task-data repository, else the current Git repository. |
 | `version [--json]` | `--version` | ✅ | Print the executable version and optional commit metadata without resolving task data. `--json`: `{name, version, commit, reads_since}`, where `reads_since` is the oldest Tasks release that reads everything this engine writes (ADR 0020; the API's `/meta` carries the same value). |
 | `help [--json]` | `-h`, `--help` | ✅ | Grouped command reference. Also printed (to stderr, exit 1) on an unknown/absent command. `--json` emits the dispatch registry with command names, aliases, JSON and schema gate support, reasons for exceptions, and optional `usage` (currently on `list`, `move` and `order`). |

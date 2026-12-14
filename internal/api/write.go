@@ -472,14 +472,26 @@ func deletedResponse(before CheckedRead, outcome application.Outcome) response {
 // are invalid" would hide it.
 func (s *Server) decideProposal(request *http.Request, id, action, requestID string) (response, error) {
 	var notes []string
-	if action == "reject" {
+	var delegation *application.DelegationIntent
+	switch action {
+	case "reject":
 		parsed, err := rejectNotes(request)
 		if err != nil {
 			return response{}, err
 		}
 		notes = parsed
-	} else if err := rejectBody(request, "Task proposal action requests"); err != nil {
-		return response{}, err
+	case "approve":
+		// Approve may carry `{"delegate": {…}}`, the body the delegate route
+		// takes, which approves AND delegates in one write and one undo step.
+		parsed, err := approveDelegation(request)
+		if err != nil {
+			return response{}, err
+		}
+		delegation = parsed
+	default:
+		if err := rejectBody(request, "Task proposal action requests"); err != nil {
+			return response{}, err
+		}
 	}
 	expected, err := ifMatch(request)
 	if err != nil {
@@ -505,6 +517,10 @@ func (s *Server) decideProposal(request *http.Request, id, action, requestID str
 	if err != nil {
 		return response{}, err
 	}
+	if *complete && delegation != nil {
+		return response{}, validationError(reason("delegate",
+			"cannot be combined with complete=true: a completed task cannot be delegated"))
+	}
 	if err := s.ensureStoreReady(); err != nil {
 		return response{}, err
 	}
@@ -523,7 +539,7 @@ func (s *Server) decideProposal(request *http.Request, id, action, requestID str
 	} else {
 		outcome = s.options.App.DecideProposal(application.ProposalDecision{
 			ID: id, Action: application.ProposalAction(action),
-			ExpectedRevision: expected, Notes: notes,
+			ExpectedRevision: expected, Notes: notes, Delegate: delegation,
 		}, operation)
 	}
 	if err := s.mutationFailure(outcome, mutationRefusal{ID: id, SemanticInvalid: true}); err != nil {
@@ -532,6 +548,51 @@ func (s *Server) decideProposal(request *http.Request, id, action, requestID str
 	// `complete=true` cascades DONE over accepted open descendants, which
 	// `meta.effects` reports like any other completion.
 	return s.taskWriteResponse(outcome, id)
+}
+
+// approveDelegation reads an approve body: absent keeps the historical
+// no-body contract, and a present one may carry only `delegate`.
+func approveDelegation(request *http.Request) (*application.DelegationIntent, error) {
+	body, err := optionalBody(request)
+	if err != nil {
+		return nil, err
+	}
+	if body == nil {
+		return nil, nil
+	}
+	if err := rejectUnknownFields(body, []string{"delegate"}); err != nil {
+		return nil, err
+	}
+	return delegationMember(body)
+}
+
+// delegationMember reads the `delegate` member an approval carries, on the
+// single route and on a batch of decisions alike. It is the delegate route's
+// own body, read by the delegate route's own parser, so the two cannot accept
+// different shapes. Absent and null are "no delegation".
+func delegationMember(body *jsonObject) (*application.DelegationIntent, error) {
+	if !body.has("delegate") || body.isNull("delegate") {
+		return nil, nil
+	}
+	nested, ok := body.object("delegate")
+	if !ok {
+		return nil, validationError(reason("delegate", "must be an object like the delegate route's body"))
+	}
+	if err := rejectUnknownFields(nested, delegateFields); err != nil {
+		return nil, err
+	}
+	command := application.DelegationCommand{}
+	if err := delegateCommandFrom(nested, &command); err != nil {
+		return nil, err
+	}
+	intent := &application.DelegationIntent{
+		Kind: command.Kind, Mode: command.Mode, Assignee: command.Assignee,
+		Agent: command.AgentName, KeepState: command.KeepState,
+	}
+	if command.SetNote {
+		intent.Note = command.Note
+	}
+	return intent, nil
 }
 
 // rejectNotes is App#optional_reject_notes!: an absent body keeps the historical
@@ -585,7 +646,7 @@ func notesMember(body *jsonObject) ([]string, error) {
 // client wants told about, not one the server should quietly drop.
 
 var (
-	delegateFields       = []string{"kind", "mode", "assignee", "note", "keep_state"}
+	delegateFields       = []string{"kind", "mode", "assignee", "note", "keep_state", "agent"}
 	claimFields          = []string{"worker"}
 	releaseFields        = []string{"worker", "force", "note"}
 	workRefFields        = []string{"work_ref", "worker"}
@@ -692,6 +753,12 @@ func (s *Server) delegationAction(request *http.Request, id, action, requestID s
 // delegation, which is the same inference the CLI's `--to` makes. An explicit
 // kind still wins, so a client that states it is never second-guessed.
 func (s *Server) delegateCommand(body *jsonObject, command *application.DelegationCommand) error {
+	return delegateCommandFrom(body, command)
+}
+
+// delegateCommandFrom is delegateCommand without the server, so an approval's
+// `delegate` member is read by exactly the same rules.
+func delegateCommandFrom(body *jsonObject, command *application.DelegationCommand) error {
 	if body.has("kind") {
 		kind, ok := body.text("kind")
 		if !ok {
@@ -725,6 +792,19 @@ func (s *Server) delegateCommand(body *jsonObject, command *application.Delegati
 			return validationError(reason("keep_state", "must be true or false"))
 		}
 		command.KeepState = keep
+	}
+	// `agent` follows the note's three cases: absent leaves an existing
+	// reservation alone, null (or "any", "none", "off", "pool") clears it back
+	// to the pool, and a name reserves the task for that agent.
+	if body.has("agent") {
+		command.SetAgent = true
+		if !body.isNull("agent") {
+			agent, ok := body.text("agent")
+			if !ok {
+				return validationError(reason("agent", "must be an agent name or null"))
+			}
+			command.AgentName = agent
+		}
 	}
 	return noteFromBody(body, command)
 }
@@ -1536,6 +1616,14 @@ func (s *Server) mutationFailure(outcome application.Outcome, refusal mutationRe
 		// caller what cascade=true would actually remove. Every other conflict
 		// keeps the canonical sentence — Ruby hands back its untyped summary Hash
 		// there, and the typed Go summary has no member to render for them.
+		// A claim refused because the task waits for a named agent says which
+		// one, so a worker can tell "someone beat me to it" from "not mine".
+		if refusal.Delegation != nil && refusal.Delegation.ReservedFor != "" {
+			return errorWith(409, "conflict", delegationConflictMessage(outcome.FirstError())).
+				withDetails(pairDetails(
+					detailPair{Key: "reserved_for", Value: refusal.Delegation.ReservedFor},
+				))
+		}
 		if refusal.Delegation != nil && refusal.Delegation.Holder != "" {
 			return errorWith(409, "conflict", delegationConflictMessage(outcome.FirstError())).
 				withDetails(pairDetails(
