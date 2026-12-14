@@ -89,6 +89,10 @@ func Merge(baseText, oursText, theirsText string) Result {
 	oursByID := indexByID(ours)
 	theirsByID := indexByID(theirs)
 	ids := orderedUnion(oursByID.order, theirsByID.order, baseByID.order)
+	if moved := competingSectionMoves(ids, baseByID, oursByID, theirsByID); len(moved) > 0 {
+		return Result{Error: "both sides moved the same section to different places (" + strings.Join(moved, ", ") +
+			"); resolve it by hand"}
+	}
 	merged := newIndex()
 
 	for _, id := range ids {
@@ -370,6 +374,16 @@ func mergeRecord(id string, base, ours, theirs *entry, events *eventLog, decisio
 	}
 	if present["state"] {
 		mergeState(merged, base, ours, theirs, event)
+	}
+	// The project marker is sticky: a side that dropped it (only a hand edit
+	// does) loses to a side that kept or set it.
+	if !merged.has(roleField) {
+		for _, side := range []*entry{ours, theirs} {
+			if value := valueOf(side, roleField); !nilValue(value) {
+				merged.assign(roleField, value)
+				break
+			}
+		}
 	}
 	// Runs after both, because the rule reads the resolved state and rewrites
 	// the resolved delegation.
@@ -751,4 +765,25 @@ func RolledFields(base, side map[string]string) bool {
 		return false
 	}
 	return base["scheduled"] != side["scheduled"] || base["deadline"] != side["deadline"]
+}
+
+// roleField is the section's project marker (outline.RoleKey).
+const roleField = "role"
+
+// competingSectionMoves names the sections both sides moved to different
+// parents. Picking one would silently put a project in an area the other side
+// moved it out of, so the merge stops for a person instead.
+func competingSectionMoves(ids []string, base, ours, theirs *index) []string {
+	moved := []string{}
+	for _, id := range ids {
+		was, left, right := base.get(id), ours.get(id), theirs.get(id)
+		if was == nil || left == nil || right == nil || was.str("type") != "section" {
+			continue
+		}
+		from, to1, to2 := was.str("parent"), left.str("parent"), right.str("parent")
+		if to1 != from && to2 != from && to1 != to2 {
+			moved = append(moved, id)
+		}
+	}
+	return moved
 }
