@@ -75,6 +75,12 @@ func mutationResultFailed(result store.MutationResult, args []string, action, su
 		// The command's own wording says what failed; only the refusal says
 		// that a newer Tasks wrote the value and which side to upgrade.
 		message += "\n" + result.FirstError()
+	case result.Status == store.MutationConflict && result.FirstError() != "" && result.FirstError() != summary:
+		// A conflict that says why (an area is ongoing, a project still
+		// holds a chain) is the only line that names the way forward. A
+		// command that already leads with the reason passes it as the
+		// summary, so it is not said twice.
+		message += "\n" + result.FirstError()
 	case result.Status == store.MutationStoreInvalid:
 		message += "\ntask file is already invalid — run `tasks check` (nothing was written)"
 	case result.Status == store.MutationUnavailable && store.IsLockTimeoutMessage(result.FirstError()):
