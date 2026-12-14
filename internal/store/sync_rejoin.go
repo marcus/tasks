@@ -698,7 +698,25 @@ func (s *Store) stageRejoin(current, goal syncLibrary) (syncLibrary, bool, bool)
 			if _, ok := s.syncInput(syncPairFrom(snapshotOf(mid))); !ok {
 				return syncLibrary{}, false, false
 			}
-			return mid, true, true
+			// The intermediate is a durable library too: it may not bring a
+			// section-model problem that neither end has (a marked project
+			// kept live under a parent the goal renamed to a saved list).
+			// Keep the current copy of what is involved, or refuse.
+			affected := stageProblemIDs(mid, current, goal)
+			if len(affected) == 0 {
+				return mid, true, true
+			}
+			switched := false
+			for _, id := range affected {
+				if pick, ok := picks[id]; ok && pick.side == RejoinLibrary && now.rows[id].String("id") != "" {
+					picks[id] = rejoinPick{now.rows[id], now.sources[id] == SourceArchive, RejoinDevice}
+					switched = true
+				}
+			}
+			if !switched {
+				return syncLibrary{}, false, false
+			}
+			continue
 		}
 		// Fall back to the current copy of anything the goal cannot place
 		// yet; a record only the goal has arrives in the second step.
@@ -714,6 +732,34 @@ func (s *Store) stageRejoin(current, goal syncLibrary) (syncLibrary, bool, bool)
 		}
 	}
 	return syncLibrary{}, false, false
+}
+
+// stageProblemIDs names the records behind section-model problems the
+// intermediate has and neither the current nor the goal library has: a
+// misplaced project and its parent, or every section sharing a title.
+func stageProblemIDs(mid, current, goal syncLibrary) []string {
+	now, want := outline.Problems(current.live), outline.Problems(goal.live)
+	rows := recordsByID(mid.live)
+	var ids []string
+	for key := range outline.Problems(mid.live) {
+		_, inNow := now[key]
+		_, inGoal := want[key]
+		if inNow || inGoal {
+			continue
+		}
+		if id, ok := strings.CutPrefix(key, "placement:"); ok {
+			ids = append(ids, id, rows[id].String("parent"))
+			continue
+		}
+		title := strings.TrimPrefix(key, "title:")
+		for _, row := range mid.live {
+			if row.String("type") == "section" && strings.ToLower(strings.TrimSpace(row.String("title"))) == title {
+				ids = append(ids, row.String("id"))
+			}
+		}
+	}
+	sort.Strings(ids)
+	return ids
 }
 
 // rejoinStepHook runs between the two install steps. A test seam only.
@@ -851,6 +897,13 @@ func (s *Store) RejoinJoin(request RejoinRequest) RejoinResult {
 		answer.Record = entry.ID
 		answer.Pair = syncPairFrom(plan.target)
 		if plan.target.Equal(current) {
+			// Nothing to install, but the join is still a sync boundary:
+			// ordinary undo and redo must not cross it once the device's
+			// own tasks are uploaded.
+			if !s.journal().Record(journal.SyncCheckpoint, current, current, "", false) {
+				answer.Status = MutationUnavailable
+				return nil
+			}
 			answer.Status = MutationNoChange
 			return nil
 		}

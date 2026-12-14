@@ -11,6 +11,7 @@ import (
 	"github.com/marcus/tasks/internal/atomic"
 	"github.com/marcus/tasks/internal/check"
 	"github.com/marcus/tasks/internal/journal"
+	"github.com/marcus/tasks/internal/outline"
 	"github.com/marcus/tasks/internal/record"
 )
 
@@ -729,4 +730,57 @@ func rejoinIDsOptional(texts ...*string) []string {
 		}
 	}
 	return out
+}
+
+// Codex review P2: a join that leaves this device unchanged is still a sync
+// boundary. Without the checkpoint, undoing the edit before the join would
+// delete a task the join just uploaded, with SyncBlocked still false.
+func TestRejoinUnchangedDeviceIsStillACheckpoint(t *testing.T) {
+	s := rejoinStore(t, rejoinMeta+inbox+task("aaaa0002", "aaaa0001", "A here"))
+	created := s.CreateTask(CreateCommand{Title: "mine"}, "2026-06-10")
+	if created.Status != MutationOK {
+		t.Fatalf("create %s", created.Status)
+	}
+	remote := syncTestPair(rejoinMeta + inbox + task("aaaa0002", "aaaa0001", "A there"))
+	before := readStore(t, s)
+	if result := join(t, s, remote, map[string]string{"aaaa0002": RejoinDevice}, ""); result.Status != MutationNoChange || result.Pair.Revision == remote.Revision {
+		t.Fatalf("join %s", result.Status)
+	}
+	if status, _ := s.HistoryStep(-1); status != HistoryEmpty || readStore(t, s) != before {
+		t.Fatalf("ordinary undo crossed an unchanged join: %s", status)
+	}
+	if s.journal().Load().SyncBlocked() {
+		t.Fatal("the checkpoint tripped the legacy-undo guard")
+	}
+}
+
+// Codex review P2: the intermediate library of a two-step install keeps a
+// live project the goal archives; applying the goal's rename of its parent
+// to a saved list there would checkpoint a misplaced project.
+func TestRejoinIntermediateKeepsTheSectionModelValid(t *testing.T) {
+	work := `{"type":"section","id":"aaaa0010","title":"Work"}` + "\n"
+	project := `{"type":"section","id":"aaaa0011","parent":"aaaa0010","role":"project","title":"Launch"}` + "\n"
+	archivedProject := `{"type":"section","id":"aaaa0011","role":"project","title":"Launch","archived":"2026-06-02","archived_parent":"aaaa0010"}` + "\n"
+	renamed := strings.Replace(work, `"Work"`, `"Next Actions"`, 1)
+	s := rejoinStore(t, rejoinMeta+inbox+work+project, rejoinMeta+archivedTask("aaaa0003", "aaaa0001", "B"))
+	remote := syncTestPair(rejoinMeta+inbox+task("aaaa0003", "aaaa0001", "B")+renamed, rejoinMeta+archivedProject)
+	got := review(t, s, remote, nil, RejoinLibrary)
+	if !got.Plan.OK {
+		t.Fatalf("plan %+v", got.Plan)
+	}
+	steps := 0
+	rejoinStepHook = func() bool {
+		steps++
+		live := readStore(t, s)
+		if problems := outline.Problems(record.Parse([]byte(live)).Records); len(problems) > 0 {
+			t.Fatalf("intermediate breaks the section model: %v\n%s", problems, live)
+		}
+		assertValid(t, s)
+		return true
+	}
+	defer func() { rejoinStepHook = nil }()
+	result := s.RejoinJoin(RejoinRequest{ExpectedRevision: localRevision(t, s), Remote: remote, Prefer: RejoinLibrary, Token: got.Token})
+	if result.Status != MutationOK || steps != 1 || result.Pair.Revision != remote.Revision {
+		t.Fatalf("join %s steps %d", result.Status, steps)
+	}
 }

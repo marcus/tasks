@@ -172,7 +172,10 @@ review again.
 
 Status 200 returns the resulting pair as `body.data`, like `merge`.
 `body.meta` carries `store_revision`, `changed` (false when this device keeps
-its library as it is) and `rejoin`, the recovery record ID. Upload the pair
+its library as it is) and `rejoin`, the recovery record ID. A join that leaves
+this device unchanged still records a protected checkpoint, so ordinary undo
+cannot reach past it. The intermediate library of a two-step install passes
+the same section-model check as the result. Upload the pair
 when its revision differs from the library's.
 
 ### Recovery record and Undo
