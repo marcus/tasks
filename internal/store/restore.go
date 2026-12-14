@@ -301,6 +301,13 @@ func (s *Store) planRestore(live, moved []record.Record, keep bool) (RestorePlan
 		default:
 			plan.DestinationKind = "top_level"
 		}
+		// Projects and areas share one title namespace: a section that comes
+		// back as a project or an area may not repeat a live one's title.
+		joins := plan.DestinationKind == outline.ProjectsRoot || plan.DestinationKind == "top_level" ||
+			(plan.DestinationKind == outline.Area && outline.Marked(root))
+		if joins && refTitleTaken(live, plan.Title, "") {
+			return plan, "a project or area named " + rubyInspectText(plan.Title) + " already exists"
+		}
 	}
 	return plan, ""
 }

@@ -363,13 +363,27 @@ func SectionArchiveRefusal(records []record.Record, id string) string {
 // section's title decides its kind.
 func renameRefusal(records []record.Record, index int, title string) string {
 	section := records[index]
+	id := section.String("id")
+	rootID := outline.RootID(records)
+	// Projects and areas share one title namespace.
+	inNamespace := !section.Truthy("parent") || outline.Kinds(records)[id] == outline.Project
+	if inNamespace && id != rootID && refTitleTaken(records, title, id) {
+		return "a project or area named " + rubyInspectText(title) + " already exists"
+	}
 	if section.Truthy("parent") {
 		return ""
 	}
-	hasChildren := subtreeEnd(records, index) > index+1
-	if outline.ProjectsTitle(title) && outline.RootID(records) == "" && hasChildren {
-		return "renaming " + rubyInspectText(section.String("title")) + " to Projects would turn every list inside it into a project; " +
-			"create the Projects heading first, or move what it holds"
+	if outline.ProjectsTitle(title) && id != rootID {
+		if rootID != "" {
+			// The first top-level Projects is the heading: a second one
+			// earlier in the file would take its place and demote every
+			// project under the real one.
+			return "there is already a Projects heading; an area can't be named Projects"
+		}
+		if subtreeEnd(records, index) > index+1 {
+			return "renaming " + rubyInspectText(section.String("title")) + " to Projects would turn every list inside it into a project; " +
+				"create the Projects heading first, or move what it holds"
+		}
 	}
 	if outline.ReservedList(title) {
 		if titles := projectsInside(records, index); len(titles) > 0 {

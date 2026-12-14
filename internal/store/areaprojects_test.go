@@ -372,3 +372,66 @@ func TestRestoreReturnsAnAreaProjectToItsAreaOrProjects(t *testing.T) {
 		})
 	}
 }
+
+// Review of area-projects, P1: with a Projects heading anywhere, no other
+// top-level section may take the title, or it would become the heading and
+// demote every project under the real one.
+func TestRenameToProjectsIsRefusedWhileAHeadingExists(t *testing.T) {
+	const tree = `{"type":"meta","version":2}
+{"type":"section","id":"aaaa0005","title":"Home"}
+{"type":"section","id":"aaaa0002","title":"Projects"}
+{"type":"section","id":"aaaa0003","parent":"aaaa0002","title":"Launch"}
+{"type":"section","id":"aaaa0009","title":"Empty"}
+`
+	target, _ := writerFixture(t, tree)
+	for _, id := range []string{"aaaa0005", "aaaa0009"} {
+		if result := target.RenameSectionResult(id, "projects", ""); result.Status != MutationConflict {
+			t.Errorf("rename %s = %+v", id, result)
+		}
+	}
+	if readStore(t, target) != tree {
+		t.Error("a refusal wrote bytes")
+	}
+}
+
+// Review of area-projects, P2: rename keeps the one title namespace.
+func TestRenameKeepsTheTitleNamespace(t *testing.T) {
+	target, _ := writerFixture(t, areasFixture)
+	if result := target.PlaceProjectAt("aaaa0007", "aaaa0005", ""); result.Status != MutationOK {
+		t.Fatal(result)
+	}
+	for _, testCase := range []struct{ id, title string }{
+		{"aaaa0007", "launch"}, // an area project to a project's title
+		{"aaaa0003", "Garden"}, // a project to an area project's title
+		{"aaaa0009", "HOME"},   // an area to another area's title
+	} {
+		if result := target.RenameSectionResult(testCase.id, testCase.title, ""); result.Status != MutationConflict ||
+			!strings.Contains(result.FirstError(), "already exists") {
+			t.Errorf("rename %s to %q = %+v", testCase.id, testCase.title, result)
+		}
+	}
+	// A section may change its own title's case, and a plain list is outside
+	// the namespace.
+	if result := target.RenameSectionResult("aaaa0007", "GARDEN", ""); result.Status != MutationOK {
+		t.Errorf("own title = %+v", result)
+	}
+}
+
+// Review of area-projects, P2: archive Garden from Home, create another
+// Garden, and restoring the first is refused rather than making two.
+func TestRestoreKeepsTheTitleNamespace(t *testing.T) {
+	target, _ := writerFixture(t, areasFixture)
+	if result := target.PlaceProjectAt("aaaa0007", "aaaa0005", ""); result.Status != MutationOK {
+		t.Fatal(result)
+	}
+	if result := target.ArchiveProjectResult("aaaa0007", "2026-12-14", ""); result.Status != MutationOK {
+		t.Fatal(result)
+	}
+	if result := target.CreateProjectAt("Garden", ""); result.Status != MutationOK {
+		t.Fatal(result)
+	}
+	preview := target.RestoreArchived(RestoreRequest{ID: "aaaa0007", Preview: true})
+	if preview.Status != MutationConflict || !strings.Contains(strings.Join(preview.Errors, " "), "already exists") {
+		t.Fatalf("preview = %+v", preview)
+	}
+}

@@ -16,8 +16,8 @@ import (
 //
 // Kind distinguishes a project (a section under the top-level "Projects"
 // heading) from an area (any other top-level list that currently holds open
-// work). Stuck flags a project or area with no open NEXT action — including one
-// with zero open tasks. Line is the physical coordinate for adapters; like the
+// work). Stuck flags a project with no open NEXT action — including one
+// with zero open tasks. An area is never stuck. Line is the physical coordinate for adapters; like the
 // task resource it never appears in the JSON, keeping reusable resources free
 // of file positions. NextDate is the soonest deadline-or-scheduled date across
 // the rolled-up open tasks, the key the listing sorts on (absent sorts last).
@@ -389,6 +389,11 @@ func (q *Queries) buildProjectView(section record.Record, kind string) ProjectVi
 	// A closed project is never stuck: no open NEXT is the point of a
 	// commitment that is over.
 	if view.HasClosed {
+		view.Stuck = false
+	}
+	// An area is an ongoing responsibility, never stuck: its projects carry
+	// their own next actions, and its loose tasks need none (design v2).
+	if kind == "area" {
 		view.Stuck = false
 	}
 	return view

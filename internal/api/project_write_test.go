@@ -290,9 +290,11 @@ func TestRenameMissingProjectIs404(t *testing.T) {
 }
 
 // Retitling the "Tasks" area to "Inbox" moves it out of the read model; the
-// write committed, so the response is a synthesized 200, not a 404.
+// write committed, so the response is a synthesized 200, not a 404. The
+// fixture's own Inbox is renamed first: two Inboxes would break the one title
+// namespace, which rename refuses.
 func TestRenameAreaOutOfScopeReturns200WithNewTitle(t *testing.T) {
-	h := newProjectHarness(t)
+	h := newHarnessWith(t, strings.Replace(projectsFixture, `"title":"Inbox"`, `"title":"Unfiled"`, 1), "", "")
 	answered := h.json("PATCH", "/api/v1/projects/"+pfxTasks, `{"title":"Inbox"}`, nil)
 	assertStatus(t, answered, 200)
 	if answered.data()["title"] != "Inbox" {
