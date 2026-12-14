@@ -1168,7 +1168,11 @@ completion date in the value's effective zone. A nonexistent recurring wall time
 (DST gap) skips to the next occurrence without changing its clock time or fixed
 zone. With both dates, the deadline carries the schedule by default.
 `recur_anchor: "scheduled"` selects the start instead. The other date keeps its
-calendar-day offset from the selected anchor.
+calendar-day offset from the selected anchor. Every date, repeat or anchor edit
+is checked against the final anchor (clearing the start date of a start-anchored
+repeat switches it to the deadline). A `recur_anchor` without `recur`, which an
+older Tasks leaves when it clears the repeat, is a `check` warning, ignored and
+dropped on the next edit of that task.
 
 Completing a recurring task (`done`, or `state … DONE`) rolls its date forward
 and **leaves it open** instead of setting `closed`; it logs a `- Did [date]` line

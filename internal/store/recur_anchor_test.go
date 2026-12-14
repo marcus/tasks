@@ -117,3 +117,56 @@ func TestScheduledAnchorSkipsDSTGapsInEitherPairedTime(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// Review P2: clearing the start date moves a start-anchored repeat onto the
+// deadline. The repeat must still reach an occurrence from there, as for any
+// other date, cookie or anchor edit.
+func TestClearingTheStartDateRechecksTheDeadlineAnchor(t *testing.T) {
+	target, _ := writerFixture(t, `{"type":"meta","version":2}
+{"type":"section","id":"aa000001","title":"Inbox"}
+{"type":"task","id":"aa000010","parent":"aa000001","state":"TODO","title":"Window","scheduled":"2028-01-01","deadline":"2029-01-01","recur":"2y:02:5fri","recur_anchor":"scheduled"}
+`)
+	before := readStore(t, target)
+	expected, _ := target.ExpectedFor("aa000010", FieldDateClear)
+	result := target.Patch(PatchRequest{ID: "aa000010", Field: FieldDateClear, Value: TextValue("scheduled"), Expected: expected, Today: "2026-12-06"})
+	if result.Status != MutationInvalid || !strings.Contains(result.FirstError(), "no occurrence") {
+		t.Fatalf("undate onto an unreachable deadline anchor = %+v", result)
+	}
+	if readStore(t, target) != before {
+		t.Fatal("a refused undate changed bytes")
+	}
+	// The same move through a changeset is checked on the final record too.
+	result = target.ApplyChangeset(Changeset{ID: "aa000010", Today: "2026-12-06",
+		Changes: []Change{{FieldTitle, TextValue("Window!")}, {FieldDateClear, TextValue("scheduled")}}})
+	if result.Status != MutationInvalid || !strings.Contains(result.FirstError(), "no occurrence") {
+		t.Fatalf("changeset undate onto an unreachable deadline anchor = %+v", result)
+	}
+}
+
+// Review P1: an older Tasks cleared the repeat and kept recur_anchor. This
+// engine's next edit of the task drops the orphan, so a repeat set later is
+// anchored by the deadline unless the write chooses the start date itself.
+func TestOrphanedRecurAnchorIsDroppedOnEdit(t *testing.T) {
+	const orphan = `{"type":"meta","version":2}
+{"type":"section","id":"aa000001","title":"Inbox"}
+{"type":"task","id":"aa000010","parent":"aa000001","state":"TODO","title":"Window","scheduled":"2026-12-06","deadline":"2026-12-07","recur_anchor":"scheduled"}
+`
+	target, _ := writerFixture(t, orphan)
+	mustOK(t, patch(t, target, "aa000010", FieldTitle, TextValue("Window!")))
+	if got := line(t, target, "aa000010"); strings.Contains(got, "recur_anchor") {
+		t.Fatalf("orphan kept after an edit: %s", got)
+	}
+
+	revived, _ := writerFixture(t, orphan)
+	mustOK(t, patch(t, revived, "aa000010", FieldRecurrence, TextValue(".+1w")))
+	if got := line(t, revived, "aa000010"); strings.Contains(got, "recur_anchor") {
+		t.Fatalf("setting a repeat revived the orphaned anchor: %s", got)
+	}
+
+	chosen, _ := writerFixture(t, orphan)
+	mustOK(t, chosen.ApplyChangeset(Changeset{ID: "aa000010", Today: "2026-12-06",
+		Changes: []Change{{FieldRecurrence, TextValue(".+1w")}, {FieldRecurAnchor, TextValue("scheduled")}}}))
+	if got := line(t, chosen, "aa000010"); !strings.Contains(got, `"recur":".+1w","recur_anchor":"scheduled"`) {
+		t.Fatalf("an explicit anchor was dropped: %s", got)
+	}
+}

@@ -264,10 +264,20 @@ from the anchor, including its time and time zone. From-completion intervals use
 the anchor's local completion date; fixed/catch-up intervals and calendar schedules
 use that same anchor with their usual rules. For example, start 2026-12-06,
 deadline 2026-12-07, `.+1m`, completed December 6 returns on January 6 with a
-January 7 deadline when the start anchors it. The field requires `recur`; clearing
-recurrence or its last date clears `recur_anchor`. Only `"scheduled"` is stored;
-the default deadline choice is omitted. Older readers preserve it as an unknown
-key and continue their previous deadline-based roll.
+January 7 deadline when the start anchors it. The field goes with `recur`;
+clearing recurrence or its last date clears `recur_anchor`. Only `"scheduled"` is
+stored; the default deadline choice is omitted. Every date, repeat or anchor
+edit is checked against the anchor the task ends up with, so clearing the start
+date of a start-anchored repeat is refused when the repeat can't reach an
+occurrence from the deadline.
+
+Older engines (before 1.22.0) don't know the key. They keep it on write and
+roll such a task by its deadline, as they always have; that difference is
+accepted rather than prevented. An older engine that clears the repeat keeps
+the key it doesn't know, so a `recur_anchor` without `recur` is a `check`
+**warning**, never an error. It is ignored, and this engine's next edit of
+that task drops it, so a repeat set later is not anchored by a choice nobody
+made for it.
 
 Values are stored canonical, so two inputs meaning the same schedule store
 identically; writes accept friendly intervals and natural calendar phrases too.

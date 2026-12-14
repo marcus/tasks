@@ -616,6 +616,48 @@ func clearDatelessIntent(target *record.Record) {
 	target.Delete("lead")
 }
 
+// settleRecurrence is the last step of every field patch and changeset, run
+// on the FINAL record after clearDatelessIntent, so no edit order can slip
+// past it.
+//
+//   - An orphaned recur_anchor (an older Tasks cleared `recur` and kept the key
+//     it didn't know) is dropped, unless this write sets the anchor itself.
+//     Otherwise setting a repeat later would silently revive a start-date
+//     anchor nobody chose for it.
+//   - When the write touched a date, the cookie or the anchor, the repeat
+//     must still reach a storable next occurrence from the anchor it now
+//     uses. Clearing the start date switches a start-anchored repeat to the
+//     deadline, and that change is checked like any other.
+//
+// It returns a refusal, or "" when the write may proceed.
+func settleRecurrence(before record.Record, target *record.Record, fields []PatchField,
+	setsAnchor bool, today temporal.Date) string {
+
+	if before.Has("recur_anchor") && !before.Truthy("recur") && !setsAnchor {
+		target.Delete("recur_anchor")
+	}
+	relevant := false
+	for _, field := range fields {
+		if containsField(dateOwningFields, field) || field == FieldRecurrence ||
+			field == FieldRecurAnchor || field == FieldActivate {
+			relevant = true
+		}
+	}
+	cookie := target.String("recur")
+	if !relevant || !recur.Cookie(cookie) {
+		return ""
+	}
+	field := recurrenceAnchorField(*target)
+	if field == recurrenceAnchorField(before) && target.String(field) == before.String(field) &&
+		cookie == before.String("recur") {
+		return ""
+	}
+	if anchor, ok := storedDate(*target, field); ok {
+		return unreachableRecurrence(cookie, anchor, today)
+	}
+	return ""
+}
+
 // patchLead attaches, replaces, or clears the lead-time window. Clearing is
 // always allowed — a refusal a user cannot undo is a trap.
 func patchLead(records []record.Record, index int, value PatchValue) patchOutcome {
@@ -1135,6 +1177,11 @@ func (s *Store) Patch(request PatchRequest) MutationResult {
 		}
 		if containsField(dateOwningFields, request.Field) {
 			clearDatelessIntent(&working[index])
+		}
+		if reason := settleRecurrence(records[index], &working[index], []PatchField{request.Field},
+			request.Field == FieldRecurAnchor, context.today); reason != "" {
+			result = MutationResult{Status: MutationInvalid, Errors: []string{reason}}
+			return nil
 		}
 		proposed, err := record.Dump(working)
 		if err != nil {

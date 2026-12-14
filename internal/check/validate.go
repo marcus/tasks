@@ -267,8 +267,13 @@ func checkTask(parsed record.Record, errors *[]Entry, warnings *[]Entry, options
 		if !ok || anchor != "scheduled" {
 			add("recur_anchor must be scheduled")
 		}
+		// An older Tasks that clears `recur` keeps the key it doesn't know, so
+		// an orphaned anchor is what a mixed-engine list produces, not
+		// corruption: a warning, ignored, and dropped on this engine's next
+		// edit of the task (ADR 0020).
 		if !parsed.Truthy("recur") {
-			add("recur_anchor requires recur")
+			*warnings = append(*warnings, Entry{Line: line,
+				Message: "recur_anchor without recur is ignored (an older Tasks may have cleared the repeat); the next edit drops it"})
 		}
 	}
 	checkLead(parsed, errors, warnings)

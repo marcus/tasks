@@ -407,6 +407,18 @@ func (s *Store) ApplyChangeset(changeset Changeset) MutationResult {
 				clearDatelessIntent(&working[position])
 			}
 		}
+		if position, origin := locateStableIndex(working, changeset.ID),
+			locateStableIndex(records, changeset.ID); position >= 0 && origin >= 0 {
+			fields := make([]PatchField, 0, len(ordered))
+			for _, change := range ordered {
+				fields = append(fields, change.Field)
+			}
+			if reason := settleRecurrence(records[origin], &working[position], fields,
+				context.changesRecurAnchor, context.today); reason != "" {
+				result = MutationResult{Status: MutationInvalid, Errors: []string{reason}}
+				return nil
+			}
+		}
 
 		proposed, err := record.Dump(working)
 		if err != nil {
