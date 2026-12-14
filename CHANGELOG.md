@@ -14,6 +14,7 @@
 
 ### Bug fixes
 
+- **A Homebrew `--HEAD` build says it is one.** `brew install --HEAD marcus/tap/tasks` builds `main` but reported the last release's version, so `tasks --version` could not tell the two apart. It now reports `tasks HEAD (<commit>)`. A release build is unchanged.
 - **A title holding the text `\ud800` can be saved.** A title with a backslash followed by `u` and a surrogate code, such as a pasted escape sequence, was refused by the file check after the write, so the capture or import rolled back. The check now reads an escaped backslash as text.
 
 ## [1.21.0] - 2026-12-12
