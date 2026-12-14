@@ -118,6 +118,10 @@ type MutationSummary struct {
 	// ProposedDescendantIDs is the leaves-first refusal: the undecided
 	// proposals under this one that must be decided before it can be.
 	ProposedDescendantIDs []string
+	// Refusals is a refused batch of proposal decisions, item by item: every
+	// proposal that could not be decided and the status a single decision
+	// about it would have answered with. The batch wrote nothing.
+	Refusals []ProposalRefusal
 	// Previous is the delegation marker this write REPLACED, as stored JSON,
 	// captured inside the transaction. A caller that read it before the write
 	// instead would be racing: whether an inherited WAITING is cleared depends
@@ -391,11 +395,8 @@ func (s *Store) commitRepair(before journal.Snapshot, records []record.Record, l
 	s.clearRollback()
 	// Refuse a conflicting field edit, cascade or placement before installing
 	// bytes. The usual independent post-write check still protects the file.
-	if issue := check.FlowProblem(records); issue != nil {
-		return MutationResult{Status: MutationInvalid, Errors: []string{issue.Message}}
-	}
-	if issue := check.ChainProblem(records); issue != nil {
-		return chainInvalid(issue.Message)
+	if refusal := planRefusal(records); refusal != nil {
+		return *refusal
 	}
 	// A value a newer Tasks wrote is kept on write (ADR 0020): a write
 	// that would change it, or complete a task that repeats by it, is refused
@@ -429,6 +430,21 @@ func (s *Store) commitRepair(before journal.Snapshot, records []record.Record, l
 	return MutationResult{
 		Status: MutationOK, ReadSnapshot: snapshot, StoreRevision: revision,
 	}
+}
+
+// planRefusal is what a commit refuses before it installs any bytes: records
+// in which a follow-up or a chain step was closed, moved or edited in a way
+// its rules forbid. It judges the whole record set and names no task, so a
+// caller that needs to know whose change it was asks it of a narrower plan.
+func planRefusal(records []record.Record) *MutationResult {
+	if issue := check.FlowProblem(records); issue != nil {
+		return &MutationResult{Status: MutationInvalid, Errors: []string{issue.Message}}
+	}
+	if issue := check.ChainProblem(records); issue != nil {
+		refusal := chainInvalid(issue.Message)
+		return &refusal
+	}
+	return nil
 }
 
 // readAfterWrite is Store#reload!: the snapshot a caller renders the mutation

@@ -349,6 +349,93 @@ func TestApproveAndCompleteIsASingleStoreCall(t *testing.T) {
 	}
 }
 
+// A batch of decisions is ONE application command with ONE store call, for the
+// reason approve+complete is: a surface that looped over single decisions would
+// leave the first half applied behind a refusal and cost one undo per proposal.
+func TestABatchOfDecisionsIsASingleStoreCall(t *testing.T) {
+	script := &scriptedStore{proposalResult: store.MutationResult{Status: store.MutationOK}}
+	h := projectHarness(t, script, fixtureStore)
+
+	notes := []string{"not now"}
+	result := h.app.DecideProposals(ProposalBatch{
+		Action: ProposalReject, Notes: notes,
+		Items: []ProposalBatchItem{
+			{ID: fixPlants, ExpectedRevision: "rev-1"}, {ID: fixFlight, ExpectedRevision: "rev-2"},
+		},
+	}, nil)
+	if !result.OK() {
+		t.Fatalf("batch = %q %v", result.Status, result.Errors)
+	}
+	if len(script.calls) != 1 || script.calls[0].verb != "decide_batch:reject" {
+		t.Fatalf("calls = %+v", script.calls)
+	}
+	if script.calls[0].detail != "2026-07-14" {
+		t.Fatalf("today = %q, want the application clock", script.calls[0].detail)
+	}
+	sent := script.batches[0]
+	if sent.Complete || len(sent.Items) != 2 ||
+		sent.Items[0] != (store.ProposalBatchItem{ID: fixPlants, ExpectedRevision: "rev-1"}) ||
+		sent.Items[1] != (store.ProposalBatchItem{ID: fixFlight, ExpectedRevision: "rev-2"}) {
+		t.Fatalf("the store was handed %+v", sent)
+	}
+	// The command is copied at the boundary: a caller that reuses its slice
+	// cannot change what was submitted.
+	notes[0] = "changed afterwards"
+	if sent.Notes[0] != "not now" {
+		t.Fatalf("notes = %v", sent.Notes)
+	}
+
+	done := h.app.DecideProposals(ProposalBatch{
+		Action: ProposalApprove, Complete: true, Items: []ProposalBatchItem{{ID: fixPlants}},
+	}, nil)
+	if !done.OK() || !script.batches[1].Complete || script.batches[1].Action != store.ProposalApprove {
+		t.Fatalf("approve+complete batch = %q, handed %+v", done.Status, script.batches[1])
+	}
+}
+
+func TestAMalformedBatchOfDecisionsIsARefusalNotAPanic(t *testing.T) {
+	script := &scriptedStore{proposalResult: store.MutationResult{Status: store.MutationOK}}
+	h := projectHarness(t, script, fixtureStore)
+
+	unknown := h.app.DecideProposals(ProposalBatch{
+		Action: "promote", Items: []ProposalBatchItem{{ID: fixPlants}},
+	}, nil)
+	if !unknown.Invalid() || !strings.Contains(unknown.FirstError(), "unknown proposal action") {
+		t.Fatalf("unknown action = %q %v", unknown.Status, unknown.Errors)
+	}
+	blank := h.app.DecideProposals(ProposalBatch{
+		Action: ProposalApprove, Items: []ProposalBatchItem{{ID: fixPlants}, {ID: "  "}},
+	}, nil)
+	if !blank.Invalid() || blank.FirstError() != "task id is required" {
+		t.Fatalf("blank id = %q %v", blank.Status, blank.Errors)
+	}
+	if len(script.calls) != 0 {
+		t.Fatalf("a malformed batch must not reach the store: %+v", script.calls)
+	}
+}
+
+// The refusal a real store gives a batch reaches the caller whole: the ranked
+// status, and every refused item with its own.
+func TestABatchRefusalNamesItsItemsThroughTheApplication(t *testing.T) {
+	h := newHarness(t, harnessOptions{})
+	before := h.read()
+
+	result := h.app.DecideProposals(ProposalBatch{
+		Action: ProposalApprove, Items: []ProposalBatchItem{{ID: fixPlants}, {ID: "ffff0000"}},
+	}, nil)
+	if !result.NotFound() {
+		t.Fatalf("batch = %q %v, want not_found", result.Status, result.Errors)
+	}
+	refusals := result.Summary.Refusals
+	if len(refusals) != 2 || refusals[0].ID != fixPlants || refusals[0].Status != store.MutationInvalid ||
+		refusals[1].ID != "ffff0000" || refusals[1].Status != store.MutationNotFound {
+		t.Fatalf("refusals = %+v", refusals)
+	}
+	if h.read() != before {
+		t.Fatal("a refused batch wrote to the store")
+	}
+}
+
 // Ruby raises ArgumentError from the decision constructor and rescues it into
 // an invalid result. A transport-facing layer simply never raises.
 func TestAMalformedProposalDecisionIsARefusalNotAPanic(t *testing.T) {

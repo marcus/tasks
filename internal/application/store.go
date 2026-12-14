@@ -185,6 +185,13 @@ type ProposalApproveCompleter interface {
 	ApproveAndCompleteProposal(id, expectedRevision, today string) store.MutationResult
 }
 
+// ProposalBatchDecider makes one decision about several proposals in one
+// write and one journal entry, refusing the whole batch when any item cannot
+// be decided.
+type ProposalBatchDecider interface {
+	DecideProposals(batch store.ProposalBatch, today string) store.MutationResult
+}
+
 // ProposalUnrejecter returns a declined proposal to PROPOSED in place.
 type ProposalUnrejecter interface {
 	UnrejectProposal(id, expectedRevision, today string) store.MutationResult

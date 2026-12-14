@@ -88,7 +88,7 @@ func TestAdvertisedCapabilitiesAreReallyRouted(t *testing.T) {
 
 	for capability, path := range map[string]string{
 		"undo": "/api/v1/history/undo", "redo": "/api/v1/history/redo",
-		"archive_sweep": "/api/v1/archive-sweeps",
+		"archive_sweep": "/api/v1/archive-sweeps", "batch_decisions": proposalDecisionsPath,
 	} {
 		if capabilities[capability] != true {
 			t.Errorf("%s has an endpoint but is not advertised", capability)
@@ -154,7 +154,7 @@ func TestAdvertisedCapabilitiesAreReallyRouted(t *testing.T) {
 		"undo": true, "redo": true, "archive_sweep": true, "events": true, "projects": true,
 		"views": true, "outline": true, "date_parse": true, "lead_explain": true,
 		"activate": true, "patch_deltas": true, "link_filter": true, "archive_fallback": true, "chains": true, "flows": true, "archive_restore": true, "snapshot": true,
-		"import": true, "area_projects": true, "snapshot_closed": true,
+		"import": true, "area_projects": true, "snapshot_closed": true, "batch_decisions": true,
 	}
 	for capability, value := range capabilities {
 		if value == true && !proven[capability] {

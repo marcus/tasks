@@ -63,9 +63,10 @@ scriptable.
 
 Refusals are a different story: **branch on the exit code, not on stdout.**
 A nonzero exit means the command refused, and stdout is often empty. `claim`,
-`release`, `delegate`, `archive`, `undo`, `redo`, and `open` additionally print
-an error object (`{"error", "action", "message"}`) you can branch on; most other
-refusals print prose to stderr only. Never read an empty stdout as success.
+`release`, `delegate`, `archive`, `undo`, `redo`, `open`, and `approve` or
+`reject` with several refs additionally print an error object (`{"error",
+"action", "message"}`) you can branch on; most other refusals print prose to
+stderr only. Never read an empty stdout as success.
 A `lock timeout after … held by pid …` refusal means another `tasks` process
 holds the store; retry. The leftover `.tasks.jsonl.lock` sidecar is not a lock.
 
@@ -78,6 +79,8 @@ tasks propose "text" --note "why" --link <url> # inert PROPOSED item + its conte
 tasks approve "<ref>"             # accept PROPOSED → INBOX
 tasks approve "<ref>" --done      # accept AND complete it (one undo step)
 tasks reject "<ref>" [--note "why"] # decline PROPOSED → CANCELLED (+ rationale)
+tasks approve "<ref>" "<ref>" "<ref>" # several at once: ONE write, ONE undo step
+tasks reject "<ref>" "<ref>" --note "why" # …the note lands on every one
 tasks unreject "<ref>"            # restore a declined proposal → PROPOSED, same id
 tasks delegate "<ref>" --to pat@example.com # hand to a person (→ WAITING)
 # the address must be real: local@domain.tld — "@work" is refused
@@ -149,7 +152,18 @@ completed. Before the owner decides it, `priority`, `retitle`, `tag`, and
 `note` can correct its presentation without changing its PROPOSED state, and
 `move` can file it where it belongs — a proposal captured into the Inbox can be
 moved into a project (or nested under another proposal) and stays PROPOSED.
-Approval and rejection are undoable lifecycle decisions. A reject stamps
+Approval and rejection are undoable lifecycle decisions. To decide several
+proposals, give `approve` or `reject` all the refs in one command rather than
+running it once per proposal: the owner then has one history entry and one
+`undo` for the lot, up to 200 refs in one command. Several refs are all or
+nothing. If one cannot be decided (not a proposal, named twice, a parent whose
+proposed child is left out, or `--done` on a parent of a task with follow-ups,
+a chain or a repeat a newer Tasks wrote), nothing is written, stderr names each
+such task as `<id> <title>: <reason>`, and the exit is 1; an unresolvable ref
+exits 2. With `--json` the refusal is also an error object on stdout whose
+`ids` are the tasks at fault. Drop or fix those and run it again; a `--done`
+refusal (follow-ups, a chain, a newer repeat) shows only once every ref passes
+its own checks, so the retry may name another task. A reject stamps
 `rejected` with the day it was declined, which is what separates a declined
 proposal from an ordinary cancellation: `list --rejected` lists declines from the
 last 30 days (live plus recently archived rows), newest first, and

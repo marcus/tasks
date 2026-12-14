@@ -127,10 +127,12 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"  chain clear <id>         remove the loop and release its waiting tasks" + "\n" +
 	"" + "\n" +
 	"Update (take <ref>; support --dry-run/--json/--include-done):" + "\n" +
-	"  approve      <ref>        accept PROPOSED into INBOX; --done also completes" + "\n" +
+	"  approve      <ref>...     accept PROPOSED into INBOX; --done also completes" + "\n" +
 	"                           it in the same write/undo step (work already done)" + "\n" +
-	"  reject       <ref> [--note] decline PROPOSED into CANCELLED; repeat --note" + "\n" +
+	"  reject       <ref>... [--note] decline PROPOSED into CANCELLED; repeat --note" + "\n" +
 	"                           for withdrawal rationale (visible in `show`)" + "\n" +
+	"                           approve and reject take several refs: one write," + "\n" +
+	"                           one undo step, all or nothing (no --dry-run)" + "\n" +
 	"  unreject     <ref>       restore a rejected proposal to PROPOSED in place," + "\n" +
 	"                           same id, title, notes and links (see list --rejected)" + "\n" +
 	"  done      d <ref>        mark DONE (cascades to open subtasks) — or roll a" + "\n" +

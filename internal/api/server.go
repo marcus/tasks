@@ -343,6 +343,8 @@ func (s *Server) dispatch(request *http.Request, requestID string) (response, er
 		return s.migrateChecklists(request, requestID)
 	case method == http.MethodPost && path == "/api/v1/migrations/cancelled-checklist-items":
 		return s.migrateCancelledChecklistItems(request, requestID)
+	case method == http.MethodPost && path == proposalDecisionsPath:
+		return s.decideProposals(request, requestID)
 	case method == http.MethodPost && path == importPreviewPath:
 		return s.importTasks(request, false)
 	case method == http.MethodPost && path == importApplyPath:
@@ -531,6 +533,7 @@ var literalRoutes = map[string]bool{
 	"/api/v1/migrations/cancelled-checklist-items": true,
 	datesParsePath: true, leadExplainPath: true,
 	importPreviewPath: true, importApplyPath: true,
+	proposalDecisionsPath: true,
 }
 
 // routeName is App#route_name: the templated path a log line names, so a log

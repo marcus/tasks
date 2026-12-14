@@ -509,7 +509,14 @@ func rejectNotes(request *http.Request) ([]string, error) {
 	if err := rejectUnknownFields(body, rejectFields); err != nil {
 		return nil, err
 	}
-	if !body.has("notes") {
+	return notesMember(body)
+}
+
+// notesMember reads the `notes` member a reject carries — on the single route
+// and on a batch of decisions alike — as one string or an ordered list of
+// them. Absent, null and an empty list are all "no notes".
+func notesMember(body *jsonObject) ([]string, error) {
+	if !body.has("notes") || body.isNull("notes") {
 		return nil, nil
 	}
 	if text, isText := body.text("notes"); isText {
@@ -1414,26 +1421,33 @@ func (s *Server) ensureStoreReady() error {
 // write ITSELF produced, so the response cannot show a neighbouring writer's
 // later state and its ETag is the revision this request created.
 func (s *Server) resourceAfter(outcome application.Outcome, id string) (store.Item, *resourceContext, string, error) {
+	queries, revision, err := s.queriesAfter(outcome)
+	if err != nil {
+		return store.Item{}, nil, "", err
+	}
+	item, found := findInSource(queries, id, store.SourceLive)
+	if !found {
+		return store.Item{}, nil, "", errorOf(404, "not_found")
+	}
+	return item, newResourceContext(queries), revision, nil
+}
+
+// queriesAfter is the read model a write response is rendered from, and the
+// store revision that goes with it: the snapshot the write produced where
+// there is one.
+func (s *Server) queriesAfter(outcome application.Outcome) (*taskquery.Queries, string, error) {
 	if outcome.ReadSnapshot == nil || outcome.StoreRevision == "" {
 		// An idempotent repeat writes nothing and so carries no snapshot. A
 		// fresh read is the only way to answer, and it is correct precisely
 		// because nothing was written.
 		read, err := s.options.Read()
 		if err != nil || !read.OK() {
-			return store.Item{}, nil, "", readFailure(read, err)
+			return nil, "", readFailure(read, err)
 		}
-		item, found := findInSource(read.Queries, id, store.SourceLive)
-		if !found {
-			return store.Item{}, nil, "", errorOf(404, "not_found")
-		}
-		return item, newResourceContext(read.Queries), read.Revision, nil
+		return read.Queries, read.Revision, nil
 	}
 	queries := taskquery.New(outcome.ReadSnapshot, s.options.TemporalContext(), s.options.QueryOptions...)
-	item, found := findInSource(queries, id, store.SourceLive)
-	if !found {
-		return store.Item{}, nil, "", errorOf(404, "not_found")
-	}
-	return item, newResourceContext(queries), outcome.StoreRevision, nil
+	return queries, outcome.StoreRevision, nil
 }
 
 // mutationRefusal is the context mutationFailure needs to shape a refusal.

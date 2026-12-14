@@ -48,6 +48,16 @@ Path discovery is never exposed to network clients.
   The `etag` from `GET /api/v1/meta` includes a build digest and will fail
   this check. Omit the field for an unguarded action. An explicit empty
   or null token is rejected with 422.
+- A batch of proposal decisions (`POST /api/v1/proposals/decisions`) takes
+  no `if_match`. A frame carries one token and a batch has one revision per
+  proposal, so copy each task's `revision` into `body.items`. A frame that
+  sends `if_match` as well is refused with 422. The whole batch is one write
+  and one undo step. On 404, 409, 412 or 422 nothing was written. A refused
+  decision carries `body.error.details.ids`, naming every task at fault, and
+  `details.items`, giving the reason for each. Both lists are empty when no
+  one task accounts for the refusal; `body.error.message` then carries the
+  reason. A malformed body is a 422 with `details.fields` instead, where a
+  bad item is named by its place in the list (`items[2].revision`).
 - Bodyless statuses such as 204 and 304 carry `"body":null`. API errors retain
   `body.error`. Framing errors return 400 or 413 with request ID `stdio`.
   The request line limit is 1 MiB including the newline. The API still limits
@@ -63,6 +73,7 @@ Example frames, with the task ID and revision supplied by an earlier read.
 ```jsonl
 {"method":"GET","path":"/api/v1/views/outline?include_closed=true"}
 {"method":"PATCH","path":"/api/v1/tasks/00000001","if_match":"<revision>","body":{"placement":{"parent_id":"root","before_id":null,"store_revision":"<store_revision>"}}}
+{"method":"POST","path":"/api/v1/proposals/decisions","body":{"action":"approve","items":[{"id":"00000002","revision":"<revision>"},{"id":"00000003","revision":"<revision>"}]}}
 ```
 
 ## Import from another app

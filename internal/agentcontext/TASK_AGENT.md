@@ -128,6 +128,9 @@ task merely because it also contains task text.
                       look at — a proposal without one is slow to approve)
   - accept proposal:  `tasks approve "<ref>"` (PROPOSED → INBOX)
   - decline proposal: `tasks reject "<ref>" [--note "why"]` (PROPOSED → CANCELLED)
+  - decide several:   `tasks approve "<ref>" "<ref>" …` or `tasks reject "<ref>"
+                      "<ref>" … [--note "why"]` — ONE write and ONE undo step,
+                      all or nothing; do not run the command once per proposal
   - nest a new task:  `tasks capture "<text>" --under "<ref>"`  (child of a task; ≤ max_depth)
   - delegate to a person: `tasks delegate "<ref>" --to <email>`  (a real
                       address: local@domain.tld; moves it to WAITING,

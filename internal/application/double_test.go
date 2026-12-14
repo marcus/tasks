@@ -314,6 +314,8 @@ type scriptedStore struct {
 	proposalResult  store.MutationResult
 
 	calls []recordedCall
+	// batches are the proposal batches the store was handed, whole.
+	batches []store.ProposalBatch
 }
 
 func projectStatus(found bool) store.MutationStatus {
@@ -386,6 +388,12 @@ func (s *scriptedStore) DecideProposal(id, action string, notes []string, expect
 
 func (s *scriptedStore) ApproveAndCompleteProposal(id, expectedRevision, today string) store.MutationResult {
 	s.calls = append(s.calls, recordedCall{verb: "decide:approve_complete", id: id, detail: today})
+	return s.proposalResult
+}
+
+func (s *scriptedStore) DecideProposals(batch store.ProposalBatch, today string) store.MutationResult {
+	s.batches = append(s.batches, batch)
+	s.calls = append(s.calls, recordedCall{verb: "decide_batch:" + batch.Action, detail: today})
 	return s.proposalResult
 }
 
