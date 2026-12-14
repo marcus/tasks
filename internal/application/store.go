@@ -195,11 +195,11 @@ type ProposalUnrejecter interface {
 type ProjectWriter interface {
 	Store
 	CreateProjectAt(title, expected string) store.MutationResult
-	RenameSectionAt(id, title, expected string) (string, store.MutationStatus)
+	RenameSectionResult(id, title, expected string) store.MutationResult
 	CompleteProjectAt(id, today, expected string) (int, store.MutationStatus)
 	DropProjectAt(id, today, expected string) (int, store.MutationStatus)
 	ReopenProjectAt(id, expected string) (bool, store.MutationStatus)
-	ArchiveProjectAt(id, today, expected string) ([]string, store.MutationStatus)
+	ArchiveProjectResult(id, today, expected string) store.MutationResult
 	LastRollback() (reason string, stage store.RollbackStage)
 	LastLockError() string
 }

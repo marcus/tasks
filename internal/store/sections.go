@@ -53,23 +53,9 @@ func (s *Store) CreateAreaAt(title, expected string, reserved func(string) bool)
 			refuse(rubyInspectText(title) + " is a built-in list, not an area")
 			return nil
 		}
-		rootID := ""
-		for _, parsed := range records {
-			if parsed.String("type") == "section" && !parsed.Truthy("parent") &&
-				strings.EqualFold(rubyStrip(parsed.String("title")), "Projects") {
-				rootID = parsed.String("id")
-			}
-		}
-		for _, parsed := range records {
-			if parsed.String("type") != "section" {
-				continue
-			}
-			parent := parsed.String("parent")
-			if (parent == "" || (rootID != "" && parent == rootID)) &&
-				strings.EqualFold(rubyStrip(parsed.String("title")), title) {
-				refuse("a project or area named " + rubyInspectText(title) + " already exists")
-				return nil
-			}
+		if refTitleTaken(records, title, "") {
+			refuse("a project or area named " + rubyInspectText(title) + " already exists")
+			return nil
 		}
 		id := s.genID(append(idsOf(records), s.archivedIDs()...))
 		records = append(records, record.Record{Fields: []record.Field{

@@ -169,18 +169,11 @@ func (s *Store) CreateProjectAt(title, expected string) MutationResult {
 			rootID = records[rootIndex].String("id")
 		}
 
-		for _, parsed := range records {
-			// Projects and top-level areas share one ref namespace.
-			parent := parsed.String("parent")
-			if parsed.String("type") == "section" && (parent == rootID || (parent == "" && parsed.String("id") != rootID)) &&
-				strings.EqualFold(rubyStrip(parsed.String("title")), title) {
-				message := "a project or area named " + rubyInspectText(title) + " already exists"
-				result = MutationResult{
-					Status: MutationInvalid, Errors: []string{message},
-					FieldErrors: map[string][]string{"title": {message}},
-				}
-				return nil
-			}
+		// Projects, wherever they live, and top-level areas share one ref
+		// namespace.
+		if refTitleTaken(records, title, "") {
+			result = *titleTakenRefusal(title)
+			return nil
 		}
 
 		projectID := s.genID(taken)
@@ -239,14 +232,30 @@ func (s *Store) RenameSection(id, title string) (string, bool) {
 }
 
 func (s *Store) RenameSectionAt(id, title, expected string) (string, MutationStatus) {
+	result := s.RenameSectionResult(id, title, expected)
+	if result.Status != MutationOK {
+		return "", result.Status
+	}
+	return id, result.Status
+}
+
+// RenameSectionResult is RenameSectionAt with its refusal explained. A title
+// that would change what a top-level section and its contents are is refused
+// under the lock: Projects on a section with children while no Projects
+// heading exists, or a built-in list title on a section holding projects.
+func (s *Store) RenameSectionResult(id, title, expected string) MutationResult {
 	title = rubyStrip(title)
 	if title == "" {
-		return "", MutationInvalid
+		return MutationResult{Status: MutationInvalid}
 	}
+	refusal := ""
 	status := s.withHistoryAt("rename section: "+title, expected, func() bool {
 		records := freshRecords(s.org)
 		index := sectionIndex(records, id)
 		if index < 0 {
+			return false
+		}
+		if refusal = renameRefusal(records, index, title); refusal != "" {
 			return false
 		}
 		records[index].SetString("title", title)
@@ -255,10 +264,14 @@ func (s *Store) RenameSectionAt(id, title, expected string) (string, MutationSta
 		}
 		return true
 	})
-	if status != MutationOK {
-		return "", status
+	if refusal != "" {
+		return MutationResult{Status: MutationConflict, Errors: []string{refusal},
+			FieldErrors: map[string][]string{"title": {refusal}}}
 	}
-	return id, status
+	if status != MutationOK {
+		return MutationResult{Status: status}
+	}
+	return MutationResult{Status: MutationOK, TouchedIDs: []string{id}}
 }
 
 // CompleteProject closes every open descendant task of a section — DONE, today's
@@ -382,12 +395,34 @@ func (s *Store) ArchiveProject(id, today string) ([]string, bool, bool) {
 }
 
 func (s *Store) ArchiveProjectAt(id, today, expected string) ([]string, MutationStatus) {
+	result := s.ArchiveProjectResult(id, today, expected)
+	if result.Status == MutationConflict && len(result.Errors) == 1 && result.Errors[0] == proposalsBlockArchive {
+		return nil, MutationConflict
+	}
+	if result.Status == MutationConflict {
+		// A structural refusal is not a proposal: the legacy boolean reads
+		// a conflict as one.
+		return nil, MutationInvalid
+	}
+	return result.TouchedIDs, result.Status
+}
+
+const proposalsBlockArchive = "decide proposed tasks before archiving the project"
+
+// ArchiveProjectResult is ArchiveProjectAt with its refusal explained: an
+// undecided proposal, or an area that still holds projects, checked under the
+// write lock.
+func (s *Store) ArchiveProjectResult(id, today, expected string) MutationResult {
 	var moved []string
 	proposed := false
+	refusal := ""
 	status := s.withHistoryAt("archive project: "+id, expected, func() bool {
 		records := freshRecords(s.org)
 		index := sectionIndex(records, id)
 		if index < 0 {
+			return false
+		}
+		if refusal = archiveRefusal(records, index); refusal != "" {
 			return false
 		}
 		end := subtreeEnd(records, index)
@@ -436,12 +471,15 @@ func (s *Store) ArchiveProjectAt(id, today, expected string) ([]string, Mutation
 		return true
 	})
 	if proposed {
-		return nil, MutationConflict
+		return MutationResult{Status: MutationConflict, Errors: []string{proposalsBlockArchive}}
+	}
+	if refusal != "" {
+		return MutationResult{Status: MutationConflict, Errors: []string{refusal}}
 	}
 	if status != MutationOK {
-		return nil, status
+		return MutationResult{Status: status}
 	}
-	return moved, status
+	return MutationResult{Status: status, TouchedIDs: moved}
 }
 
 // EnsureID gives a legacy record without a stable id one, and reports it. It is

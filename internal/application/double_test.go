@@ -328,9 +328,13 @@ func (s *scriptedStore) CreateProjectAt(title, expected string) store.MutationRe
 	return s.createResult
 }
 
-func (s *scriptedStore) RenameSectionAt(id, title, expected string) (string, store.MutationStatus) {
+func (s *scriptedStore) RenameSectionResult(id, title, expected string) store.MutationResult {
 	s.calls = append(s.calls, recordedCall{verb: "rename_section", id: id, detail: title})
-	return id, projectStatus(s.renameFound)
+	status := projectStatus(s.renameFound)
+	if status != store.MutationOK {
+		return store.MutationResult{Status: status}
+	}
+	return store.MutationResult{Status: status, TouchedIDs: []string{id}}
 }
 
 func (s *scriptedStore) CompleteProjectAt(id, today, expected string) (int, store.MutationStatus) {
@@ -348,12 +352,16 @@ func (s *scriptedStore) ReopenProjectAt(id, expected string) (bool, store.Mutati
 	return s.reopenReopened, projectStatus(s.reopenFound)
 }
 
-func (s *scriptedStore) ArchiveProjectAt(id, today, expected string) ([]string, store.MutationStatus) {
+func (s *scriptedStore) ArchiveProjectResult(id, today, expected string) store.MutationResult {
 	s.calls = append(s.calls, recordedCall{verb: "archive_project", id: id})
 	if s.archiveProposed {
-		return nil, store.MutationConflict
+		return store.MutationResult{Status: store.MutationConflict, Errors: []string{"decide proposed tasks before archiving the project"}}
 	}
-	return s.archiveMoved, projectStatus(s.archiveFound)
+	status := projectStatus(s.archiveFound)
+	if status != store.MutationOK {
+		return store.MutationResult{Status: status}
+	}
+	return store.MutationResult{Status: status, TouchedIDs: s.archiveMoved}
 }
 
 func (s *scriptedStore) LastRollback() (string, store.RollbackStage) {

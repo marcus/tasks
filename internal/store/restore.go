@@ -6,6 +6,7 @@ import (
 
 	"github.com/marcus/tasks/internal/check"
 	"github.com/marcus/tasks/internal/journal"
+	"github.com/marcus/tasks/internal/outline"
 	"github.com/marcus/tasks/internal/record"
 )
 
@@ -74,18 +75,22 @@ type RestoreRequest struct {
 }
 
 type RestorePlan struct {
-	ID               string   `json:"id"`
-	Title            string   `json:"title"`
-	Kind             string   `json:"kind"`
-	OriginalParentID *string  `json:"original_parent_id"`
-	DestinationID    *string  `json:"destination_id"`
-	DestinationTitle string   `json:"destination_title"`
-	Fallback         bool     `json:"fallback"`
-	State            *string  `json:"state"`
-	DescendantCount  int      `json:"descendant_count"`
-	TaskIDs          []string `json:"task_ids"`
-	KeepClosed       bool     `json:"keep_closed"`
-	Restored         bool     `json:"restored"`
+	ID               string  `json:"id"`
+	Title            string  `json:"title"`
+	Kind             string  `json:"kind"`
+	OriginalParentID *string `json:"original_parent_id"`
+	DestinationID    *string `json:"destination_id"`
+	DestinationTitle string  `json:"destination_title"`
+	// DestinationKind is what a restored section lands in: "area",
+	// "projects_root", "subsection", "top_level" and so on (outline kinds).
+	// Empty for a task.
+	DestinationKind string   `json:"destination_kind,omitempty"`
+	Fallback        bool     `json:"fallback"`
+	State           *string  `json:"state"`
+	DescendantCount int      `json:"descendant_count"`
+	TaskIDs         []string `json:"task_ids"`
+	KeepClosed      bool     `json:"keep_closed"`
+	Restored        bool     `json:"restored"`
 }
 
 type RestoreResult struct {
@@ -232,6 +237,13 @@ func (s *Store) planRestore(live, moved []record.Record, keep bool) (RestorePlan
 				eligible = false
 			}
 		}
+		// A project (marked, or archived from the Projects heading) goes back
+		// only to a live, open area or the Projects heading; anywhere else it
+		// would stop being a project, so it falls back to Projects.
+		if eligible && plan.Kind == "section" && outline.Marked(root) {
+			kind := outline.Kinds(live)[parent]
+			eligible = kind == outline.Area || kind == outline.ProjectsRoot
+		}
 		if eligible {
 			plan.DestinationID = &parent
 			plan.DestinationTitle = dest.String("title")
@@ -278,6 +290,18 @@ func (s *Store) planRestore(live, moved []record.Record, keep bool) (RestorePlan
 		}
 	}
 	plan.State = optionalText(state)
+	if plan.Kind == "section" {
+		// Say what the section lands in, so a preview can tell an area from
+		// the Projects heading.
+		switch {
+		case plan.DestinationID != nil:
+			plan.DestinationKind = outline.Kinds(live)[*plan.DestinationID]
+		case plan.Fallback:
+			plan.DestinationKind = outline.ProjectsRoot
+		default:
+			plan.DestinationKind = "top_level"
+		}
+	}
 	return plan, ""
 }
 

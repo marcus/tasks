@@ -109,12 +109,15 @@ func (a *Application) RenameProject(id, title string, operation *OperationContex
 	if !ok {
 		return unsupported("rename a project")
 	}
-	touched, status := writer.RenameSectionAt(id, title, operation.expectedProjectRevision())
-	if status != store.MutationOK {
-		return projectFailure(writer, status)
+	result := writer.RenameSectionResult(id, title, operation.expectedProjectRevision())
+	if result.Status != store.MutationOK {
+		if len(result.Errors) > 0 {
+			return Outcome{MutationResult: result}
+		}
+		return projectFailure(writer, result.Status)
 	}
 	return Outcome{MutationResult: store.MutationResult{
-		Status: store.MutationOK, TouchedIDs: []string{touched},
+		Status: store.MutationOK, TouchedIDs: result.TouchedIDs,
 	}}
 }
 
@@ -333,16 +336,15 @@ func (a *Application) ArchiveProject(id string, operation *OperationContext) Out
 	if !ok {
 		return unsupported("archive a project")
 	}
-	moved, status := writer.ArchiveProjectAt(id, a.today(operation), operation.expectedProjectRevision())
-	if status == store.MutationConflict {
-		return Outcome{MutationResult: store.MutationResult{
-			Status: store.MutationConflict,
-			Errors: []string{"decide proposed tasks before archiving the project"},
-		}}
+	result := writer.ArchiveProjectResult(id, a.today(operation), operation.expectedProjectRevision())
+	if result.Status == store.MutationConflict {
+		// An undecided proposal, or an area still holding projects.
+		return Outcome{MutationResult: result}
 	}
-	if status != store.MutationOK {
-		return projectFailure(writer, status)
+	if result.Status != store.MutationOK {
+		return projectFailure(writer, result.Status)
 	}
+	moved := result.TouchedIDs
 	return Outcome{
 		MutationResult: store.MutationResult{Status: store.MutationOK, TouchedIDs: moved},
 		Project:        &ProjectSummary{Archived: len(moved)},
