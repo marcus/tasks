@@ -379,6 +379,9 @@ type library struct {
 	byID     map[string]record.Record
 	children map[string]map[string]string // parent id → kind + normalized title → id
 	sources  map[string]sourceMatch       // source key → the task that carries it
+	// namespace is the one title namespace projects and areas share:
+	// normalized title → the open live project or area.
+	namespace map[string]string
 }
 
 // projectContainer is the format a live project was brought along from, or ""
@@ -395,7 +398,22 @@ func projectContainer(row record.Record) string {
 }
 
 func indexLibrary(source Library) *library {
-	index := &library{byID: map[string]record.Record{}, children: map[string]map[string]string{}, sources: map[string]sourceMatch{}}
+	index := &library{byID: map[string]record.Record{}, children: map[string]map[string]string{}, sources: map[string]sourceMatch{},
+		namespace: map[string]string{}}
+	kinds, rootID := sections.Kinds(source.Live), sections.RootID(source.Live)
+	for _, row := range source.Live {
+		id := row.String("id")
+		// A closed one is not reused: a finished project stays finished, and
+		// a reimport of its name starts a fresh one (an accepted exception to
+		// the one namespace; tasks project create still refuses it).
+		if row.String("type") != "section" || id == rootID || closedRecord(row) ||
+			(row.Truthy("parent") && kinds[id] != sections.Project) {
+			continue
+		}
+		if _, seen := index.namespace[normalTitle(row.String("title"))]; !seen {
+			index.namespace[normalTitle(row.String("title"))] = id
+		}
+	}
 	scan := func(rows []record.Record, file string) {
 		for _, row := range rows {
 			if row.String("type") != "task" {
@@ -556,6 +574,15 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 		proposal.Warnings = []Warning{}
 	}
 
+	// A project the file puts at its top level lands in plan.projects, which
+	// is in the title namespace when it is the Projects heading (made or
+	// found) or an area.
+	projectsJoinNamespace := plan.projects == ""
+	if row, found := index.byID[plan.projects]; found && !row.Truthy("parent") {
+		kind := sections.TopKind(row, sections.RootID(lib.Live))
+		projectsJoinNamespace = kind == sections.Area || kind == sections.ProjectsRoot
+	}
+	newNames := map[string]*entry{} // a namespace title the file creates → its first item
 	nativeSeen := map[string]*entry{}
 	// filling is the item that fills each container. A second item of the
 	// file that matches the same one repeats the first.
@@ -696,6 +723,16 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 				default:
 					view.Duplicate = &Duplicate{Of: "library", Reason: "title", MatchedID: &id, MatchedIn: &live}
 				}
+			case joinsNamespace(item, parent, rooted, projectsJoinNamespace) && index.namespace[title] != "" &&
+				(parent == nil || !parent.duplicate || parent.host == ""):
+				// One title namespace: a project or area of this name
+				// anywhere (in another area, under Projects, closed) is this
+				// one, and takes what the file has under it.
+				id := index.namespace[title]
+				if index.hosts(id) {
+					current.host = id
+				}
+				view.Duplicate = &Duplicate{Of: "library", Reason: "title", MatchedID: &id, MatchedIn: &live}
 			case !item.project && item.nativeID != "" && nativeSeen[item.nativeID] != nil:
 				current.twin = nativeSeen[item.nativeID]
 				current.host = current.twin.host
@@ -709,6 +746,14 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 				view.Duplicate = &Duplicate{Of: "file", Reason: "title", MatchedRef: &current.twin.ref}
 			}
 			current.duplicate = view.Duplicate != nil
+			if !current.duplicate && joinsNamespace(item, parent, rooted, projectsJoinNamespace) {
+				if first := newNames[title]; first != nil {
+					refusalFound = refuse(RefusalMalformed, "the file has two projects or areas named %q (items %s and %s); project and area names are unique, so rename one in the source",
+						strings.TrimSpace(item.title), first.ref, current.ref)
+					return
+				}
+				newNames[title] = current
+			}
 			if current.fill != nil {
 				view.Fills = &Fill{ID: current.fill.id, Sets: current.fill.sets, Kept: current.fill.kept}
 				// What the file has and the container keeps its own value for
@@ -966,4 +1011,20 @@ func (p *Plan) closed(item *node) string {
 		return item.closedOn
 	}
 	return p.env.Today.ISO()
+}
+
+// joinsNamespace reports an item the import makes a project or an area in the
+// one title namespace: an area at the top level, or a project (not a heading)
+// at the file's top level when the project destination is in the namespace,
+// or directly inside an area of the file.
+func joinsNamespace(item *node, parent *entry, rooted, projectsJoinNamespace bool) bool {
+	switch {
+	case item.area:
+		return rooted
+	case !item.project || item.heading:
+		return false
+	case parent == nil:
+		return projectsJoinNamespace
+	}
+	return parent.node.area
 }

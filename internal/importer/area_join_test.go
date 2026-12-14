@@ -106,3 +106,28 @@ func TestImportNeverFilesIntoAClosedArea(t *testing.T) {
 		t.Fatalf("filed into the closed area: %s", written)
 	}
 }
+
+// Review of area-projects, P2: projects and areas share one title namespace.
+// A project of the file joins the open project of that name wherever it now
+// lives (moved into an area), and a file that would make two of one name is
+// refused with both items named.
+func TestImportKeepsTheTitleNamespace(t *testing.T) {
+	lib := libraryOf(t, `{"type":"meta","version":2}
+{"type":"section","id":"aaaa0001","title":"Inbox"}
+{"type":"section","id":"aaaa0002","title":"Projects"}
+{"type":"section","id":"aaaa0003","title":"Home"}
+{"type":"section","id":"aaaa0004","parent":"aaaa0003","title":"Garden","role":"project"}
+`)
+	source := []byte(`{"format":"tasks-import/1","items":[{"kind":"project","title":"garden","children":[{"title":"Plant bulbs"}]}]}`)
+	plan := mustPreview(t, source, Options{}, lib)
+	_, written := built(t, plan, lib, Selection{})
+	if strings.Count(strings.ToLower(written), `"title":"garden"`) != 1 || titled(t, written, "Plant bulbs").String("parent") != "aaaa0004" {
+		t.Fatalf("did not join the moved project: %s", written)
+	}
+	twice := []byte(`{"format":"tasks-import/1","items":[
+{"kind":"area","title":"Work","children":[{"kind":"project","title":"Misc"}]},
+{"kind":"area","title":"Play","children":[{"kind":"project","title":"Misc"}]}]}`)
+	if _, refusal := Preview(twice, Options{}, testEnv, lib); refusal == nil || !strings.Contains(refusal.Message, `two projects or areas named "Misc"`) {
+		t.Fatalf("refusal %+v", refusal)
+	}
+}

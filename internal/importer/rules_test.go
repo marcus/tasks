@@ -530,11 +530,12 @@ func TestInterchangeReviewEdges(t *testing.T) {
 // Review qc_882ba8c8 findings 1-3: root placement keeps its own namespace,
 // yields to a chosen destination, and keys its own source ids.
 func TestRootPlacementEdges(t *testing.T) {
-	// 1: an area and a project called Home are two sections.
-	plan := mustPreview(t, []byte(`{"format":"tasks-import/1","items":[{"kind":"area","title":"Home","children":[{"title":"a"}]},{"kind":"project","title":"Home","children":[{"title":"b"}]}]}`), Options{}, Library{})
-	_, written := built(t, plan, Library{}, Selection{})
-	if strings.Count(written, `"title":"Home"`) != 2 || titled(t, written, "a").String("parent") == titled(t, written, "b").String("parent") {
-		t.Fatalf("area and project merged: %s", written)
+	// 1: an area and a project called Home are never merged. Projects and
+	// areas share one title namespace (review of area-projects), so the file
+	// is refused with both items named rather than making two Homes.
+	if _, refusal := Preview([]byte(`{"format":"tasks-import/1","items":[{"kind":"area","title":"Home","children":[{"title":"a"}]},{"kind":"project","title":"Home","children":[{"title":"b"}]}]}`), Options{}, testEnv, Library{}); refusal == nil ||
+		!strings.Contains(refusal.Message, `two projects or areas named "Home" (items 1 and 3)`) {
+		t.Fatalf("area and project Home: %+v", refusal)
 	}
 	if _, refusal := Preview([]byte(`{"format":"tasks-import/1","items":[{"kind":"area","title":"Inbox"}]}`), Options{}, testEnv, Library{}); refusal == nil {
 		t.Fatal("an area called Inbox was accepted")
