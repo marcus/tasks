@@ -5458,7 +5458,9 @@ components:
           type: [string, "null"]
           description: |
             The state the task takes when it is imported as itself. Null for
-            a project. `outcome.state` is the state the record has once the
+            an open project; `DONE` or `CANCELLED` for a finished project from
+            a `tasks-import/1` document, whose section is stamped as
+            `project complete` and `project drop` stamp it. `outcome.state` is the state the record has once the
             previewed selection is applied, which differs for a carried
             item and may differ for one that fills a container.
         priority: { type: [string, "null"], enum: [A, B, C, null] }

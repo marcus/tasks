@@ -573,3 +573,70 @@ func TestSomedayInPreviewAndFill(t *testing.T) {
 		t.Fatalf("fill lost someday: %s", whole)
 	}
 }
+
+// daymark GH #6: a finished Things project (its Logbook) is stamped closed,
+// as `project complete` and `project drop` stamp a section.
+func TestInterchangeFinishedProjects(t *testing.T) {
+	source := []byte(`{"format":"tasks-import/1","items":[
+		{"id":"p1","kind":"project","title":"Old move","completed":true,"completed_at":"2025-04-02","children":[
+			{"id":"t1","title":"Pack","completed":true,"completed_at":"2025-04-01"},
+			{"id":"t2","title":"Leftover"}]},
+		{"id":"p2","kind":"project","title":"Abandoned","cancelled":true,"completed_at":"2025-05-01"}]}`)
+	plan := mustPreview(t, source, Options{}, Library{})
+	move, dropped := plan.Proposal.Items[0], plan.Proposal.Items[3]
+	if text(move.State) != "DONE" || text(move.Closed) != "2025-04-02" || !move.Completed {
+		t.Fatalf("finished project preview: %s %s %v", text(move.State), text(move.Closed), move.Completed)
+	}
+	if text(dropped.State) != "CANCELLED" || text(dropped.Closed) != "2025-05-01" {
+		t.Fatalf("cancelled project preview: %s %s", text(dropped.State), text(dropped.Closed))
+	}
+	if plan.Proposal.Counts.Completed != 3 {
+		t.Fatalf("completed count: %d", plan.Proposal.Counts.Completed)
+	}
+	_, written := built(t, plan, Library{}, Selection{})
+	if row := titled(t, written, "Old move"); row.String("type") != "section" || row.String("state") != "DONE" || row.String("closed") != "2025-04-02" {
+		t.Fatalf("finished project: %s", written)
+	}
+	if row := titled(t, written, "Abandoned"); row.String("state") != "CANCELLED" || row.String("closed") != "2025-05-01" {
+		t.Fatalf("cancelled project: %s", written)
+	}
+	if row := titled(t, written, "Leftover"); row.String("state") != "TODO" || row.Has("closed") {
+		t.Fatalf("an open task under a finished project changed: %s", written)
+	}
+	if result := check.CheckText([]byte(written)); !result.OK() {
+		t.Fatalf("invalid: %+v\n%s", result.Errors, written)
+	}
+
+	// Leaving finished items out leaves out the finished projects; open work
+	// beneath one is carried under an open container.
+	_, excluded := built(t, plan, Library{}, Selection{Completed: "exclude"})
+	if strings.Contains(excluded, "Abandoned") || strings.Contains(excluded, "Pack\"") {
+		t.Fatalf("excluded items written: %s", excluded)
+	}
+	if row := titled(t, excluded, "Old move"); row.Has("state") || row.Has("closed") {
+		t.Fatalf("carried container closed: %s", excluded)
+	}
+
+	// A later import of the whole file fills the container in and closes it.
+	_, _, partly := applied(t, source, Options{}, libraryFixture, Selection{Refs: []string{"3"}})
+	lib := libraryOf(t, partly)
+	if row := titled(t, partly, "Old move"); row.Has("state") {
+		t.Fatalf("carried project closed: %s", partly)
+	}
+	_, whole := builtAgain(t, planned(t, source, Options{}, lib, Selection{}), lib, Selection{})
+	if row := titled(t, whole, "Old move"); row.String("state") != "DONE" || row.String("closed") != "2025-04-02" {
+		t.Fatalf("fill did not close the project: %s", whole)
+	}
+
+	for _, bad := range []string{
+		`{"kind":"project","title":"P","completed":true,"cancelled":true}`,
+		`{"kind":"project","title":"P","children":[{"kind":"heading","title":"H","completed":true}]}`,
+		`{"kind":"area","title":"A","cancelled":true}`,
+		`{"kind":"area","title":"A","completed_at":"2025-01-01"}`,
+		`{"kind":"project","title":"P","completed_at":"2025-01-01"}`,
+	} {
+		if _, refusal := Preview([]byte(`{"format":"tasks-import/1","items":[`+bad+`]}`), Options{}, testEnv, Library{}); refusal == nil {
+			t.Errorf("%s accepted", bad)
+		}
+	}
+}

@@ -162,6 +162,10 @@ func (p *Plan) Build(selection Selection, live []record.Record, mint func() stri
 			reasons[index] = ActionFill
 		case item.project && current.duplicate:
 			reasons[index] = SkipMerged
+		case item.project && (item.completed || item.cancelled) && selection.Completed == "exclude":
+			// Not created as itself; open work beneath it is carried under
+			// an open container, as for any parent that is not imported.
+			reasons[index] = SkipCompleted
 		case item.project:
 		case (item.completed || item.cancelled) && selection.Completed == "exclude":
 			reasons[index] = SkipCompleted
@@ -444,6 +448,12 @@ func (p *Plan) record(current *entry, id, parentID string) record.Record {
 		if len(item.notes) > 0 {
 			row.SetString("body", strings.Join(item.notes, "\n"))
 		}
+		// A finished project is stamped as `project complete` or `project
+		// drop` stamps it. Its tasks carry their own states.
+		if item.completed || item.cancelled {
+			row.SetString("state", p.state(current))
+			row.SetString("closed", p.closed(item))
+		}
 		return row
 	}
 	row.SetString("type", "task")
@@ -718,6 +728,17 @@ func (p *Plan) fillProject(current *entry, existing record.Record) *fill {
 		out.row.SetString("body", own)
 		if wanted != "" && wanted != own {
 			out.keep("notes", wanted, "the project was given notes of its own "+sinceBroughtAlong)
+		}
+	}
+	// A container is created open. A finished project closes it, unless a
+	// person closed it already, which is their decision.
+	if item.completed || item.cancelled {
+		if existing.Truthy("state") || existing.Truthy("closed") {
+			out.keep("state", p.state(current), "the project was closed "+sinceBroughtAlong)
+		} else {
+			out.row.SetString("state", p.state(current))
+			out.row.SetString("closed", p.closed(item))
+			out.sets = append([]string{"state"}, out.sets...)
 		}
 	}
 	return out

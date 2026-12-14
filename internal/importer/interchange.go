@@ -551,9 +551,15 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 		item.area = raw.Kind == "area"
 		item.heading = raw.Kind == "heading"
 		if raw.URL != "" || len(raw.Links) > 0 || raw.List != "" || raw.Priority != nil || raw.Flagged ||
-			len(raw.Tags) > 0 || raw.Start != nil || raw.Due != nil || raw.Completed || raw.CompletedAt != "" || raw.Cancelled || raw.Someday || raw.Unfiled ||
+			len(raw.Tags) > 0 || raw.Start != nil || raw.Due != nil || raw.Someday || raw.Unfiled ||
 			raw.Location != "" || len(raw.Recurrence) > 0 || len(raw.Alarms) > 0 || len(raw.Checklist) > 0 {
-			return fail("a project, heading or area carries only id, title, notes, created_at, modified_at and children")
+			return fail("a project, heading or area carries only id, title, notes, created_at, modified_at and children, and a project may be completed or cancelled")
+		}
+		// A finished project (Things' Logbook) closes like `project complete`
+		// or `project drop`: the section is stamped. A heading or an area is
+		// never closed on its own.
+		if raw.Kind != "project" && (raw.Completed || raw.CompletedAt != "" || raw.Cancelled) {
+			return fail("only a task or a project can be completed or cancelled")
 		}
 	default:
 		return fail("kind must be \"task\", \"project\", \"heading\" or \"area\"")
@@ -583,6 +589,9 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 		if refusal := p.interchangeFields(item, raw, path); refusal != nil {
 			return nil, refusal
 		}
+	}
+	if refusal := p.interchangeClose(item, raw, path); refusal != nil {
+		return nil, refusal
 	}
 	// The checklist is the task's own (ADR 0018), not subtasks.
 	for index, entry := range raw.Checklist {
@@ -661,6 +670,34 @@ func (p *parser) skipEmpty(path string) {
 	}
 }
 
+// interchangeClose reads completed, cancelled and completed_at, for a task
+// or a project.
+func (p *parser) interchangeClose(item *node, raw xItem, path string) *Refusal {
+	fail := func(format string, args ...any) *Refusal {
+		return refuse(RefusalMalformed, path+": "+format, args...)
+	}
+	if raw.Completed && raw.Cancelled {
+		return fail("an item is completed or cancelled, not both")
+	}
+	item.completed = raw.Completed
+	item.cancelled = raw.Cancelled
+	if raw.CompletedAt != "" {
+		if !raw.Completed && !raw.Cancelled {
+			return fail("completed_at needs completed or cancelled to be true")
+		}
+		if date, ok := temporal.ParseDate(raw.CompletedAt); ok {
+			p.closeOn(item, "completed_at", raw.CompletedAt, date.ISO())
+		} else if instant, err := time.Parse(time.RFC3339, raw.CompletedAt); err == nil {
+			p.closeOn(item, "completed_at", raw.CompletedAt, p.instantDate(instant))
+		} else {
+			return fail("completed_at must be an RFC 3339 timestamp or a YYYY-MM-DD date")
+		}
+	} else if raw.Completed || raw.Cancelled {
+		item.warn(WarnCompletionDate, "completed_at", "", "the source does not say when this was closed; it is closed as of today")
+	}
+	return nil
+}
+
 func (p *parser) interchangeFields(item *node, raw xItem, path string) *Refusal {
 	fail := func(format string, args ...any) *Refusal {
 		return refuse(RefusalMalformed, path+": "+format, args...)
@@ -709,30 +746,11 @@ func (p *parser) interchangeFields(item *node, raw xItem, path string) *Refusal 
 			item.due = when
 		}
 	}
-	if raw.Completed && raw.Cancelled {
-		return fail("an item is completed or cancelled, not both")
-	}
 	if raw.Someday && (raw.Completed || raw.Cancelled) {
 		return fail("someday is for open items")
 	}
-	item.completed = raw.Completed
-	item.cancelled = raw.Cancelled
 	item.someday = raw.Someday
 	item.unfiled = raw.Unfiled
-	if raw.CompletedAt != "" {
-		if !raw.Completed && !raw.Cancelled {
-			return fail("completed_at needs completed or cancelled to be true")
-		}
-		if date, ok := temporal.ParseDate(raw.CompletedAt); ok {
-			p.closeOn(item, "completed_at", raw.CompletedAt, date.ISO())
-		} else if instant, err := time.Parse(time.RFC3339, raw.CompletedAt); err == nil {
-			p.closeOn(item, "completed_at", raw.CompletedAt, p.instantDate(instant))
-		} else {
-			return fail("completed_at must be an RFC 3339 timestamp or a YYYY-MM-DD date")
-		}
-	} else if raw.Completed || raw.Cancelled {
-		item.warn(WarnCompletionDate, "completed_at", "", "the source does not say when this was closed; it is closed as of today")
-	}
 	if raw.URL != "" {
 		item.addLink("url", raw.URL, "")
 	}

@@ -725,7 +725,7 @@ at most 1,000 entries and one rule object at most 4,096 bytes.
 | Member | Type | Maps to |
 | --- | --- | --- |
 | `title` | string | title. An item whose title is missing or blank is imported as "Untitled" and says so (`untitled`); one with nothing else in it either is left out (`empty_item_skipped`) |
-| `kind` | `"task"` (default), `"project"`, `"heading"` or `"area"` | a project carries only `id`, `title`, `notes`, `created_at`, `modified_at` and `children`; a heading carries the same, belongs inside a project, and becomes a section there holding its children; an area carries the same, is top-level only, and becomes an area (a top-level section) or joins the one of that name, with its tasks in it and any project in it as a list inside the area |
+| `kind` | `"task"` (default), `"project"`, `"heading"` or `"area"` | a project carries only `id`, `title`, `notes`, `created_at`, `modified_at`, `children` and the closing members `completed`, `cancelled` and `completed_at`; a heading carries the same, belongs inside a project, and becomes a section there holding its children; an area carries the same, is top-level only, and becomes an area (a top-level section) or joins the one of that name, with its tasks in it and any project in it as a list inside the area |
 | `id` | string | the source identifier. Use an id that is stable in the source, such as EventKit's `calendarItemExternalIdentifier` |
 | `notes` | string | notes |
 | `url` | string | a link when http or https; otherwise text in the notes |
@@ -735,9 +735,9 @@ at most 1,000 entries and one rule object at most 4,096 bytes.
 | `tags` | array of strings | tags. A leading `@` is kept as a context |
 | `start` | date object | start date |
 | `due` | date object | deadline |
-| `completed` | boolean | DONE |
+| `completed` | boolean | DONE. On a project, the project is finished: its section is stamped DONE on `completed_at`'s day, as `project complete` does, and its tasks keep their own states |
 | `completed_at` | RFC 3339 timestamp or `YYYY-MM-DD` | the day it was closed. Needs `completed` or `cancelled` |
-| `cancelled` | boolean | CANCELLED, on `completed_at`'s day. Not with `completed`; not on a project |
+| `cancelled` | boolean | CANCELLED, on `completed_at`'s day; on a project, the section is stamped CANCELLED as `project drop` does. Not with `completed`; not on a heading or an area |
 | `unfiled` | boolean | a top-level task filed at the library root as TODO instead of Inbox, as Things' Anytime or Someday to-dos with no area. Not with `list` |
 | `someday` | boolean | On Hold (the `defer` marker) for an open task, as Things' Someday. Not with `completed` or `cancelled`; not on a project |
 | `recurrence` | array of rule objects | a repeat, where exact, counted from `due` when the item has one and from `start` otherwise. More than one rule is a loss |

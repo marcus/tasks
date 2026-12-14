@@ -857,6 +857,10 @@ func (p *Plan) view(current *entry, kind string) Item {
 		view.Warnings = []Warning{}
 	}
 	if item.project {
+		if item.completed || item.cancelled {
+			state, closed := p.state(current), p.closed(item)
+			view.State, view.Completed, view.Closed = &state, true, &closed
+		}
 		return view
 	}
 	state := p.state(current)
