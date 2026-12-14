@@ -541,6 +541,12 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 		if raw.Kind == "area" && !top {
 			return fail("an area is a top-level item")
 		}
+		if raw.Kind == "area" {
+			switch normalTitle(raw.Title) {
+			case "inbox", "projects", "next", "next actions", "waiting", "waiting for", "someday", "someday / maybe", "someday/maybe":
+				return fail("an area can't be called %q: that name is one of the built-in lists", strings.TrimSpace(raw.Title))
+			}
+		}
 		item.project = true
 		item.area = raw.Kind == "area"
 		item.heading = raw.Kind == "heading"

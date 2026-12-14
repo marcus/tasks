@@ -60,3 +60,18 @@ func TestCLIChecklistVerbsAndMigration(t *testing.T) {
 		t.Fatal("an empty checklist must leave no field")
 	}
 }
+
+// Review qc_882ba8c8 finding 4: previewing a file that names one area twice
+// shows the join instead of crashing.
+func TestCLIImportPreviewOfARepeatedArea(t *testing.T) {
+	dir := seedStore(t, `{"type":"meta","version":2}
+{"type":"section","id":"aaaa0001","title":"Inbox"}
+`)
+	file := filepath.Join(t.TempDir(), "areas.json")
+	if err := os.WriteFile(file, []byte(`{"format":"tasks-import/1","items":[{"kind":"area","title":"Home"},{"kind":"area","title":"Home","children":[{"title":"x"}]}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if result := runCLI(t, dir, "import", "preview", file); result.status != 0 || !strings.Contains(result.stdout, "joins 1 above") {
+		t.Fatalf("preview: %#v", result)
+	}
+}

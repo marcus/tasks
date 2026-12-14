@@ -80,7 +80,9 @@ func sound(t testing.TB, source []byte, options Options) {
 					t.Fatalf("item %s was previewed as skipped and written", item.Ref)
 				}
 			case ActionCreate, ActionCarry:
-				if !wrote || created.Carried != (item.Outcome.Action == ActionCarry) || created.Detached != item.Outcome.Detached || item.Outcome.Under == nil {
+				// Under is nil only for a root creation (an area or unfiled task).
+				if !wrote || created.Carried != (item.Outcome.Action == ActionCarry) || created.Detached != item.Outcome.Detached ||
+					(item.Outcome.Under == nil) != (created.ParentID == "") {
 					t.Fatalf("item %s: previewed %+v, built %+v", item.Ref, item.Outcome, created)
 				}
 			default:
@@ -109,7 +111,10 @@ func sound(t testing.TB, source []byte, options Options) {
 				}
 			}
 			for _, tag := range record.DecodeStrings(mustGet(row, "tags")) {
-				if strings.IndexFunc(tag, func(char rune) bool { return unicode.IsControl(char) || unicode.IsSpace(char) || Hidden(char) }) >= 0 || tag == "" || tag == deferTag {
+				// The On Hold marker is stored only for a Someday item (its own
+				// tag "defer" is still dropped as reserved).
+				if strings.IndexFunc(tag, func(char rune) bool { return unicode.IsControl(char) || unicode.IsSpace(char) || Hidden(char) }) >= 0 || tag == "" ||
+					(tag == deferTag && !strings.Contains(string(source), `"someday":true`)) {
 					t.Fatalf("a bad tag was stored: %q", tag)
 				}
 			}

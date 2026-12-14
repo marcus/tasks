@@ -149,7 +149,7 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"  link rm      <ref> <n|url>             remove a formal link (n is formal-only)" + "\n" +
 	"  link set     <ref> <n> --label TEXT     rename a formal link (n is formal-only)" + "\n" +
 	"  note         <ref> \"text\"        append a body line (incl. PROPOSED)" + "\n" +
-	"  checklist    <ref> [add \"text\" [--note \"text\"] | heading \"text\" | check|uncheck|remove <n>" + "\n" +
+	"  checklist    <ref> [add \"text\" [--note \"text\"] | heading \"text\" | check|uncheck|cancel|uncancel|remove <n>" + "\n" +
 	"                     | --set-json '[...]']   the task's checklist, numbered from 1" + "\n" +
 	"  migrate checklists   move \"- [ ]\" note lines into checklists (once; undoable)" + "\n" +
 	"  move         <ref> \"Section\"     relocate the subtree under a heading" + "\n" +

@@ -282,7 +282,7 @@ func (p *Plan) Build(selection Selection, live []record.Record, mint func() stri
 		}
 		// An unfiled top-level task (Things' Anytime or Someday with no area)
 		// belongs at the library root, not in Inbox (daymark GH #6).
-		root := parentID == "" && current.parent == nil && (item.unfiled || item.area)
+		root := parentID == "" && current.parent == nil && (item.unfiled || item.area) && p.rootAllowed
 		if parentID == "" && !root {
 			switch {
 			case item.project && p.projects != "":
@@ -456,10 +456,7 @@ func (p *Plan) record(current *entry, id, parentID string) record.Record {
 		row.SetString("priority", item.priority)
 	}
 	row.SetString("title", item.title)
-	tags := item.tags
-	if item.someday {
-		tags = append(append([]string{}, tags...), deferTag)
-	}
+	tags := item.effectiveTags()
 	if len(tags) > 0 {
 		row.Set("tags", record.RawStrings(tags))
 	}
@@ -582,14 +579,14 @@ func (p *Plan) fillTask(current *entry, existing record.Record) *fill {
 			out.keep("priority", item.priority, "the task was given priority "+held+" "+sinceBroughtAlong)
 		}
 	}
-	if len(item.tags) > 0 {
+	if tags := item.effectiveTags(); len(tags) > 0 {
 		held, _ := existing.Get("tags")
 		switch {
 		case record.Absent(held):
-			row.Set("tags", record.RawStrings(item.tags))
+			row.Set("tags", record.RawStrings(tags))
 			out.set("tags")
-		case string(held) != string(record.RawStrings(item.tags)):
-			out.keep("tags", strings.Join(item.tags, " "), "the task was given tags of its own "+sinceBroughtAlong)
+		case string(held) != string(record.RawStrings(tags)):
+			out.keep("tags", strings.Join(tags, " "), "the task was given tags of its own "+sinceBroughtAlong)
 		}
 	}
 	// A repeat is counted from the task's dates, so the file's repeat is
@@ -759,4 +756,18 @@ func (c Created) MarshalJSON() ([]byte, error) {
 		plain
 		ParentID *string `json:"parent_id"`
 	}{plain(c), parent})
+}
+
+// effectiveTags are the tags an item is written with: its own, plus the On
+// Hold marker for a Someday item. Preview, creation and fill all use them.
+func (n *node) effectiveTags() []string {
+	if !n.someday {
+		return n.tags
+	}
+	for _, tag := range n.tags {
+		if tag == deferTag {
+			return n.tags
+		}
+	}
+	return append(append([]string{}, n.tags...), deferTag)
 }

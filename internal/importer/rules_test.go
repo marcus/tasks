@@ -526,3 +526,50 @@ func TestInterchangeReviewEdges(t *testing.T) {
 		t.Fatalf("two areas: %s", written)
 	}
 }
+
+// Review qc_882ba8c8 findings 1-3: root placement keeps its own namespace,
+// yields to a chosen destination, and keys its own source ids.
+func TestRootPlacementEdges(t *testing.T) {
+	// 1: an area and a project called Home are two sections.
+	plan := mustPreview(t, []byte(`{"format":"tasks-import/1","items":[{"kind":"area","title":"Home","children":[{"title":"a"}]},{"kind":"project","title":"Home","children":[{"title":"b"}]}]}`), Options{}, Library{})
+	_, written := built(t, plan, Library{}, Selection{})
+	if strings.Count(written, `"title":"Home"`) != 2 || titled(t, written, "a").String("parent") == titled(t, written, "b").String("parent") {
+		t.Fatalf("area and project merged: %s", written)
+	}
+	if _, refusal := Preview([]byte(`{"format":"tasks-import/1","items":[{"kind":"area","title":"Inbox"}]}`), Options{}, testEnv, Library{}); refusal == nil {
+		t.Fatal("an area called Inbox was accepted")
+	}
+	// 2: with a chosen destination, an unfiled task goes there.
+	lib := libraryOf(t, `{"type":"meta","version":2}
+{"type":"section","id":"aaaa0001","title":"Inbox"}
+{"type":"section","id":"aaaa0002","title":"Staging"}
+`)
+	into := mustPreview(t, []byte(`{"format":"tasks-import/1","items":[{"title":"Loose","unfiled":true}]}`), Options{Into: "aaaa0002"}, lib)
+	_, staged := built(t, into, lib, Selection{})
+	if titled(t, staged, "Loose").String("parent") != "aaaa0002" {
+		t.Fatalf("--into ignored: %s", staged)
+	}
+	// 3: an unfiled task is not a duplicate of an earlier Inbox import of one name.
+	first := mustPreview(t, []byte(`{"format":"tasks-import/1","items":[{"title":"Call"}]}`), Options{}, Library{})
+	_, once := built(t, first, Library{}, Selection{})
+	again := mustPreview(t, []byte(`{"format":"tasks-import/1","items":[{"title":"Call","unfiled":true}]}`), Options{}, libraryOf(t, once))
+	if again.Proposal.Items[0].Duplicate != nil {
+		t.Fatalf("unfiled matched the Inbox task: %+v", again.Proposal.Items[0].Duplicate)
+	}
+}
+
+// Review qc_882ba8c8 finding 5: Someday shows in the preview and survives a
+// later import filling a carried parent.
+func TestSomedayInPreviewAndFill(t *testing.T) {
+	source := []byte(`{"format":"tasks-import/1","items":[{"id":"p","title":"Later","someday":true,"children":[{"id":"c","title":"Step"}]}]}`)
+	plan := mustPreview(t, source, Options{}, Library{})
+	if strings.Join(plan.Proposal.Items[0].Tags, ",") != "defer" {
+		t.Fatalf("preview tags: %v", plan.Proposal.Items[0].Tags)
+	}
+	_, _, partly := applied(t, source, Options{}, libraryFixture, Selection{Refs: []string{"2"}})
+	lib := libraryOf(t, partly)
+	_, whole := builtAgain(t, planned(t, source, Options{}, lib, Selection{}), lib, Selection{})
+	if tags, _ := titled(t, whole, "Later").Get("tags"); !strings.Contains(string(tags), "defer") {
+		t.Fatalf("fill lost someday: %s", whole)
+	}
+}

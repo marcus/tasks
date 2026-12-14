@@ -135,8 +135,8 @@ type id parent state priority title tags scheduled scheduled_time deadline deadl
   means not delegated. See [Delegation](#delegation).
 - **`checklist`** — optional ordered array of checklist items
   ([ADR 0018](adr/0018-structured-checklists.md)): an entry
-  `{"title": "...", "done": true, "note": "..."}` (`done` and `note`
-  optional) or a heading `{"heading": "..."}` that groups the entries after
+  `{"title": "...", "done": true, "note": "..."}` (`done`, `cancelled` and
+  `note` optional; `cancelled` means dropped, never with `done`) or a heading `{"heading": "..."}` that groups the entries after
   it. Absent when empty; never on a section. Unknown keys inside an item are
   warnings and kept on write. `tasks migrate checklists` moves legacy
   `- [ ]`/`- [x]` body lines here (clients run it once per device); after

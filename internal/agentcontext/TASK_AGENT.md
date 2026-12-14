@@ -156,7 +156,8 @@ task merely because it also contains task text.
   - edit tags:        `tasks tag "<ref>" +tag -tag @ctx -@ctx`
   - add a note:       `tasks note "<ref>" "<text>"`
   - checklist:        `tasks checklist "<ref>"` lists it; `add "<text>"`,
-                      `heading "<text>"`, `check <n>`, `uncheck <n>`, `remove <n>`
+                      `heading "<text>"`, `check <n>`, `uncheck <n>`, `cancel <n>` (dropped,
+                      not done), `uncancel <n>`, `remove <n>`
                       change it. Never write `- [ ]` lines into notes: a
                       checklist is its own field.
   - add a formal link:`tasks link add "<ref>" <url> [--label "description"]`

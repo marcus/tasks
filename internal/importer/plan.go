@@ -299,13 +299,16 @@ type entry struct {
 
 // Plan is a proposal plus what Build needs to turn it into records.
 type Plan struct {
-	Proposal Proposal
-	entries  []*entry
-	env      Environment
-	format   string
-	tasks    string // id of the tasks destination, "" when it must be created
-	projects string
-	inbox    bool // the tasks destination is the Inbox
+	// rootAllowed: areas and unfiled tasks go to the library root (only when
+	// the import has no chosen destination).
+	rootAllowed bool
+	Proposal    Proposal
+	entries     []*entry
+	env         Environment
+	format      string
+	tasks       string // id of the tasks destination, "" when it must be created
+	projects    string
+	inbox       bool // the tasks destination is the Inbox
 }
 
 // The source line of a task, and the line a project that was brought along
@@ -478,6 +481,7 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 		return Place{ID: &id, Title: index.byID[id].String("title"), Exists: true}
 	}
 	destinationKey := "default"
+	plan.rootAllowed = options.Into == ""
 	if options.Into == "" {
 		plan.tasks, plan.projects = index.topSection("Inbox"), index.topSection("Projects")
 		destination.Tasks, destination.Projects = place(plan.tasks, "Inbox"), place(plan.projects, "Projects")
@@ -546,13 +550,16 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 			here := append(append([]string{}, path...), title)
 			view := plan.view(current, kind)
 
+			// Areas and unfiled tasks go to the library root, but only when
+			// the import has no chosen destination; with --into they go there.
+			rooted := parent == nil && (item.area || item.unfiled) && plan.rootAllowed
 			// The library parent this item would sit under, when its own
 			// parent already exists there.
 			under, known := "", true
 			switch {
 			case parent != nil:
 				under, known = parent.host, parent.host != ""
-			case item.area || item.unfiled:
+			case rooted:
 				// Areas and unfiled tasks sit at the library root, so a
 				// namesake there is the one they join or duplicate.
 				under, known = "", true
@@ -566,6 +573,12 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 				recordKind = "section"
 			}
 			key := recordKind + "\x00" + title
+			// An area and a project of one name are two things: they land in
+			// different places (the root and Projects).
+			siblingKey := key
+			if rooted {
+				siblingKey = "root\x00" + key
+			}
 			// Siblings are the items under one project, and a project that
 			// repeats an earlier one of the file is that project: what is
 			// under either is under the same one.
@@ -580,9 +593,17 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 				} else {
 					// The trail is kept as its digest: a title may be as long
 					// as the file, and the trail repeats every title above it.
+					// A root task is keyed by the root, so it never matches an
+					// Inbox namesake from an earlier import; every other key
+					// is exactly what it was.
+					dk := destinationKey
 					trail := hashKey(here...)
+					if rooted {
+						dk = "root"
+						trail = hashKey(append([]string{dk}, here...)...)
+					}
 					occurrences[trail]++
-					current.sourceKey = hashKey(append([]string{doc.format, "path", destinationKey}, append(here, strconv.Itoa(occurrences[trail]))...)...)
+					current.sourceKey = hashKey(append([]string{doc.format, "path", dk}, append(here, strconv.Itoa(occurrences[trail]))...)...)
 				}
 				sourceID := doc.format + ":" + current.sourceKey
 				view.SourceID = &sourceID
@@ -642,11 +663,11 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 				current.twin = nativeSeen[item.nativeID]
 				current.host = current.twin.host
 				view.Duplicate = &Duplicate{Of: "file", Reason: "source_id", MatchedRef: &current.twin.ref}
-			case item.project && siblings[family][key] != nil:
+			case item.project && siblings[family][siblingKey] != nil:
 				// Two projects of one name under one parent are one project.
 				// Two tasks of one title are usually two tasks, so a task
 				// is a copy only of a library task or of its own source id.
-				current.twin = siblings[family][key]
+				current.twin = siblings[family][siblingKey]
 				current.host = current.twin.host
 				view.Duplicate = &Duplicate{Of: "file", Reason: "title", MatchedRef: &current.twin.ref}
 			}
@@ -663,8 +684,8 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 			if siblings[family] == nil {
 				siblings[family] = map[string]*entry{}
 			}
-			if siblings[family][key] == nil {
-				siblings[family][key] = current
+			if siblings[family][siblingKey] == nil {
+				siblings[family][siblingKey] = current
 			}
 			proposal.Items = append(proposal.Items, view)
 			walk(item.children, current, here, taskDepth)
@@ -817,7 +838,7 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 func (p *Plan) view(current *entry, kind string) Item {
 	item := current.node
 	view := Item{
-		Ref: current.ref, Kind: kind, Title: item.title, Tags: item.tags, Notes: strings.Join(item.notes, "\n"),
+		Ref: current.ref, Kind: kind, Title: item.title, Tags: item.effectiveTags(), Notes: strings.Join(item.notes, "\n"),
 		Links: item.links, Checklist: checklist.Encode(item.checklist), Line: item.line, Depth: current.depth, Losses: item.losses, Warnings: item.warnings,
 	}
 	if current.parent != nil {
