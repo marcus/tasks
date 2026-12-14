@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/marcus/tasks/internal/store"
 	"github.com/marcus/tasks/internal/taskquery"
 )
 
@@ -64,14 +65,25 @@ func TestProjectCloseSaysWhyItIsRefused(t *testing.T) {
 	}
 }
 
-// A command that already leads with the store's reason says it once.
+// A command that already leads with the store's reason passes it as the
+// summary, and the refusal says it once, in the prose and in --json. The
+// commands that do this (project rename, move, remove, place) refuse most of
+// these cases before they write, so the adapter is exercised directly.
 func TestARefusalThatLeadsWithItsReasonSaysItOnce(t *testing.T) {
-	dir := seedStore(t, projectRefusalFixture)
-	if set := runCLI(t, dir, "chain", "set", "aa000010", "aa000011"); set.status != 0 {
-		t.Fatalf("chain set = %d %q", set.status, set.stderr)
-	}
-	refused := runCLI(t, dir, "project", "archive", "Garden", "--force")
-	if refused.status == 0 || strings.Count(refused.stderr, "clear task chains") != 1 {
-		t.Errorf("project archive = %d %q, want the reason once", refused.status, refused.stderr)
+	const reason = "only an empty project or area can be removed; move or archive what it holds first"
+	result := store.MutationResult{Status: store.MutationConflict, Errors: []string{reason}}
+	for _, args := range [][]string{{"project", "remove", "Home"}, {"project", "remove", "Home", "--json"}} {
+		stdout, stderr := captureOutput(t, func() int {
+			return mutationResultFailed(result, args, "project remove", reason)
+		})
+		if stdout.status != 1 || strings.TrimSpace(stderr.text) != reason {
+			t.Errorf("%v: stderr = %d %q, want the reason once", args, stdout.status, stderr.text)
+		}
+		if len(args) == 4 {
+			var doc map[string]any
+			if err := json.Unmarshal([]byte(stdout.text), &doc); err != nil || doc["message"] != reason {
+				t.Errorf("%v: --json printed %q (%v), want the reason once as message", args, stdout.text, err)
+			}
+		}
 	}
 }
