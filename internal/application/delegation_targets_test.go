@@ -3,6 +3,7 @@ package application
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 
@@ -101,4 +102,39 @@ func TestApproveAndDelegateThroughTheApplication(t *testing.T) {
 		t.Fatalf("reject with delegate = %q %v", outcome.Status, outcome.Errors)
 	}
 	h.assertChecks()
+}
+
+// Notes on an approval are reject's rationale; an approve-and-delegate must
+// refuse them as an ordinary approval does rather than drop them.
+func TestApproveAndDelegateRefusesNotes(t *testing.T) {
+	h := newHarness(t, harnessOptions{live: fixtureStore +
+		`{"type":"task","id":"aaaa00b1","parent":"aaaa0009","state":"PROPOSED","title":"Proposal one"}
+`})
+	before := h.read()
+	outcome := h.app.DecideProposal(ProposalDecision{ID: "aaaa00b1", Action: ProposalApprove,
+		Notes: []string{"why"}, Delegate: &DelegationIntent{Mode: "research"}}, nil)
+	if outcome.OK() || outcome.FirstError() != "notes are only allowed when rejecting a proposal" {
+		t.Fatalf("notes = %q %v", outcome.Status, outcome.Errors)
+	}
+	if h.read() != before {
+		t.Fatal("a refusal wrote")
+	}
+}
+
+// A history that cannot be read is the store being unavailable, not an agent
+// with no history.
+func TestAgentModeReportsAnUnreadableStore(t *testing.T) {
+	h := newHarness(t, harnessOptions{})
+	if err := os.Remove(h.org); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(h.org, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	outcome := h.app.DelegateTask(DelegationCommand{
+		ID: fixGarden, Kind: "agent", AgentName: "clara", SetAgent: true,
+	}, nil)
+	if outcome.Status == store.MutationInvalid || strings.Contains(outcome.FirstError(), "a mode is required") {
+		t.Fatalf("unreadable store read as no history: %q %v", outcome.Status, outcome.Errors)
+	}
 }

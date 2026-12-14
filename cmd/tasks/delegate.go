@@ -190,9 +190,12 @@ func (s *surfaceContext) delegate(args []string) int {
 		if marker := delegationFields(item.Delegation); marker != nil && marker["kind"] == "agent" {
 			current = marker["mode"]
 		}
-		resolved, message := app.AgentMode(kind, mode, agent, current)
-		if message != "" {
-			return abort(message)
+		resolved, refusal := app.AgentMode(kind, mode, agent, current)
+		if refusal != nil {
+			if refusal.Status == store.MutationInvalid {
+				return abort(refusal.FirstError())
+			}
+			return mutationResultFailed(refusal.MutationResult, args, "delegate", "failed to delegate")
 		}
 		mode = resolved
 	}

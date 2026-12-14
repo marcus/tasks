@@ -152,8 +152,12 @@ func TestAdvertisedCapabilitiesAreReallyRouted(t *testing.T) {
 
 	// Approve and delegate and named agents are proven by reaching their own
 	// validation: a delegate member on approve, and the agent filter.
-	assertError(t, h.json("POST", proposalDecisionsPath,
-		`{"action":"reject","items":[],"delegate":{"mode":"research"}}`, origin), 422, "validation_failed")
+	probe := h.json("POST", proposalDecisionsPath, `{"action":"reject","items":[{"id":"`+fixPlants+
+		`","revision":"`+h.revisionOf(fixPlants)+`"}],"delegate":{"mode":"research"}}`, origin)
+	assertError(t, probe, 422, "validation_failed")
+	if !strings.Contains(string(probe.Body), "is only allowed when action is approve") {
+		t.Errorf("the delegate member was not what refused the probe: %s", probe.Body)
+	}
 	assertError(t, h.get("/api/v1/tasks?scope=agent_ready&agent=%40work"), 422, "validation_failed")
 	assertStatus(t, h.get("/api/v1/tasks?scope=agent_ready&agent=clara"), 200)
 

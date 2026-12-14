@@ -90,9 +90,9 @@ func (a *Application) runDelegation(command DelegationCommand, operation *Operat
 		if marker := a.markerOf(command.ID); marker != nil && marker["kind"] == "agent" {
 			current = marker["mode"]
 		}
-		mode, message := a.agentModeFor(command.Kind, command.Mode, command.normalizedAgent(), command.SetAgent, current)
-		if message != "" {
-			return a.refuse(command, invalid(message))
+		mode, refusal := a.agentModeFor(command.Kind, command.Mode, command.normalizedAgent(), command.SetAgent, current)
+		if refusal != nil {
+			return a.refuse(command, *refusal)
 		}
 		command.Mode = mode
 	}
