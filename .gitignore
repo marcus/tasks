@@ -31,3 +31,6 @@ coverage.out
 
 # graphify knowledge graph cache (rebuilt by clara-home bin/graphify-refresh)
 graphify-out/
+
+# go build at the root writes this; it is never source
+/tasks
