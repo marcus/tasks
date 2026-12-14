@@ -237,10 +237,16 @@ task merely because it also contains task text.
   - complete a project: `tasks project complete "<ref>"`  (closes its whole open subtree)
   - rename a project: `tasks project rename "<ref>" "<new title>"`
   - create an area:   `tasks project create "<title>" --area`
+  - create a project in an area: `tasks project create "<title>" --in-area "<area>"`
+  - put a project in an area: `tasks project place "<ref>" --area "<area>"`
+    (`--no-area` moves it back under Projects; a plain list inside an area
+    becomes a project the same way; `--all-in "<area>" --dry-run` previews
+    doing that for every plain list of the area)
   - reorder:          `tasks project move "<ref>" --before|--after "<ref>"`
                       (siblings only; sets the order people see)
   - remove an EMPTY project or area: `tasks project remove "<ref>"`
-  - archive a project: `tasks project archive "<ref>"`  (add `--force` past open tasks)
+  - archive a project: `tasks project archive "<ref>"`  (add `--force` past open tasks;
+    an area holding projects is refused even with `--force`)
   - delete a task:    `tasks delete "<ref>"`  (hard delete; add `--cascade`
                       if it has subtasks) — usually `cancel`/`archive` is the
                       right call; reach for `delete` only for a true mistake.

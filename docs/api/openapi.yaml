@@ -203,6 +203,7 @@ paths:
                         chains: true
                         flows: true
                         import: true
+                        area_projects: true
                     meta:
                       store_revision: "s1.6f2a9c0b"
         "503":
@@ -2234,6 +2235,12 @@ paths:
         A blank or missing `title` is `422`; a `title` that duplicates an
         existing project or area (case-insensitive — the project candidate set,
         so a duplicate would make later refs ambiguous) is also `422`.
+
+        With `"area_id"` it creates a project inside that area instead: a
+        section marked `"role":"project"`, filed as the area's last child. The
+        area must be a live, open area: an unknown id or a section that is not
+        an area is `422`, a closed area is `409`. `area_id` with
+        `"kind": "area"` is `422`. Requires `capabilities.area_projects`.
       parameters:
         - $ref: "#/components/parameters/ProjectIfMatch"
       requestBody:
@@ -2246,6 +2253,11 @@ paths:
                 summary: Start a fresh project.
                 value:
                   title: "Mid-year Reviews"
+              in_area:
+                summary: Start a project inside an area.
+                value:
+                  title: "Garden"
+                  area_id: "cccc000d"
       responses:
         "201":
           description: The newly created project resource.
@@ -2525,6 +2537,142 @@ paths:
         "503":
           $ref: "#/components/responses/StoreInvalid"
 
+  /projects/{id}/place:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+    post:
+      tags: [projects]
+      operationId: placeProject
+      summary: Place a project inside an area or under the Projects heading.
+      description: |
+        Moves the project, with everything inside it, to the end of an open
+        area (`{"area_id": id}`) or to the end of the Projects heading
+        (`{"area_id": null}`, which creates the heading in the same write when
+        it is missing). The section is marked `"role":"project"` either way and
+        keeps the marker afterwards. The id may also name a plain list directly
+        inside an area: placing it into its own area marks it a project where
+        it stands. The same place is `200` with nothing written. An area, a
+        nested list, a list holding a project, or a closed area is `409`; an
+        unknown area id or a section that is not an area is `422`; a list whose
+        title another project or area has is `422`. An omitted `area_id` is
+        `400`. One undoable write. Requires `capabilities.area_projects`.
+      parameters:
+        - $ref: "#/components/parameters/ProjectIfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlaceProjectRequest" }
+            examples:
+              into_area:
+                summary: Move a project into an area.
+                value:
+                  area_id: "cccc000d"
+              no_area:
+                summary: Move it back under the Projects heading.
+                value:
+                  area_id: null
+      responses:
+        "200":
+          description: The placed project.
+          headers:
+            ETag:
+              description: Current global store revision.
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/Project" }
+                  meta: { $ref: "#/components/schemas/ResponseMeta" }
+        "409":
+          $ref: "#/components/responses/SectionActionRefused"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "403":
+          $ref: "#/components/responses/ForbiddenOrigin"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "412": { $ref: "#/components/responses/StaleProjectRevision" }
+        "428": { $ref: "#/components/responses/ProjectWildcard" }
+        "503":
+          $ref: "#/components/responses/StoreInvalid"
+
+  /projects/{id}/place_all:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+    post:
+      tags: [projects]
+      operationId: placeAllInArea
+      summary: Mark every plain list of an area as a project.
+      description: |
+        Marks every plain list directly inside the open area `{id}` as a
+        project, in place, in one undoable write. With `dry_run` it writes
+        nothing and names the lists it would mark. If any list holds a project
+        or would collide with another project's or area's title, nothing is
+        changed and the `409` names every problem. No lists left is `200` with
+        an empty `placed_ids`. A closed area is `409`; an id that is not an
+        area is `422`. Requires `capabilities.area_projects`.
+      parameters:
+        - $ref: "#/components/parameters/ProjectIfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlaceAllRequest" }
+            examples:
+              preview:
+                value:
+                  dry_run: true
+      responses:
+        "200":
+          description: The lists placed (or that would be).
+          headers:
+            ETag:
+              description: Current global store revision.
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/PlaceAllResult" }
+                  meta: { $ref: "#/components/schemas/ResponseMeta" }
+              examples:
+                placed:
+                  value:
+                    data:
+                      area_id: "cccc000d"
+                      dry_run: false
+                      placed_ids: ["cccc00a2", "cccc00a3"]
+                    meta:
+                      store_revision: "s3.1a2b3c4d"
+        "409":
+          $ref: "#/components/responses/SectionActionRefused"
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "403":
+          $ref: "#/components/responses/ForbiddenOrigin"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "412": { $ref: "#/components/responses/StaleProjectRevision" }
+        "428": { $ref: "#/components/responses/ProjectWildcard" }
+        "503":
+          $ref: "#/components/responses/StoreInvalid"
+
   /projects/{id}/complete:
     parameters:
       - $ref: "#/components/parameters/TaskId"
@@ -2610,7 +2758,8 @@ paths:
         too, so a parked-but-open project also refuses. The request takes no
         body. Any live section the outline shows is accepted. A task or
         unknown id is `404`. The Inbox and "Projects" heading return `409`
-        even with `force=true`. The
+        even with `force=true`, and so does an area that holds any project
+        (the message names them: move them out or archive them first). The
         project resource is gone after this succeeds, so the response is a
         small archive summary rather than a project.
       parameters:
@@ -4534,6 +4683,13 @@ components:
                     type: [string, "null"]
                     description: Null for top level or a fallback heading the preview would create.
                   destination_title: { type: string }
+                  destination_kind:
+                    type: string
+                    description: |
+                      Sections only: what the section lands in (`area`,
+                      `projects_root`, `subsection`, `top_level`, ...). An
+                      archived marked project returns under its area while it
+                      is live and open, else under the Projects heading.
                   fallback: { type: boolean }
                   state: { type: [string, "null"], description: Resulting root state. }
                   descendant_count: { type: integer, minimum: 0 }
@@ -5247,6 +5403,14 @@ components:
             import:
               type: boolean
               description: "`POST /imports/preview` and `POST /imports`."
+            area_projects:
+              type: boolean
+              description: |
+                Projects inside areas: `area_id` on `POST /projects`,
+                `POST /projects/{id}/place` and `POST /projects/{id}/place_all`.
+                A section with `"role":"project"` under an area lists and
+                resolves as a project with that area as `parent_id`. Create or
+                place area projects only when this is true.
 
     ImportRequest:
       type: object
@@ -6266,6 +6430,43 @@ components:
           type: string
           enum: [project, area]
           default: project
+        area_id:
+          type: [string, "null"]
+          pattern: "^[0-9a-f]{8}$"
+          description: An open area to create the project inside. Null or omitted files it under the Projects heading.
+
+    PlaceProjectRequest:
+      type: object
+      description: |
+        Where to place the project: an area id, or null for the Projects
+        heading. The member is required; omitting it is `400`.
+      required: [area_id]
+      additionalProperties: false
+      properties:
+        area_id:
+          type: [string, "null"]
+          pattern: "^[0-9a-f]{8}$"
+
+    PlaceAllRequest:
+      type: object
+      description: "`dry_run: true` reports the lists without writing."
+      additionalProperties: false
+      properties:
+        dry_run:
+          type: boolean
+          default: false
+
+    PlaceAllResult:
+      type: object
+      required: [area_id, dry_run, placed_ids]
+      additionalProperties: false
+      properties:
+        area_id: { $ref: "#/components/schemas/TaskId" }
+        dry_run: { type: boolean }
+        placed_ids:
+          type: array
+          description: The lists marked as projects (or that would be), in file order.
+          items: { $ref: "#/components/schemas/TaskId" }
 
     MoveProjectRequest:
       type: object

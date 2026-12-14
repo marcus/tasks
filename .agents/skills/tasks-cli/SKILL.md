@@ -35,8 +35,12 @@ tasks project complete "<ref>" # close tasks + stamp DONE
 tasks project drop "<ref>"    # cancel tasks + stamp CANCELLED (alias: cancel)
 tasks project reopen "<ref>"  # clear stamps
 tasks project create "<title>" --area   # new top-level area
+tasks project create "<title>" --in-area "<area>"   # new project inside an area
+tasks project place "<ref>" --area "<area>"   # move a project into an area (or --no-area: back under Projects)
+tasks project place --all-in "<area>" --dry-run   # preview making every plain list of an area a project; drop --dry-run to apply
 tasks project move "<ref>" --before "<ref>"   # reorder among siblings (or --after)
 tasks project remove "<ref>"  # delete an EMPTY project or area
+# An area holding projects never archives (even --force): place or archive its projects first.
 ```
 
 Quadrants are computed, not stored: **important** = priority `A`/`B` or the

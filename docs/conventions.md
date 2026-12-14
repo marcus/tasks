@@ -43,7 +43,7 @@ One record per line. Records serialize with a fixed key order (nil/empty fields
 are omitted), so a single field change is a one-line diff:
 
 ```
-type id parent state priority title tags scheduled scheduled_time deadline deadline_time recur lead lead_skip delegation chain flow flow_origin weather_hold closed rejected archived archived_parent links checklist body
+type id parent role state priority title tags scheduled scheduled_time deadline deadline_time recur lead lead_skip delegation chain flow flow_origin weather_hold closed rejected archived archived_parent links checklist body
 ```
 
 ```json
@@ -74,6 +74,8 @@ type id parent state priority title tags scheduled scheduled_time deadline deadl
 - **`parent`** — the id of the containing section or task. Absent on top-level
   sections. Children are ordinary records that name their parent, so a project
   is a section (or task) with child records pointing at it.
+- **`role`** — `"project"` on a section that is a project by its own marker
+  (sections only). See [Sections and their lifecycle](#sections-and-their-lifecycle).
 - **`state`** — one of the seven states above (tasks only).
 - **`priority`** — `"A"` / `"B"` / `"C"`, optional. Ranks within a list.
 - **`title`** — short; starts with a verb for actions.
@@ -416,6 +418,39 @@ with sub-action children (child records naming the project as their `parent`):
 
 GTD rule of thumb: every active project should have at least one `NEXT` action, or
 it's stalled.
+
+### Sections and their lifecycle
+
+What a section is follows from its title, its parent and its `role` marker,
+decided in one place (`internal/outline`) for every reader and writer:
+
+- **Top-level sections.** The first one titled `Projects` is the **Projects
+  heading**; `Inbox` is the Inbox; `Next Actions`, `Waiting For`,
+  `Someday / Maybe` (and their short forms) are saved lists; every other
+  top-level section is an **area**, an ongoing responsibility.
+- **Projects.** A child of the Projects heading is a project, with or without a
+  marker. A child of an area is a project when it carries `"role":"project"`;
+  an unmarked one is a plain list inside the area. Anything nested deeper is a
+  sub-list. Projects do not nest.
+- **The marker is sticky.** A section gains `"role":"project"` when it first
+  needs explicit identity: created in an area (`project create --in-area`),
+  placed (`project place`), or imported as `kind: "project"` where a project
+  lives. No move, placement, archive, restore or merge removes it; a marked
+  project moved back under Projects keeps it. An older build keeps the key on
+  write and shows an area project as a list inside its area.
+- **Titles.** Projects (wherever they live) and areas share one namespace:
+  titles are unique across the library, case-insensitive.
+- **Areas.** An area is never completed or cancelled. Archiving one that holds
+  any project is refused, with `--force` too; move the projects out or archive
+  them first. A closed area (older data) still shows its projects but takes no
+  new ones.
+- **Renames.** Renaming a top-level section to `Projects` is refused while no
+  Projects heading exists and it has children; renaming one that holds projects
+  to a saved-list title is refused.
+- **Restore.** An archived marked project returns under its area when that area
+  is live and open, otherwise under the Projects heading.
+- **Merge.** Both sides moving one section to different parents is a conflict
+  for a person; a side deleting `role` loses to one keeping it.
 
 ## Weekly review
 
