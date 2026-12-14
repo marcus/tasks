@@ -4,7 +4,16 @@ import (
 	"strings"
 
 	"github.com/marcus/tasks/internal/store"
+	"github.com/marcus/tasks/internal/taskquery"
 )
+
+func entryMessages(entries []store.Entry) []string {
+	messages := []string{}
+	for _, entry := range entries {
+		messages = append(messages, entry.Message)
+	}
+	return messages
+}
 
 // AreaProjectWriter creates projects inside areas and places projects between
 // areas and the Projects heading (daymark GH #6). Every rule is decided by the
@@ -71,17 +80,33 @@ func (a *Application) PlaceAllInArea(areaID string, preview bool, operation *Ope
 	if !preview {
 		return Outcome{MutationResult: writer.PlaceAllInAreaAt(areaID, operation.expectedProjectRevision())}
 	}
-	queries, err := a.Queries(false, operation)
-	if err != nil {
-		return Outcome{MutationResult: store.MutationResult{
-			Status: store.MutationUnavailable, Errors: []string{store.UnavailableMessage(err)},
-		}}
+	// The preview carries the revision of the one checked snapshot it read,
+	// and a pinned caller's revision is checked against that snapshot, so a
+	// preview can never be stamped with a later file it did not describe.
+	type planned struct {
+		ids     []string
+		refusal *store.MutationResult
 	}
-	ids, planRefusal := store.PlanPlaceAll(queries.Snapshot().LiveRecords(), areaID)
-	if planRefusal != nil {
-		return Outcome{MutationResult: *planRefusal}
+	read := checkedQuery(a, operation, func(queries *taskquery.Queries) (planned, bool) {
+		ids, refusal := store.PlanPlaceAll(queries.Snapshot().LiveRecords(), areaID)
+		return planned{ids: ids, refusal: refusal}, true
+	})
+	if !read.OK() {
+		status := store.MutationUnavailable
+		if read.Status == ReadStoreInvalid {
+			status = store.MutationStoreInvalid
+		}
+		return Outcome{MutationResult: store.MutationResult{Status: status, Errors: entryMessages(read.Errors)}}
 	}
-	return Outcome{MutationResult: store.MutationResult{Status: store.MutationOK, TouchedIDs: ids}}
+	if expected := operation.expectedProjectRevision(); expected != "" && expected != read.StoreRevision {
+		return Outcome{MutationResult: store.MutationResult{Status: store.MutationStale}}
+	}
+	if read.Data.refusal != nil {
+		return Outcome{MutationResult: *read.Data.refusal}
+	}
+	return Outcome{MutationResult: store.MutationResult{
+		Status: store.MutationOK, TouchedIDs: read.Data.ids, StoreRevision: read.StoreRevision,
+	}}
 }
 
 // ArchiveBlocked is why a section's archive is refused whatever the force: an

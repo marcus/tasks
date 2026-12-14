@@ -49,7 +49,8 @@ func (s *Store) sectionWrite(expected string, body func(records []record.Record)
 			return nil
 		}
 		if next == nil {
-			result = MutationResult{Status: MutationNoChange}
+			// Nothing written: the revision is the one the decision read.
+			result = MutationResult{Status: MutationNoChange, StoreRevision: revisionOfSnapshot(before)}
 			return nil
 		}
 		if _, err := record.Dump(next); err != nil {

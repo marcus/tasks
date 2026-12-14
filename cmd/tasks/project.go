@@ -924,6 +924,9 @@ func (s *surfaceContext) projectPlaceAll(args []string, areaRef string, dryRun, 
 		w.BeginObject()
 		w.KeyStr("area_id", area.ID)
 		w.KeyBool("dry_run", dryRun)
+		if outcome.StoreRevision != "" {
+			w.KeyStr("store_revision", outcome.StoreRevision)
+		}
 		w.Key("placed")
 		w.BeginArray()
 		for _, id := range ids {

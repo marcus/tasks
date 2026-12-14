@@ -99,3 +99,27 @@ func TestPlaceAllInAreaOverHTTP(t *testing.T) {
 	}
 	assertStatus(t, h.json("POST", "/api/v1/projects/aaaa0007/place_all", `{}`, nil), 422)
 }
+
+// Review of area-projects, P2: the place_all preview answers with the
+// revision of the snapshot it listed, and a pinned request whose revision
+// is not that snapshot's is stale, never stamped with a later file.
+func TestPlaceAllPreviewCarriesItsOwnRevision(t *testing.T) {
+	const tree = `{"type":"meta","version":2}
+{"type":"section","id":"aaaa0005","title":"Home"}
+{"type":"section","id":"aaaa0007","parent":"aaaa0005","title":"Garden"}
+`
+	h := newHarnessWith(t, tree, "", "")
+	revision := h.storeRevision()
+	preview := h.json("POST", "/api/v1/projects/aaaa0005/place_all", `{"dry_run":true}`, h.withIfMatch(etag(revision)))
+	assertStatus(t, preview, 200)
+	if got := preview.dig("meta", "store_revision"); got != revision || preview.Header.Get("ETag") != etag(revision) {
+		t.Fatalf("preview revision %v, etag %q, want %q", got, preview.Header.Get("ETag"), revision)
+	}
+	// Another list appears; applying with the preview's revision is stale.
+	other := h.json("POST", "/api/v1/projects", `{"title":"Office","kind":"area"}`, nil)
+	assertStatus(t, other, 201)
+	assertError(t, h.json("POST", "/api/v1/projects/aaaa0005/place_all", `{}`, h.withIfMatch(etag(revision))), 412, "stale_revision")
+	if h.recordFor("Garden")["role"] != nil {
+		t.Fatal("a stale apply wrote")
+	}
+}
