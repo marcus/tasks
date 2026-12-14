@@ -985,7 +985,11 @@ func buildProjects(request BuildRequest) []Row {
 		for _, project := range members {
 			project := project
 			anchors := query.SortNodes(anchorsForProject(request, project))
-			if len(anchors) == 0 && !project.HasClosed {
+			// An area's own body stops at its projects, so an area whose work
+			// is all inside them has no anchors. It is live when one of them
+			// is: it keeps a row the reader can select, open and act on.
+			held := areaProjects(request, project)
+			if len(anchors) == 0 && !project.HasClosed && !anyLiveProject(request, query, held) {
 				dormant = append(dormant, project)
 				continue
 			}
@@ -994,14 +998,27 @@ func buildProjects(request BuildRequest) []Row {
 			if folded {
 				marker = MarkCollapsed
 			}
+			// An area live only through its projects has no body here (they
+			// sit in PROJECTS), so its row is a leaf with nothing to fold.
+			leaf := len(anchors) == 0 && !project.HasClosed
+			if leaf {
+				marker, folded = MarkLeaf, false
+			}
 			text, slot := projectMeta(request, project)
+			if project.Kind == "area" && len(anchors) == 0 && project.OpenCount == 0 {
+				// No task ratio for tasks it does not have: what it holds is
+				// projects, and the row says how many.
+				text, slot = pluralizeCount(len(held), "project"), "muted"
+			}
 			row := Row{
 				Text:    projectRow(request, project, marker),
 				Project: &project,
 				Node:    projectNode(request, project),
 			}
-			row.MarkerBegin = BandField
-			row.MarkerEnd = row.MarkerBegin + 2
+			if !leaf {
+				row.MarkerBegin = BandField
+				row.MarkerEnd = row.MarkerBegin + 2
+			}
 			rows = append(rows, withMeta(request, row, text, slot))
 			if folded {
 				continue
@@ -1045,6 +1062,33 @@ func buildProjects(request BuildRequest) []Row {
 		})
 	}
 	return projectsHiddenNote(request, renderSections(request, sections, dateMeta(request)))
+}
+
+// areaProjects is the projects filed inside an area, in the view's order. Only
+// an area holds any.
+func areaProjects(request BuildRequest, area taskquery.ProjectView) []taskquery.ProjectView {
+	held := []taskquery.ProjectView{}
+	if area.Kind != "area" || area.ID == "" {
+		return held
+	}
+	for _, project := range request.Projects {
+		if project.Kind == "project" && project.HasParentID && project.ParentID == area.ID {
+			held = append(held, project)
+		}
+	}
+	return held
+}
+
+// anyLiveProject reports whether one of these projects has a row of its own in
+// the view: something open under it, or closed work the toggle reveals. It is
+// the same rule that keeps a project off the dormant tail.
+func anyLiveProject(request BuildRequest, query ViewQuery, projects []taskquery.ProjectView) bool {
+	for _, project := range projects {
+		if project.HasClosed || len(query.SortNodes(anchorsForProject(request, project))) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // dormantProjectsRow is design 6b's collapsed tail: every project with nothing
@@ -1203,6 +1247,11 @@ func projectRow(request BuildRequest, project taskquery.ProjectView, marker stri
 		marker = styler.Paint("muted", marker)
 	}
 	head := strings.Repeat(" ", BandField) + marker + styler.Paint(titleSlot, project.Title)
+	// A project filed inside an area says so: the Projects list is flat, and
+	// without it nothing on screen relates the project to its area.
+	if area := projectArea(request, project); area != "" {
+		head += styler.Paint("muted", "  · in "+area)
+	}
 	if project.HasClosed {
 		head += styler.Paint("muted", fmt.Sprintf("  · %s %s", project.State, project.Closed))
 	}
@@ -1217,6 +1266,21 @@ func projectRow(request BuildRequest, project taskquery.ProjectView, marker stri
 		head += styler.Paint("muted", fmt.Sprintf("  · %d closed", hidden))
 	}
 	return head
+}
+
+// projectArea is the title of the area a project is filed in, or "" for a
+// project under the Projects heading and for anything that is not a project.
+func projectArea(request BuildRequest, project taskquery.ProjectView) string {
+	if project.Kind != "project" || !project.HasParentID || request.Queries == nil {
+		return ""
+	}
+	if kind, found := request.Queries.SectionKind(project.ParentID); !found || kind != taskquery.SectionArea {
+		return ""
+	}
+	if area, found := request.Queries.SectionView(project.ParentID); found {
+		return area.Title
+	}
+	return ""
 }
 
 // projectHiddenClosedCount is how much finished work sits under one project

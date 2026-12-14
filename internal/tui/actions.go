@@ -149,7 +149,7 @@ func (m *Model) availability(name string) bool {
 		return m.CurrentProject() != nil
 	case "project_open_selected?":
 		project := m.CurrentProject()
-		return project != nil && !project.HasClosed
+		return project != nil && !project.HasClosed && project.Kind != "area"
 	case "project_closed_selected?":
 		project := m.CurrentProject()
 		return project != nil && project.HasClosed
