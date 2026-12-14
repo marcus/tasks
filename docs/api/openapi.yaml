@@ -7055,7 +7055,11 @@ components:
             the unreserved agent pool, or person (names and addresses compared
             case-insensitively), with the mode it was last used with, read from
             live and archived markers. Read from the data rather than config so
-            it syncs. CLI: `tasks delegation-targets --json`.
+            it syncs. Agents also join from a proposal's `proposed_by` (kind
+            `agent`) and from claim workers, when the name is a valid agent
+            name; agent names are lowercase; `at` is the newest activity and
+            `mode` the newest delegation's, null for an agent that has only
+            proposed or claimed. CLI: `tasks delegation-targets --json`.
           items: { $ref: "#/components/schemas/DelegationTarget" }
         meta_etag:
           type: string
@@ -7989,13 +7993,13 @@ components:
         kind: { $ref: "#/components/schemas/DelegationKind" }
         agent:
           type: [string, "null"]
-          description: The named agent, or null for the unreserved pool and for a person.
+          description: The named agent, lowercase, or null for the unreserved pool and for a person.
         assignee:
           type: [string, "null"]
           description: The person's address, or null for an agent target.
         mode:
           type: [string, "null"]
-          description: The mode last used with this target; null for a person given none; `open` for a named agent left to decide.
+          description: The mode last used with this target; null for a person given none and for an agent that has only proposed or claimed; `open` for a named agent left to decide.
         at:
           type: string
           description: UTC stamp of the newest marker for this target.

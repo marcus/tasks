@@ -869,7 +869,15 @@ with the mode it was last used with, from live and archived markers, at most
 `agent` null for the pool and for a person, `assignee` null for an agent, and
 `mode` null for a person given none (`open` for an agent left to decide). It is read from the task data rather than
 config, so it syncs: a phone that never saw `delegation_agents` still offers an
-agent once anything was sent to it. HTTP: `delegation_targets` in `GET
+agent once anything was sent to it. Agents also introduce themselves: an agent named in a proposal's
+`proposed_by` (kind `agent`) or holding a claim joins the list, deduplicated
+with past delegations, so an agent that has proposed or claimed anything is
+offered on every device with no config. Agent names are reported lowercase
+(clients capitalize for display); a proposer name or worker id that is not a
+valid agent name (a display name with a space, a `harness/model/session`
+worker id) is left out. A target's `at` is its newest activity of any kind;
+its `mode` is the mode of its newest delegation, null for an agent that has
+only proposed or claimed. HTTP: `delegation_targets` in `GET
 /api/v1/snapshot`.
 
 `PROPOSED`, closed, and archived tasks refuse delegation with an error naming

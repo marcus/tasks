@@ -236,6 +236,36 @@ func TestStdio(t *testing.T) {
 		t.Fatalf("undo of approve and delegate over stdio: %s", undone.Body)
 	}
 
+	// An assistant working its own queue over frames, which is what Daymark's
+	// MCP tools sit on: reserve both proposals for clara again, list her queue
+	// with the agent filter, claim one (another worker is refused with
+	// reserved_for), and release it.
+	reserved := send(fmt.Sprintf(`{"method":"POST","path":%q,"body":{"action":"approve","delegate":{"agent":"clara"},"items":[{"id":%q,"revision":%q},{"id":%q,"revision":%q}]}}`,
+		decisions, firstID, firstRevision, secondID, secondRevision), 200)
+	if !bytes.Contains(reserved.Body, []byte(`"agent":"clara"`)) {
+		t.Fatalf("re-delegate over stdio: %s", reserved.Body)
+	}
+	queue := send(`{"method":"GET","path":"/api/v1/tasks?scope=agent_ready&agent=Clara"}`, 200)
+	if !bytes.Contains(queue.Body, []byte(firstID)) || !bytes.Contains(queue.Body, []byte(secondID)) {
+		t.Fatalf("clara's queue over stdio: %s", queue.Body)
+	}
+	if pool := send(`{"method":"GET","path":"/api/v1/tasks?scope=agent_ready&agent=none"}`, 200); bytes.Contains(pool.Body, []byte(firstID)) {
+		t.Fatalf("the pool listed a reserved task over stdio: %s", pool.Body)
+	}
+	current := send(`{"method":"GET","path":"/api/v1/tasks/`+firstID+`"}`, 200)
+	wrong := send(fmt.Sprintf(`{"method":"POST","path":"/api/v1/tasks/%s/claim","if_match":%q,"body":{"worker":"wren"}}`, firstID, current.ETag), 409)
+	if !bytes.Contains(wrong.Body, []byte(`"reserved_for":"clara"`)) {
+		t.Fatalf("reserved claim over stdio: %s", wrong.Body)
+	}
+	claimed := send(fmt.Sprintf(`{"method":"POST","path":"/api/v1/tasks/%s/claim","if_match":%q,"body":{"worker":"clara"}}`, firstID, current.ETag), 200)
+	if !bytes.Contains(claimed.Body, []byte(`"status":"claimed"`)) {
+		t.Fatalf("claim over stdio: %s", claimed.Body)
+	}
+	released := send(fmt.Sprintf(`{"method":"POST","path":"/api/v1/tasks/%s/release","if_match":%q,"body":{"worker":"clara","note":"Needs Marcus."}}`, firstID, claimed.ETag), 200)
+	if !bytes.Contains(released.Body, []byte(`"status":"ready"`)) || !bytes.Contains(released.Body, []byte(`"agent":"clara"`)) {
+		t.Fatalf("release over stdio: %s", released.Body)
+	}
+
 	// Frames carry the two-step import: a part of a small file, whose parent
 	// comes along as a container, and then the whole of it, which fills the
 	// container in and says so in both answers. It runs while the library is

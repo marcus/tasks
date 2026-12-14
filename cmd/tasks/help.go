@@ -240,7 +240,8 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"                                  undo step · --force is the owner override" + "\n" +
 	"  list --delegated · list --agent-ready    the two delegation read scopes" + "\n" +
 	"  delegation-targets              recent targets (agent, pool, person) with" + "\n" +
-	"                                  the mode last used, newest first" + "\n" +
+	"                                  the mode last used, newest first; agents" + "\n" +
+	"                                  that proposed or claimed work count too" + "\n" +
 	"  --worker defaults from TASKS_WORKER_ID; the flag always wins." + "\n" +
 	"  A lost claim race exits 1 with `conflict: already claimed by <id> at <ts>`" + "\n" +
 	"  on stderr, <ts> in your zone and clock; --json keeps the stored UTC `at`." + "\n" +

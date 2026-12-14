@@ -89,7 +89,7 @@ func TestNamedAgentOverHTTP(t *testing.T) {
 	if len(targets) != 1 {
 		t.Fatalf("targets = %v", targets)
 	}
-	if first, _ := targets[0].(map[string]any); first["agent"] != "Clara" || first["mode"] != "implement" || first["kind"] != "agent" {
+	if first, _ := targets[0].(map[string]any); first["agent"] != "clara" || first["mode"] != "implement" || first["kind"] != "agent" {
 		t.Fatalf("target = %v", first)
 	}
 }

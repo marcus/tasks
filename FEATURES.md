@@ -328,7 +328,8 @@ the human-readable tour of that contract.
   how far to go (shown as "agent decides", stored as mode `open`). The
   pool always needs a real mode.
 - `delegation_agents = clara, wren` in the config names agents for
-  pickers; `tasks delegation-targets` lists recent targets with the
+  pickers; `tasks delegation-targets` lists recent targets (including
+  agents that proposed or claimed work) with the
   mode last used.
 - `tasks undelegate` clears the marker and any live claim.
 - `tasks workref` records the single place the work actually happened.
