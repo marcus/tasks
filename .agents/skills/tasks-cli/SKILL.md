@@ -116,6 +116,7 @@ tasks move "<ref>" --root        # unfile the subtree at the end of the live fil
 tasks move "<ref>" --root --before "<ref>" --store-revision REV
 tasks move "<ref>" --before "<ref>" # reorder before a sibling (infers its parent)
 tasks move "<ref>" --under "<parent>" --before "<sibling>" # reparent at an exact slot
+tasks order today "<ref>" "<ref>" # a list's own order (ranks); nothing moves in the file; --clear drops it
 tasks lead "<ref>" 3w             # hide until 3w before its date; "off" clears
 tasks recur "<ref>" weekly       # repeat on done: weekly/2w/.+1m; "off" clears
 tasks defer "<ref>" +4           # hide until available four days from today

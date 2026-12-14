@@ -59,7 +59,10 @@ Independent additions to one list keep their IDs. Common anchors keep
 their relative order. A plain new Inbox or Projects heading may adopt the
 existing heading ID, including changes to child references. The helper
 refuses conflicting field edits, edit versus delete, contradictory order,
-duplicate IDs, or simultaneous cross-file moves in opposite directions.
+duplicate IDs, or simultaneous cross-file moves in opposite directions. A
+task's `ranks` are the exception ([ADR 0019](../adr/0019-list-order.md)): a
+view reordered on both sides takes the newer side's rank, and a reorder alone
+is not an edit that keeps a task the other side deleted or archived.
 These refusals leave the local files alone. The ordinary Git driver keeps
 its own conflict policy.
 

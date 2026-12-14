@@ -3434,6 +3434,143 @@ paths:
         "503":
           $ref: "#/components/responses/StoreInvalid"
 
+  /views/{view}/order:
+    parameters:
+      - name: view
+        in: path
+        required: true
+        description: |
+          The client's key for a list, such as `today`, `anytime` or
+          `smart:<uuid>`. The store gives it no meaning: any list a client
+          shows can keep an order, whether or not this server computes the
+          view. Anything else is `422` on `view`.
+        schema: { $ref: "#/components/schemas/ViewKey" }
+    post:
+      tags: [views]
+      operationId: orderView
+      summary: Give the listed tasks their own order in a view.
+      description: |
+        Ranks the listed live tasks in the view so that, sorted by their
+        `ranks` entry for it, they follow the list (ADR 0019). Nothing moves
+        in the file. The tasks whose current ranks already run in the listed
+        order keep them, and the others get ranks between their neighbours,
+        so moving one task rewrites that task alone. When a rank would pass
+        64 digits the listed tasks are ranked afresh. Tasks not listed are
+        never touched.
+
+        A client shows ranked tasks first, in rank order, then the rest in
+        the view's own order, so it sends the list only up to the last task
+        that is ranked or was moved.
+
+        A list already in that order writes nothing and answers
+        `changed: false`. Any other write is one undo step,
+        `order view: <view>`. `store_revision` pins the write to the list
+        the client showed, as a pinned placement does; a stale pin is `412`.
+        Each id must be a live task, not a section or an archived task, and
+        appear once; any other id is `422` on `task_ids`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ViewOrderRequest" }
+            examples:
+              move:
+                summary: Put the third task of Today first.
+                value:
+                  task_ids: ["5e6f7a8b", "3c4d5e6f", "4d5e6f7a"]
+                  store_revision: "s1.6f2a9c0b"
+      responses:
+        "200":
+          description: The re-ranked tasks, in file order.
+          headers:
+            ETag:
+              description: Current global store revision.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ViewOrderResult" }
+              examples:
+                moved:
+                  summary: One task moved, so one task was re-ranked.
+                  value:
+                    data:
+                      view: "today"
+                      task_ids: ["5e6f7a8b"]
+                    meta:
+                      store_revision: "s1.7a3b0c1d"
+                      changed: true
+                      effects:
+                        touched_ids: ["5e6f7a8b"]
+                unchanged:
+                  summary: The list was already in that order.
+                  value:
+                    data:
+                      view: "today"
+                      task_ids: []
+                    meta:
+                      store_revision: "s1.6f2a9c0b"
+                      changed: false
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "403":
+          $ref: "#/components/responses/ForbiddenOrigin"
+        "412":
+          $ref: "#/components/responses/StaleViewOrder"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/StoreInvalid"
+    delete:
+      tags: [views]
+      operationId: clearViewOrder
+      summary: Remove a view's own order from every task.
+      description: |
+        Removes the view's entry from the `ranks` of every live task, in one
+        undo step, `clear view order: <view>`. A view no task is ranked in
+        writes nothing and answers `changed: false`. Archived tasks keep
+        their ranks. The request has no body.
+      parameters:
+        - name: store_revision
+          in: query
+          required: false
+          description: Pins the clear to the library the client showed; a stale pin is `412`.
+          schema: { type: string, minLength: 1 }
+      responses:
+        "200":
+          description: The tasks the view's rank was removed from, in file order.
+          headers:
+            ETag:
+              description: Current global store revision.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ViewOrderResult" }
+              examples:
+                cleared:
+                  value:
+                    data:
+                      view: "today"
+                      task_ids: ["3c4d5e6f", "5e6f7a8b"]
+                    meta:
+                      store_revision: "s1.8b4c1d2e"
+                      changed: true
+                      effects:
+                        touched_ids: ["3c4d5e6f", "5e6f7a8b"]
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "403":
+          $ref: "#/components/responses/ForbiddenOrigin"
+        "412":
+          $ref: "#/components/responses/StaleViewOrder"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/StoreInvalid"
+
   /history:
     get:
       tags: [history]
@@ -4280,6 +4417,11 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+    StaleViewOrder:
+      description: The task list changed since the client read it. Read it again before ordering.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorEnvelope" }
     ProjectWildcard:
       description: A wildcard cannot guard a project write. Use a quoted store revision.
       content:
@@ -4873,6 +5015,63 @@ components:
         effective_timezone: { type: string }
         instant: { type: string, format: date-time }
 
+    ViewKey:
+      type: string
+      description: A client's key for a list it orders (ADR 0019).
+      pattern: "^[a-z0-9][a-z0-9:-]{0,99}$"
+      examples: ["today", "smart:550e8400-e29b-41d4-a716-446655440000"]
+
+    ViewRanks:
+      type: object
+      readOnly: true
+      description: |
+        The task's place in each view that keeps its own order (ADR 0019): a
+        view key to a rank. Ranks compare bytewise; a client shows a view's
+        ranked tasks first, in rank order, then the rest in the view's own
+        order. Present only when the task has a rank somewhere. Written only
+        through `POST /views/{view}/order` and `DELETE /views/{view}/order`,
+        never through create or PATCH.
+      minProperties: 1
+      propertyNames: { $ref: "#/components/schemas/ViewKey" }
+      additionalProperties:
+        type: string
+        pattern: "^[0-9A-Za-z]{0,63}[1-9A-Za-z]$"
+      examples:
+        - { today: "V", "smart:550e8400-e29b-41d4-a716-446655440000": "0V" }
+
+    ViewOrderRequest:
+      type: object
+      required: [task_ids]
+      additionalProperties: false
+      properties:
+        task_ids:
+          type: array
+          description: Live task ids in the order the view should show them.
+          minItems: 1
+          maxItems: 5000
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/TaskId" }
+        store_revision:
+          type: string
+          minLength: 1
+          description: The `store_revision` the client read; a stale one is `412`.
+
+    ViewOrderResult:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: object
+          required: [view, task_ids]
+          additionalProperties: false
+          properties:
+            view: { $ref: "#/components/schemas/ViewKey" }
+            task_ids:
+              type: array
+              description: The tasks whose ranks changed, in file order.
+              items: { $ref: "#/components/schemas/TaskId" }
+        meta: { $ref: "#/components/schemas/ResponseMeta" }
+
     ChecklistItem:
       description: |
         One checklist item: an entry (`title`, optional `done` and `note`) or a
@@ -5040,7 +5239,9 @@ components:
             Every task id the write changed, the returned task first. Present
             only when that includes a task other than the returned one — for
             example a completion that cascaded DONE over open descendants, or a
-            move that carried descendants with it.
+            move that carried descendants with it. A view order write returns
+            no task, so it lists every task it re-ranked whenever it changed
+            any.
           items: { $ref: "#/components/schemas/TaskId" }
 
     Meta:
@@ -6682,6 +6883,8 @@ components:
             which replace it whole. Notes are never read as checklist entries.
           maxItems: 500
           items: { $ref: "#/components/schemas/ChecklistItem" }
+        ranks:
+          $ref: "#/components/schemas/ViewRanks"
         formal_links:
           type: array
           description: Ordered stored links owned by the task and writable through PATCH.

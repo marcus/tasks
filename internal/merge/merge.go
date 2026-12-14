@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/marcus/tasks/internal/checklist"
+	viewranks "github.com/marcus/tasks/internal/ranks"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -41,7 +42,7 @@ var temporalPairs = []struct{ date, time string }{
 var specialFields = map[string]bool{
 	record.LineKey: true, "updated": true,
 	"state": true, "closed": true, "rejected": true,
-	"tags": true, "body": true, "checklist": true, delegationField: true,
+	"tags": true, "body": true, "checklist": true, viewranks.Field: true, delegationField: true,
 	"scheduled": true, "scheduled_time": true,
 	"deadline": true, "deadline_time": true,
 }
@@ -274,7 +275,7 @@ func resolveRecord(id string, base, ours, theirs *entry, events *eventLog) *entr
 		return nil
 	}
 	if ours == nil {
-		if sameEntry(theirs, base) {
+		if sameEntry(theirs, base) || reorderedOnly(theirs, base) {
 			events.add(Event{ID: id, Decision: DecisionDeletedByOurs})
 			return nil
 		}
@@ -282,7 +283,7 @@ func resolveRecord(id string, base, ours, theirs *entry, events *eventLog) *entr
 		return theirs.clone()
 	}
 	if theirs == nil {
-		if sameEntry(ours, base) {
+		if sameEntry(ours, base) || reorderedOnly(ours, base) {
 			events.add(Event{ID: id, Decision: DecisionDeletedByTheirs})
 			return nil
 		}
@@ -293,6 +294,28 @@ func resolveRecord(id string, base, ours, theirs *entry, events *eventLog) *entr
 		return ours.clone()
 	}
 	return mergeRecord(id, base, ours, theirs, events, DecisionMergedFields)
+}
+
+// reorderedOnly reports whether side differs from base only in its view
+// ranks and the update stamp a reorder writes (ADR 0019). A delete or an
+// archive on the other side then wins: an order is display data, not an edit
+// worth keeping a removed task for. Any other changed field keeps the task.
+func reorderedOnly(side, base *entry) bool {
+	displayOnly := func(key string) bool { return key == viewranks.Field || key == "updated" }
+	for key, value := range side.values {
+		if displayOnly(key) {
+			continue
+		}
+		if other, ok := base.values[key]; !ok || !sameValue(value, other) {
+			return false
+		}
+	}
+	for key := range base.values {
+		if _, ok := side.values[key]; !ok && !displayOnly(key) {
+			return false
+		}
+	}
+	return true
 }
 
 func addedRecord(id string, ours, theirs *entry, events *eventLog) *entry {
@@ -364,6 +387,10 @@ func mergeRecord(id string, base, ours, theirs *entry, events *eventLog, decisio
 			merged.assign("checklist", mergeChecklist(valueOf(base, "checklist"), valueOf(ours, "checklist"),
 				valueOf(theirs, "checklist"), ours, theirs, event))
 		}
+	}
+	if present[viewranks.Field] {
+		merged.assign(viewranks.Field, mergeRanks(valueOf(base, viewranks.Field), valueOf(ours, viewranks.Field),
+			valueOf(theirs, viewranks.Field), ours, theirs, event))
 	}
 	if present[delegationField] {
 		mergeDelegation(merged, base, ours, theirs, event)
@@ -738,4 +765,104 @@ func RolledFields(base, side map[string]string) bool {
 		return false
 	}
 	return base["scheduled"] != side["scheduled"] || base["deadline"] != side["deadline"]
+}
+
+// mergeRanks resolves a task's ranks (ADR 0019) view by view, so two devices
+// ordering different views both keep their order. Views both sides moved to
+// different ranks take the newer side's rank and are not a conflict: an order
+// is display data a person can redo, and each device ranks from the ranks it
+// already holds, so two devices dragged to the same visible order from
+// different ranks still write different ones. Making the edits agree can't
+// settle that, so there is nothing to review. A value that isn't valid ranks
+// falls back to the scalar rule.
+func mergeRanks(baseValue, oursValue, theirsValue json.RawMessage, ours, theirs *entry, event *Event) json.RawMessage {
+	merged, conflicted, ok := ranksPerView(baseValue, oursValue, theirsValue)
+	if !ok {
+		return mergeScalar(viewranks.Field, baseValue, oursValue, theirsValue, ours, theirs, event)
+	}
+	if len(conflicted) == 0 {
+		return viewranks.Encode(merged)
+	}
+	winner, _ := viewranks.Parse(theirsValue)
+	if lwwSide(ours, theirs, event, viewranks.Field) == sideOurs {
+		winner, _ = viewranks.Parse(oursValue)
+	}
+	for _, view := range conflicted {
+		if rank, present := winner[view]; present {
+			merged[view] = rank
+		} else {
+			delete(merged, view)
+		}
+	}
+	return viewranks.Encode(merged)
+}
+
+// RanksSettled reports whether got is a settlement of two concurrent edits of
+// one task's ranks: every view follows the three-way rule, and a view both
+// sides moved differently holds one side's rank, or none when that side
+// removed it. It is false when any value isn't valid ranks.
+func RanksSettled(baseValue, oursValue, theirsValue, gotValue json.RawMessage) bool {
+	merged, conflicted, ok := ranksPerView(baseValue, oursValue, theirsValue)
+	got, problems := viewranks.Parse(gotValue)
+	if !ok || len(problems) > 0 {
+		return false
+	}
+	ours, _ := viewranks.Parse(oursValue)
+	theirs, _ := viewranks.Parse(theirsValue)
+	settled := map[string]bool{}
+	for _, view := range conflicted {
+		settled[view] = true
+		if got[view] != ours[view] && got[view] != theirs[view] {
+			return false
+		}
+	}
+	for _, values := range []map[string]string{merged, got} {
+		for view := range values {
+			if !settled[view] && got[view] != merged[view] {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// ranksPerView is the three-way rule for each view key on its own. A view
+// absent from a side is that side having no rank there. conflicted lists, in
+// order, the views both sides changed to different values; merged holds ours
+// for them.
+func ranksPerView(baseValue, oursValue, theirsValue json.RawMessage) (map[string]string, []string, bool) {
+	base, baseProblems := viewranks.Parse(baseValue)
+	ours, oursProblems := viewranks.Parse(oursValue)
+	theirs, theirsProblems := viewranks.Parse(theirsValue)
+	if len(baseProblems)+len(oursProblems)+len(theirsProblems) > 0 {
+		return nil, nil, false
+	}
+	views := map[string]bool{}
+	for _, values := range []map[string]string{base, ours, theirs} {
+		for view := range values {
+			views[view] = true
+		}
+	}
+	keys := make([]string, 0, len(views))
+	for view := range views {
+		keys = append(keys, view)
+	}
+	sort.Strings(keys)
+	merged := map[string]string{}
+	var conflicted []string
+	for _, view := range keys {
+		b, o, t := base[view], ours[view], theirs[view]
+		value := o
+		switch {
+		case o == t, t == b:
+		case o == b:
+			value = t
+		default:
+			conflicted = append(conflicted, view)
+		}
+		if value != "" {
+			merged[view] = value
+		}
+	}
+	return merged, conflicted, true
 }

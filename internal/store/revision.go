@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"github.com/marcus/tasks/internal/checklist"
+	"github.com/marcus/tasks/internal/ranks"
 	"sort"
 
 	"github.com/marcus/tasks/internal/record"
@@ -206,7 +207,19 @@ func locationFingerprint(records []record.Record, index int, siblings map[string
 	if err != nil {
 		return "", err
 	}
-	return semanticDigest(jsonArray(parent, jsonArray(siblings[string(parent)]...), jsonArray(structural...))), nil
+	parts := []json.RawMessage{parent, jsonArray(siblings[string(parent)]...), jsonArray(structural...)}
+	// A task's ranks are where it sits in views ordered apart from the file
+	// (ADR 0019), so a reorder changes this component and never the task's own
+	// fields: an edit or a drag in flight stays good. A task without ranks
+	// keeps the digest it had before the field existed.
+	if values, _ := ranks.Parse(fieldRaw(parsed, ranks.Field)); len(values) > 0 {
+		encoded, err := canonical(ranks.Encode(values))
+		if err != nil {
+			return "", err
+		}
+		parts = append(parts, jsonArray(jsonString(ranks.Field), encoded))
+	}
+	return semanticDigest(jsonArray(parts...)), nil
 }
 
 // lifecycleFingerprint answers "what state is this subtree in", which is what

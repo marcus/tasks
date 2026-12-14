@@ -162,6 +162,10 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"               <ref> --root [--before <ref>]  move to the file root (unfiled)" + "\n" +
 	"               --store-revision REV  guard any placement except --top" + "\n" +
 	"                                     with the pin from history --json" + "\n" +
+	"  order        <view> <ref> [<ref>...]  give the tasks this order in a view" + "\n" +
+	"                                   of a client's own, e.g. today (rewrites as" + "\n" +
+	"                                   few ranks as it can; --store-revision REV)" + "\n" +
+	"               <view> --clear      drop the view's order from every task" + "\n" +
 	"  recur repeat <ref> <schedule>    repeat on done: weekly · 2w · .+1m · off" + "\n" +
 	"                                   calendar: every mon,wed · m:15 · 2nd tuesday ·" + "\n" +
 	"                                   last day of the month · every july 4" + "\n" +
@@ -340,6 +344,7 @@ var helpCommands = []helpCommand{
 	{name: "link set", json: true, gate: true},
 	{name: "note", json: true, gate: true},
 	{name: "move", usage: moveUsage, json: true, gate: true},
+	{name: "order", usage: orderUsage, json: true, gate: true},
 	{name: "delete", json: true, gate: true},
 	{name: "flow set", json: true, gate: true},
 	{name: "flow clear", json: true, gate: true},

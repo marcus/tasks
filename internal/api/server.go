@@ -426,6 +426,14 @@ func (s *Server) dispatch(request *http.Request, requestID string) (response, er
 	if match := viewPath.FindStringSubmatch(path); match != nil && method == http.MethodGet {
 		return s.view(request, match[1])
 	}
+	if match := viewOrderPath.FindStringSubmatch(path); match != nil {
+		switch method {
+		case http.MethodPost:
+			return s.orderView(request, match[1], requestID)
+		case http.MethodDelete:
+			return s.clearViewOrder(request, match[1], requestID)
+		}
+	}
 
 	switch {
 	case method == http.MethodGet && path == "/api/v1/projects":
@@ -558,6 +566,9 @@ func routeName(path string) string {
 	}
 	if viewPath.MatchString(path) {
 		return "/api/v1/views/{name}"
+	}
+	if viewOrderPath.MatchString(path) {
+		return "/api/v1/views/{view}/order"
 	}
 	return "unmatched"
 }

@@ -265,3 +265,39 @@ func TestIDGrammarProperty(t *testing.T) {
 func fixture(class, name, file string) string {
 	return filepath.Join("..", "..", "testdata", "fixtures", class, name, "store", file)
 }
+
+// ADR 0019: a task's ranks are view keys to ranks, and nothing else; a
+// section carries none.
+func TestRanksValidation(t *testing.T) {
+	task := func(value string) []byte {
+		return []byte("{\"type\":\"meta\",\"version\":2}\n" +
+			`{"type":"task","id":"aaaa0001","state":"TODO","title":"ranked","ranks":` + value + `}`)
+	}
+	if got := CheckText(task(`{"today":"V","smart:550e8400-e29b-41d4-a716-446655440000":"0V"}`)); len(got.Errors)+len(got.Warnings) != 0 {
+		t.Fatalf("valid ranks: %#v %#v", got.Errors, got.Warnings)
+	}
+	for value, want := range map[string]string{
+		`[]`:              "ranks must be an object of view keys to ranks",
+		`{"Today":"V"}`:   `ranks view "Today" must be`,
+		`{"my_view":"V"}`: `ranks view "my_view" must be`,
+		`{"today":"V0"}`:  `ranks["today"] must be 1 to 64 base-62 digits not ending in 0`,
+		`{"today":7}`:     `ranks["today"] must be`,
+		`{"today":"a-b"}`: `ranks["today"] must be`,
+	} {
+		found := false
+		for _, entry := range CheckText(task(value)).Errors {
+			found = found || strings.HasPrefix(entry.Message, want)
+		}
+		if !found {
+			t.Errorf("ranks %s: errors = %#v, want %q", value, CheckText(task(value)).Errors, want)
+		}
+	}
+	section := []byte("{\"type\":\"meta\",\"version\":2}\n" + `{"type":"section","id":"aaaa0001","title":"S","ranks":{"today":"V"}}`)
+	found := false
+	for _, entry := range CheckText(section).Errors {
+		found = found || entry.Message == `section must not carry "ranks"`
+	}
+	if !found {
+		t.Fatalf("section with ranks: %#v", CheckText(section).Errors)
+	}
+}

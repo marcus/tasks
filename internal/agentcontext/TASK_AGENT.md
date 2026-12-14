@@ -174,6 +174,7 @@ task merely because it also contains task text.
                       move (except `--top`). On stale, review the order again.
   - reorder a subtree:`tasks move "<ref>" --before "<sibling-ref>"`  (infers the sibling's parent)
   - place a subtree:  `tasks move "<ref>" --under "<parent-ref>" --before "<sibling-ref>"`
+  - order a list:     `tasks order <view> "<ref>"...`  (an app list's own order, e.g. `today`; never edit `ranks` by hand)
   - place in section: `tasks move "<ref>" "<Section>" --before "<sibling-ref>"`
   - hide it early:    `tasks lead "<ref>" 3w`  (hide until 3 weeks before
                       its deadline, else its Available from date; `off` clears.

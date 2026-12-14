@@ -3,6 +3,8 @@ package store
 import (
 	"encoding/json"
 	"github.com/marcus/tasks/internal/checklist"
+	"github.com/marcus/tasks/internal/ranks"
+	"maps"
 
 	"github.com/marcus/tasks/internal/links"
 	"github.com/marcus/tasks/internal/record"
@@ -48,6 +50,9 @@ type Item struct {
 	// Checklist is the structured checklist (ADR 0018), canonical JSON, or
 	// nil when the task has none.
 	Checklist json.RawMessage
+	// Ranks is the task's own place in each view ordered apart from the file
+	// (ADR 0019), by view key, or nil when it has none.
+	Ranks map[string]string
 	// Updated is the stored last-write stamp (`<RFC3339 UTC>#<device>`)
 	// exactly as the record holds it, or "" when absent. It is read-only
 	// bookkeeping here: the store stamps it on write, and it is never part of a
@@ -159,6 +164,9 @@ func cloneItem(item Item) Item {
 	item.Flow = cloneRaw(item.Flow)
 	item.FlowOrigin = cloneRaw(item.FlowOrigin)
 	item.WeatherHold = cloneRaw(item.WeatherHold)
+	if item.Ranks != nil {
+		item.Ranks = maps.Clone(item.Ranks)
+	}
 	if item.Chain != nil {
 		chain := *item.Chain
 		item.Chain = &chain
@@ -255,6 +263,7 @@ func buildItem(parsed record.Record, source Source) Item {
 		WeatherHold:   fieldRaw(parsed, "weather_hold"),
 		FormalLinks:   semanticLinks(parsed),
 		Checklist:     canonicalChecklist(fieldRaw(parsed, "checklist")),
+		Ranks:         validRanks(fieldRaw(parsed, ranks.Field)),
 		Updated:       stringField(parsed, "updated"),
 		Parent:        parent,
 		HasParent:     hasParent,
@@ -303,4 +312,10 @@ func isoDate(raw json.RawMessage) string {
 func canonicalChecklist(raw json.RawMessage) json.RawMessage {
 	items, _ := checklist.Parse(raw)
 	return checklist.Encode(items)
+}
+
+// validRanks is the stored ranks a reader can use: the valid members, or nil.
+func validRanks(raw json.RawMessage) map[string]string {
+	values, _ := ranks.Parse(raw)
+	return values
 }

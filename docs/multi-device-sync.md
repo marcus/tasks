@@ -19,6 +19,10 @@ can change different fields of the same task and still collide on one line.
 The bundled merge driver performs a three-way merge by stable task ID. It
 combines independent field changes, unions tags, prefers progressed states,
 and uses each record's `updated` stamp to settle genuine same-field conflicts.
+A list's own order (`ranks`, [ADR 0019](adr/0019-list-order.md)) merges view
+by view, and a view reordered on both machines takes the newer machine's order
+without being reported as a conflict. A reorder alone doesn't keep a task the
+other machine deleted or archived.
 It validates the result before replacing Git's copy.
 
 The driver does not fetch, commit, or push. You still need a manual sync habit
