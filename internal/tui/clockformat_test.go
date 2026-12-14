@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/marcus/tasks/internal/config"
+	"github.com/marcus/tasks/internal/lead"
 	"github.com/marcus/tasks/internal/store"
 	"github.com/marcus/tasks/internal/temporal"
 )
@@ -18,6 +19,7 @@ const clockFormatFixture = `{"type":"meta","version":2}
 {"type":"section","id":"cccc0002","parent":"cccc0001","title":"Launch"}
 {"type":"task","id":"cccc0003","parent":"cccc0002","state":"NEXT","title":"Ship it","deadline":"2026-07-14","deadline_time":{"local":"17:00"},"delegation":{"kind":"agent","mode":"research","status":"ready","at":"2026-07-14T00:46:44Z"}}
 {"type":"task","id":"cccc0004","parent":"cccc0002","state":"TODO","title":"Review it","scheduled":"2026-07-20","scheduled_time":{"local":"09:30","timezone":"Europe/London"}}
+{"type":"task","id":"cccc0005","parent":"cccc0002","state":"TODO","title":"Prepare it","scheduled":"2026-07-21","scheduled_time":{"local":"22:00"},"lead":"5h"}
 `
 
 func TestEveryTUIClockHonorsTimeFormat(t *testing.T) {
@@ -100,8 +102,32 @@ func TestEveryTUIClockHonorsTimeFormat(t *testing.T) {
 				t.Errorf("the project panel mixes in %q:\n%s", other, panel)
 			}
 
-			// The structured time control in the editor.
+			// The flashes that confirm a reschedule or a deferral, and the one
+			// that says why a task is unavailable.
+			context := harness.model.temporalContext()
 			value := &temporal.Value{Date: temporal.Date{Year: 2026, Month: 7, Day: 14}, LocalTime: "17:00"}
+			if label := DisplayTemporal(value, context); label != "2026-07-14 "+testCase.due+" floating" {
+				t.Errorf("reschedule label = %q", label)
+			}
+			if _, label := deferChanges("date", value, "Ship it", context); label != "defer until 2026-07-14 "+testCase.due+" floating: Ship it" {
+				t.Errorf("defer label = %q", label)
+			}
+			if flash := harness.model.availabilityFlash("cccc0004"); !strings.Contains(flash, "2026-07-20 "+testCase.releaseStored+" Europe/London") {
+				t.Errorf("availability flash = %q", flash)
+			}
+			// The editor's lead preview names the gate's clock in the reader's
+			// format; an export keeps the canonical HH:MM its dates use.
+			gate := map[int]string{12: "5:00p", 24: "17:00"}[testCase.timeFormat]
+			anchor, _ := queries.ScheduledValue(item("cccc0005"))
+			if display, ok := lead.DisplayInstant("5h", anchor, context); !ok ||
+				!strings.Contains(display, "opens 2026-07-21 "+gate) {
+				t.Errorf("lead preview = %q, want the gate at %s", display, gate)
+			}
+			if exported := exportMarkdown(item("cccc0005"), nil, queries); !strings.Contains(exported, "opens 2026-07-21 17:00") {
+				t.Errorf("the export changed its canonical clock:\n%s", exported)
+			}
+
+			// The structured time control in the editor.
 			field := temporalField(t, value, harness.model.temporalContext())
 			openControl(t, field, value)
 			if label := field.rowLabel(temporalRowTime); label != "Time: "+testCase.due {

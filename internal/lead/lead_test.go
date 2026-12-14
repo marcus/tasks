@@ -381,8 +381,14 @@ func TestDisplayRendersTheSpanBesideTheDateItDerives(t *testing.T) {
 	}
 	reader := context(t, denver, time.Date(2026, 5, 1, 18, 0, 0, 0, time.UTC))
 	got, ok := DisplayInstant("5h", value, reader)
-	if !ok || got != "5 hours before — opens 2026-05-31 19:00" {
+	if !ok || got != "5 hours before — opens 2026-05-31 7:00p" {
 		t.Fatalf("DisplayInstant = %q (%v)", got, ok)
+	}
+	// The gate's clock is in the reader's time_format (GH #20).
+	twentyFour := reader
+	twentyFour.TimeFormat = 24
+	if got, ok := DisplayInstant("5h", value, twentyFour); !ok || got != "5 hours before — opens 2026-05-31 19:00" {
+		t.Fatalf("DisplayInstant under time_format 24 = %q (%v)", got, ok)
 	}
 	// A calendar span has no instant to render, so it falls back to the span.
 	if got, ok := DisplayInstant("3w", value, reader); !ok || got != "3 weeks before" {

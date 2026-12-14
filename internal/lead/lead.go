@@ -135,7 +135,8 @@ func DisplayDate(span string, anchor temporal.Date, hasAnchor bool) (string, boo
 }
 
 // DisplayInstant renders a CLOCK span beside the wall time it opens at, in the
-// reader's own zone: "5 hours before — opens 2026-05-31 19:00". A clock gate is
+// reader's own zone and time_format: "5 hours before — opens 2026-05-31 7:00p",
+// or "19:00" under time_format 24. A clock gate is
 // an instant no date can express, so without a context to project it into there
 // is nothing to render but the span.
 func DisplayInstant(span string, anchor temporal.Value, context temporal.Context) (string, bool) {
@@ -148,8 +149,8 @@ func DisplayInstant(span string, anchor temporal.Value, context temporal.Context
 		return human, true
 	}
 	local := instant.In(context.Timezone)
-	return fmt.Sprintf("%s — opens %s %02d:%02d", human,
-		temporal.DateOf(local).ISO(), local.Hour(), local.Minute()), true
+	return fmt.Sprintf("%s — opens %s %s", human,
+		temporal.DateOf(local).ISO(), context.Clock(local.Hour(), local.Minute())), true
 }
 
 // GateInstant is the instant a clock lead's window opens: the anchor's own
