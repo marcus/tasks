@@ -1,6 +1,8 @@
 package store
 
 import (
+	"strings"
+
 	"github.com/marcus/tasks/internal/checklist"
 	"github.com/marcus/tasks/internal/journal"
 	"github.com/marcus/tasks/internal/record"
@@ -15,6 +17,20 @@ import (
 // Summary.SkippedIDs. The write needs an undo step: if the journal can't
 // record one, both files are restored.
 func (s *Store) MigrateChecklists() MutationResult {
+	return s.migrateTasks("migrate checklists", migrateRecords)
+}
+
+// MigrateCancelledChecklistItems turns checklist entries that an earlier
+// import stored as done with a " (canceled)" or " (cancelled)" suffix into
+// cancelled entries without the suffix (daymark GH #36), live and archived, in
+// one undoable write. With nothing to convert it writes nothing.
+func (s *Store) MigrateCancelledChecklistItems() MutationResult {
+	return s.migrateTasks("convert cancelled checklist items", cancelSuffixedRecords)
+}
+
+// migrateTasks applies convert to the live and archived records in one
+// checked, journaled write.
+func (s *Store) migrateTasks(label string, convert func([]record.Record) (touched, skipped []string)) MutationResult {
 	var result MutationResult
 	err := s.withLock(func() error {
 		s.clearRollback()
@@ -41,7 +57,7 @@ func (s *Store) MigrateChecklists() MutationResult {
 			before.Archive = &value
 		}
 		liveRecords := record.CloneAll(live.records)
-		touched, skipped := migrateRecords(liveRecords)
+		touched, skipped := convert(liveRecords)
 		after := journal.Snapshot{Org: before.Org, Archive: before.Archive}
 		if len(touched) > 0 {
 			s.stampChangedTasks(live.records, liveRecords)
@@ -54,7 +70,7 @@ func (s *Store) MigrateChecklists() MutationResult {
 		}
 		if archive.raw != nil {
 			archived := record.CloneAll(archive.records)
-			moved, left := migrateRecords(archived)
+			moved, left := convert(archived)
 			touched, skipped = append(touched, moved...), append(skipped, left...)
 			if len(moved) > 0 {
 				s.stampChangedTasks(archive.records, archived)
@@ -71,7 +87,7 @@ func (s *Store) MigrateChecklists() MutationResult {
 				Summary: MutationSummary{SkippedIDs: skipped}}
 			return nil
 		}
-		if restored, ok := s.installChecked(before, after, "migrate checklists"); !ok {
+		if restored, ok := s.installChecked(before, after, label); !ok {
 			if restored {
 				result = MutationResult{Status: MutationStoreInvalid, RolledBack: true, RollbackStage: RollbackWrite,
 					Errors: []string{"the migration could not be written with an undo step; the files are as they were"}}
@@ -150,4 +166,48 @@ func migrateRecords(records []record.Record) (touched, skipped []string) {
 		touched = append(touched, parsed.String("id"))
 	}
 	return touched, skipped
+}
+
+// cancelSuffixedRecords converts done checklist entries titled "... (canceled)"
+// or "... (cancelled)" into cancelled entries without the suffix.
+func cancelSuffixedRecords(records []record.Record) (touched, skipped []string) {
+	touched, skipped = []string{}, []string{}
+	for index := range records {
+		parsed := &records[index]
+		if parsed.String("type") != "task" || !parsed.Has("checklist") {
+			continue
+		}
+		raw, _ := parsed.Get("checklist")
+		items, problems := checklist.Parse(raw)
+		if len(problems.Errors) > 0 {
+			skipped = append(skipped, parsed.String("id"))
+			continue
+		}
+		changed := false
+		for i := range items {
+			if title, ok := cancelledTitle(items[i]); ok {
+				items[i].Title, items[i].Done, items[i].Cancelled = title, false, true
+				changed = true
+			}
+		}
+		if changed {
+			parsed.Set("checklist", checklist.Encode(items))
+			touched = append(touched, parsed.String("id"))
+		}
+	}
+	return touched, skipped
+}
+
+func cancelledTitle(item checklist.Item) (string, bool) {
+	if item.IsHeading() || !item.Done {
+		return "", false
+	}
+	lower := strings.ToLower(item.Title)
+	for _, suffix := range []string{" (canceled)", " (cancelled)"} {
+		if strings.HasSuffix(lower, suffix) {
+			title := strings.TrimSpace(item.Title[:len(item.Title)-len(suffix)])
+			return title, title != ""
+		}
+	}
+	return "", false
 }

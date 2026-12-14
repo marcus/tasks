@@ -3839,6 +3839,48 @@ paths:
         "503":
           $ref: "#/components/responses/StoreInvalid"
 
+  /migrations/cancelled-checklist-items:
+    post:
+      tags: [history]
+      operationId: migrateCancelledChecklistItems
+      summary: Mark checklist entries imported as "... (canceled)" as cancelled.
+      description: |
+        Turns every live and archived checklist entry stored as done with a
+        ` (canceled)` or ` (cancelled)` suffix, as an earlier Things import
+        kept cancelled items, into a cancelled entry without the suffix, in
+        one undoable write. With nothing to convert it writes nothing and
+        answers `changed: false`. The body must be empty.
+      responses:
+        "200":
+          description: What was converted.
+          headers:
+            ETag:
+              description: Current global store revision.
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: object
+                    required: [migrated_ids, skipped_ids]
+                    additionalProperties: false
+                    properties:
+                      migrated_ids: { type: array, items: { type: string } }
+                      skipped_ids:
+                        type: array
+                        description: Tasks left as they were because their checklist can't be read.
+                        items: { type: string }
+                  meta: { $ref: "#/components/schemas/ResponseMeta" }
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "403":
+          $ref: "#/components/responses/ForbiddenOrigin"
+        "503":
+          $ref: "#/components/responses/StoreInvalid"
+
   /imports/preview:
     post:
       tags: [import]

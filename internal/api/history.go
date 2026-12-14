@@ -309,6 +309,16 @@ func unsupportedSchemaError() error {
 // is idempotent, writes nothing when there is nothing to move, and is one
 // undo step when there is.
 func (s *Server) migrateChecklists(request *http.Request, requestID string) (response, error) {
+	return s.runMigration(request, requestID, s.options.App.MigrateChecklists)
+}
+
+// migrateCancelledChecklistItems converts entries imported as done with a
+// " (canceled)" suffix into cancelled entries (daymark GH #36).
+func (s *Server) migrateCancelledChecklistItems(request *http.Request, requestID string) (response, error) {
+	return s.runMigration(request, requestID, s.options.App.MigrateCancelledChecklistItems)
+}
+
+func (s *Server) runMigration(request *http.Request, requestID string, migrate func(*application.OperationContext) application.Outcome) (response, error) {
 	if _, err := queryParams(request); err != nil {
 		return response{}, err
 	}
@@ -322,7 +332,7 @@ func (s *Server) migrateChecklists(request *http.Request, requestID string) (res
 	if err != nil {
 		return response{}, err
 	}
-	outcome := s.options.App.MigrateChecklists(operation)
+	outcome := migrate(operation)
 	if err := s.mutationFailure(outcome, mutationRefusal{}); err != nil {
 		return response{}, err
 	}

@@ -341,6 +341,8 @@ func (s *Server) dispatch(request *http.Request, requestID string) (response, er
 		return s.archiveSweep(request, requestID)
 	case method == http.MethodPost && path == "/api/v1/migrations/checklists":
 		return s.migrateChecklists(request, requestID)
+	case method == http.MethodPost && path == "/api/v1/migrations/cancelled-checklist-items":
+		return s.migrateCancelledChecklistItems(request, requestID)
 	case method == http.MethodPost && path == importPreviewPath:
 		return s.importTasks(request, false)
 	case method == http.MethodPost && path == importApplyPath:
@@ -509,8 +511,9 @@ var literalRoutes = map[string]bool{
 	"/api/v1/tasks": true, "/api/v1/projects": true, explainPath: true,
 	"/api/v1/history": true, "/api/v1/history/undo": true, "/api/v1/history/redo": true,
 	"/api/v1/archive/sections": true, "/api/v1/archive-preview": true, "/api/v1/archive-sweeps": true, eventsPath: true,
-	"/api/v1/migrations/checklists": true,
-	datesParsePath:                  true, leadExplainPath: true,
+	"/api/v1/migrations/checklists":                true,
+	"/api/v1/migrations/cancelled-checklist-items": true,
+	datesParsePath: true, leadExplainPath: true,
 	importPreviewPath: true, importApplyPath: true,
 }
 

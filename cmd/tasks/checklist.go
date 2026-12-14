@@ -180,21 +180,27 @@ func printChecklist(item store.Item, items []checklist.Item, asJSON bool) int {
 }
 
 // migrate runs a one-time library migration. `checklists` moves "- [ ]"
-// body lines into each task's structured checklist (ADR 0018); it is
+// body lines into each task's structured checklist (ADR 0018);
+// `cancelled-checklist-items` turns entries imported as done with a
+// " (canceled)" suffix into cancelled entries (daymark GH #36). Each is
 // idempotent and one undo step.
 func (s *surfaceContext) migrate(args []string) int {
 	flags, rest, err := takeFlags(args, "--json")
 	if err != nil {
 		return abort(err.Error())
 	}
-	if len(rest) != 1 || rest[0] != "checklists" {
-		return abort("usage: tasks migrate checklists [--json]")
+	if len(rest) != 1 || (rest[0] != "checklists" && rest[0] != "cancelled-checklist-items") {
+		return abort("usage: tasks migrate checklists|cancelled-checklist-items [--json]")
 	}
 	app, _, status := s.projectApplication()
 	if status != 0 {
 		return status
 	}
+	cancelled := rest[0] == "cancelled-checklist-items"
 	outcome := app.MigrateChecklists(nil)
+	if cancelled {
+		outcome = app.MigrateCancelledChecklistItems(nil)
+	}
 	if status := mutationResultFailed(outcome.MutationResult, args, "migrate", "failed to migrate checklists"); status != 0 {
 		return status
 	}
@@ -203,6 +209,14 @@ func (s *surfaceContext) migrate(args []string) int {
 		raw, _ := json.Marshal(nonNilStrings(ids))
 		left, _ := json.Marshal(nonNilStrings(skipped))
 		out(`{"migrated_ids":` + string(raw) + `,"skipped_ids":` + string(left) + `}`)
+		return 0
+	}
+	if cancelled {
+		if len(ids) == 0 {
+			out(`no checklist items marked " (canceled)" to convert`)
+		} else {
+			out(fmt.Sprintf(`marked the " (canceled)" checklist items of %s as cancelled (undo restores them)`, pluralize(len(ids), "task")))
+		}
 		return 0
 	}
 	if len(ids) == 0 {

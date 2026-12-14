@@ -178,3 +178,37 @@ func TestSyncRollWinsWhenItsChecklistWasAlreadyOpen(t *testing.T) {
 		t.Fatalf("roll vs old cancel: %+v %s", result.Status, readStore(t, s))
 	}
 }
+
+// daymark GH #36: items an earlier Things import stored as done with a
+// " (canceled)" suffix become cancelled items, live and archived, in one undo step.
+func TestCancelledSuffixMigrationConvertsOnlyMarkedDoneItems(t *testing.T) {
+	live := syncHead + `{"type":"task","id":"aaaa0002","parent":"aaaa0001","state":"TODO","title":"A","checklist":[{"heading":"Kit (canceled)"},{"title":"Tent (canceled)","done":true},{"title":"Map (Cancelled)","done":true},{"title":"Stove (canceled)"},{"title":"Rope","done":true}]}` + "\n" +
+		`{"type":"task","id":"aaaa0003","parent":"aaaa0001","state":"TODO","title":"B","checklist":[{"title":"Plain","done":true}]}` + "\n"
+	archive := `{"type":"meta","version":2}` + "\n" +
+		`{"type":"task","id":"aaaa0009","state":"DONE","title":"Old","closed":"2026-01-01","archived":"2026-02-01","archived_parent":"aaaa0001","checklist":[{"title":"Gone (canceled)","done":true}]}` + "\n"
+	s, _ := writerFixture(t, live)
+	if err := writeArchiveForTest(s, archive); err != nil {
+		t.Fatal(err)
+	}
+	result := s.MigrateCancelledChecklistItems()
+	if result.Status != MutationOK || strings.Join(result.TouchedIDs, ",") != "aaaa0002,aaaa0009" {
+		t.Fatalf("convert: %+v", result)
+	}
+	converted := readStore(t, s)
+	want := `"checklist":[{"heading":"Kit (canceled)"},{"title":"Tent","cancelled":true},{"title":"Map","cancelled":true},{"title":"Stove (canceled)"},{"title":"Rope","done":true}]`
+	if !strings.Contains(converted, want) {
+		t.Fatalf("live after conversion: %s", converted)
+	}
+	if !strings.Contains(readArchiveForTest(t, s), `"checklist":[{"title":"Gone","cancelled":true}]`) {
+		t.Fatalf("archive after conversion: %s", readArchiveForTest(t, s))
+	}
+	if !check.CheckStore(s.org, s.archive).OK() {
+		t.Fatal("converted library invalid")
+	}
+	if again := s.MigrateCancelledChecklistItems(); again.Status != MutationNoChange {
+		t.Fatalf("second run: %+v", again)
+	}
+	if status, _ := s.HistoryStep(-1); status != HistoryOK || readStore(t, s) != live || readArchiveForTest(t, s) != archive {
+		t.Fatal("undo did not restore both files exactly")
+	}
+}

@@ -429,6 +429,7 @@ func (a *Application) MoveSection(id, targetID string, after bool, operation *Op
 // ChecklistMigrator moves legacy Markdown checklists into the field.
 type ChecklistMigrator interface {
 	MigrateChecklists() store.MutationResult
+	MigrateCancelledChecklistItems() store.MutationResult
 }
 
 // MigrateChecklists moves every task's "- [ ]" body lines into its structured
@@ -443,4 +444,18 @@ func (a *Application) MigrateChecklists(operation *OperationContext) Outcome {
 		return unsupported("migrate checklists")
 	}
 	return Outcome{MutationResult: migrator.MigrateChecklists()}
+}
+
+// MigrateCancelledChecklistItems converts checklist entries stored as done
+// with a "(canceled)" suffix into cancelled entries (daymark GH #36).
+func (a *Application) MigrateCancelledChecklistItems(operation *OperationContext) Outcome {
+	target := a.store()
+	if refusal := unsupportedSchemaRefusal(target); refusal != nil {
+		return *refusal
+	}
+	migrator, ok := target.(ChecklistMigrator)
+	if !ok {
+		return unsupported("convert cancelled checklist items")
+	}
+	return Outcome{MutationResult: migrator.MigrateCancelledChecklistItems()}
 }
