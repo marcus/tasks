@@ -227,13 +227,15 @@ paths:
         closed projects. Pass archive=true for a separate set of archived
         tasks and sections. Keep each source’s id index separate.
 
-        Pass closed=none for everyday refreshes: tasks then holds open work
-        and proposals, plus only the closed tasks needed to draw them (every
-        task a view names, a closed ancestor of a returned task, and a closed
-        child of a returned open task). closed_counts counts closed live
-        tasks per section either way, so project progress needs no closed
-        rows. Load closed=all (the default) only for views that list closed
-        work, such as a logbook or search over finished tasks.
+        Pass closed=today for everyday refreshes: tasks then holds open work,
+        proposals and work closed on the library's today, plus only the
+        closed tasks needed to draw them (every task a view names, a closed
+        ancestor of a returned task, and a closed child of a returned open
+        task). closed=none leaves out today's closed work too. closed_counts
+        counts closed live tasks per section either way, so project progress
+        needs no closed rows. Load closed=all (the default) only for views
+        that list closed work, such as a logbook or search over finished
+        tasks.
 
         For a change check, send the returned data.meta_etag to GET /meta
         as a quoted If-None-Match or as the raw if_none_match value over
@@ -250,9 +252,10 @@ paths:
           description: |
             all returns every live task. none leaves out closed tasks except
             those a view names, closed ancestors of returned tasks, and closed
-            children of returned open tasks. Views, sections, projects,
-            closed_counts and meta_etag are the same either way.
-          schema: { type: string, enum: [all, none], default: all }
+            children of returned open tasks. today is none plus every task
+            closed on or after `today`. Views, sections, projects,
+            closed_counts and meta_etag are the same in every mode.
+          schema: { type: string, enum: [all, none, today], default: all }
       responses:
         "200":
           description: All projections describe the same checked file pair and local date.
@@ -5431,7 +5434,7 @@ components:
                 place area projects only when this is true.
             snapshot_closed:
               type: boolean
-              description: "`GET /snapshot` accepts `closed=none` and returns `closed_counts`."
+              description: "`GET /snapshot` accepts `closed=none|today|all` and returns `closed_counts`."
 
     ImportRequest:
       type: object

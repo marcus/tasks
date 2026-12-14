@@ -145,6 +145,7 @@ func TestSnapshotWithoutClosedWork(t *testing.T) {
 		doneTree   = "cccc1004" // closed, closed children only: dropped
 		doneTwig   = "cccc1005"
 		cancelled  = "cccc1006"
+		doneToday  = "cccc1007" // closed on the library's today: kept by closed=today
 	)
 	live := strings.Replace(fixtureOrg, `{"type":"section","id":"aaaa0009"`, `{"type":"task","id":"cccc1001","parent":"aaaa0003","state":"DONE","title":"Done parent","closed":"2026-07-01"}
 {"type":"task","id":"cccc1002","parent":"cccc1001","state":"TODO","title":"Still open"}
@@ -154,7 +155,8 @@ func TestSnapshotWithoutClosedWork(t *testing.T) {
 	live = strings.Replace(live, `"title":"Grandchild"}`, `"title":"Grandchild"}
 {"type":"task","id":"cccc1003","parent":"aaaa0005","state":"DONE","title":"Done subtask","closed":"2026-07-10"}`, 1)
 	live = strings.Replace(live, `"title":"Water the plants","tags":["@home","defer"]}`, `"title":"Water the plants","tags":["@home","defer"]}
-{"type":"task","id":"cccc1006","parent":"aaaa0009","state":"CANCELLED","title":"Dropped","closed":"2026-07-12"}`, 1)
+{"type":"task","id":"cccc1006","parent":"aaaa0009","state":"CANCELLED","title":"Dropped","closed":"2026-07-12"}
+{"type":"task","id":"cccc1007","parent":"aaaa0009","state":"DONE","title":"Finished this morning","closed":"2026-07-15"}`, 1)
 	h := newHarnessWith(t, live, fixtureArchive, "")
 	full := h.get("/api/v1/snapshot")
 	assertStatus(t, full, 200)
@@ -178,9 +180,15 @@ func TestSnapshotWithoutClosedWork(t *testing.T) {
 			t.Errorf("closed=none changed %s", key)
 		}
 	}
-	want := map[string]any{fixWork: float64(5), fixHome: float64(1)}
+	want := map[string]any{fixWork: float64(5), fixHome: float64(2)}
 	if counts := open.dig("data", "closed_counts"); !reflect.DeepEqual(counts, want) {
 		t.Fatalf("closed_counts = %v, want %v", counts, want)
+	}
+	today := h.get("/api/v1/snapshot?closed=today")
+	assertStatus(t, today, 200)
+	assertStrings(t, taskIDsOf(today), []string{fixGarden, fixFlight, fixPR, fixChild, fixGrand, doneLeaf, fixEval, fixTravel, doneParent, openChild, fixPlants, doneToday}, "closed today kept")
+	if !reflect.DeepEqual(today.dig("data", "closed_counts"), want) {
+		t.Fatal("closed=today changed closed_counts")
 	}
 	bad := h.get("/api/v1/snapshot?closed=recent")
 	assertStatus(t, bad, 422)

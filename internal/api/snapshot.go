@@ -16,8 +16,9 @@ import (
 //
 // closed=none leaves out the closed work an everyday refresh never draws
 // (daymark GH #12): a large library is mostly finished tasks, and decoding
-// them on every refresh is what made phones slow. closed_counts still lets a
-// client draw project progress without them.
+// them on every refresh is what made phones slow. closed=today also keeps
+// what was closed today, so a task just completed stays on screen as done.
+// closed_counts still lets a client draw project progress without them.
 func (s *Server) snapshot(request *http.Request) (response, error) {
 	params, err := queryParams(request, "archive", "closed")
 	if err != nil {
@@ -31,8 +32,8 @@ func (s *Server) snapshot(request *http.Request) (response, error) {
 	closed := "all"
 	if params.Has("closed") {
 		closed = params.Get("closed")
-		if closed != "all" && closed != "none" {
-			return response{}, validationError(reason("closed", "must be all or none"))
+		if closed != "all" && closed != "none" && closed != "today" {
+			return response{}, validationError(reason("closed", "must be all, none or today"))
 		}
 	}
 	read, err := s.options.Read()
@@ -48,8 +49,12 @@ func (s *Server) snapshot(request *http.Request) (response, error) {
 	}
 	live := q.LiveItems()
 	tasks := live
-	if closed == "none" {
-		tasks = withoutClosed(live, views)
+	if closed != "all" {
+		since := ""
+		if closed == "today" {
+			since = q.Today().ISO()
+		}
+		tasks = withoutClosed(live, views, since)
 	}
 	modes := s.options.App.DelegationModes().Modes()
 	w := jsonout.New()
@@ -128,8 +133,9 @@ func isClosedState(state string) bool {
 // withoutClosed keeps open work and proposals in file order, plus the closed
 // tasks a client needs to draw them: every task a view names, a closed
 // ancestor of a kept task (so each parent_id resolves), and a closed child
-// of a kept open task (so a parent's subtask list stays whole).
-func withoutClosed(items []store.Item, views []taskquery.NamedViewResult) []store.Item {
+// of a kept open task (so a parent's subtask list stays whole). With since
+// set, a task closed on or after that ISO day is kept too.
+func withoutClosed(items []store.Item, views []taskquery.NamedViewResult, since string) []store.Item {
 	byID := make(map[string]store.Item, len(items))
 	for _, item := range items {
 		byID[item.ID] = item
@@ -150,7 +156,7 @@ func withoutClosed(items []store.Item, views []taskquery.NamedViewResult) []stor
 		}
 	}
 	for _, item := range items {
-		if !isClosedState(item.State) {
+		if !isClosedState(item.State) || (since != "" && item.Closed >= since) {
 			hold(item.ID)
 		}
 	}

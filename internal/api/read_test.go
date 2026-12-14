@@ -102,7 +102,7 @@ func TestAdvertisedCapabilitiesAreReallyRouted(t *testing.T) {
 	// The read routes answer 200 over the fixture.
 	for capability, path := range map[string]string{
 		"snapshot":        "/api/v1/snapshot",
-		"snapshot_closed": "/api/v1/snapshot?closed=none",
+		"snapshot_closed": "/api/v1/snapshot?closed=today",
 		"projects":        "/api/v1/projects",
 		"views":           "/api/v1/views/agenda",
 		"outline":         "/api/v1/views/outline",
