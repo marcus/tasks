@@ -164,6 +164,7 @@ paths:
                     data:
                       api_version: "v1"
                       server_mode: "loopback"
+                      reads_since: "1.22.0"
                       states: [PROPOSED, INBOX, TODO, NEXT, WAITING, DONE, CANCELLED]
                       proposed_states: [PROPOSED]
                       open_states: [INBOX, TODO, NEXT, WAITING]
@@ -5266,7 +5267,7 @@ components:
     Meta:
       type: object
       description: Server capabilities and config-derived vocabularies. No paths.
-      required: [api_version, server_mode, states, proposed_states, open_states,
+      required: [api_version, server_mode, reads_since, states, proposed_states, open_states,
                  closed_states, priorities, delegation_kinds, delegation_modes,
                  delegation_statuses, max_depth, urgent_days,
                  timezone, time_format, tzdb_version, temporal_precision,
@@ -5278,6 +5279,15 @@ components:
         server_mode:
           type: string
           enum: [loopback]
+        reads_since:
+          type: string
+          description: |
+            The oldest Tasks release that can read everything this engine
+            writes, e.g. `1.22.0`. A client that shares the store with other
+            Tasks installs names this version as the one they need. It rises
+            only when the engine starts storing a value or key an older
+            release can't read (ADR 0019). Servers older than 1.22.0 omit it.
+          example: "1.22.0"
         states:
           type: array
           items: { $ref: "#/components/schemas/State" }

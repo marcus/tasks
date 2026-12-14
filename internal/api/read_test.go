@@ -4,6 +4,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/marcus/tasks/internal/buildinfo"
 )
 
 // These mirror test/api/test_app.rb's read half, keeping the Ruby test names so
@@ -37,6 +39,9 @@ func TestHealthReadinessMetaAndSections(t *testing.T) {
 	assertStatus(t, meta, 200)
 	if got, _ := meta.dig("data", "server_mode").(string); got != "loopback" {
 		t.Errorf("server_mode = %q", got)
+	}
+	if got, _ := meta.dig("data", "reads_since").(string); got != buildinfo.ReadsSince || got == "" {
+		t.Errorf("reads_since = %q, want %q", got, buildinfo.ReadsSince)
 	}
 	assertStrings(t, stringsOf(meta.dig("data", "states")),
 		[]string{"PROPOSED", "INBOX", "TODO", "NEXT", "WAITING", "DONE", "CANCELLED"}, "states")

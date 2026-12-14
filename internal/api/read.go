@@ -118,6 +118,9 @@ func (s *Server) metaDocument(modes []string) []byte {
 	w.BeginObject()
 	w.KeyStr("api_version", "v1")
 	w.KeyStr("server_mode", "loopback")
+	// The oldest Tasks release that reads everything this engine writes, so a
+	// client sharing the store with the CLI can name the version it needs.
+	w.KeyStr("reads_since", buildinfo.ReadsSince)
 	w.Key("states")
 	w.Strings(taskquery.StateOrder())
 	w.Key("proposed_states")

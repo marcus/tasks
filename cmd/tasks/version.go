@@ -21,6 +21,7 @@ func versionCommand(_ *surfaceContext, args []string) int {
 		w.KeyStr("name", "tasks")
 		w.KeyStr("version", buildinfo.Version)
 		w.KeyStr("commit", buildinfo.Commit)
+		w.KeyStr("reads_since", buildinfo.ReadsSince)
 		w.EndObject()
 		out(w.String())
 		return 0

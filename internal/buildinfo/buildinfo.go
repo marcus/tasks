@@ -10,6 +10,15 @@ var (
 	Commit  = "unknown"
 )
 
+// ReadsSince is the oldest Tasks release that can read everything this engine
+// writes. Bump it in the same change that widens what the engine stores (a new
+// recur or lead spelling, a new key whose absence an older engine can't
+// tolerate), naming the release that will ship the change. Clients such as
+// Daymark show it to say which Tasks a shared library needs. 1.22.0 is the
+// first release that keeps a newer value in a known field (ADR 0019) and reads
+// a yearly repeat on several dates.
+const ReadsSince = "1.22.0"
+
 func init() {
 	info, _ := debug.ReadBuildInfo()
 	Version = resolvedVersion(Version, info)

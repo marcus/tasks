@@ -36,7 +36,8 @@ func TestVersionCommandsRunWithoutTaskConfiguration(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout.text), &payload); err != nil {
 		t.Fatalf("version JSON: %v: %q", err, stdout.text)
 	}
-	if payload["name"] != "tasks" || payload["version"] != "v1.2.3" || payload["commit"] != "abc123" {
+	if payload["name"] != "tasks" || payload["version"] != "v1.2.3" || payload["commit"] != "abc123" ||
+		payload["reads_since"] != buildinfo.ReadsSince {
 		t.Fatalf("version JSON = %#v", payload)
 	}
 }
