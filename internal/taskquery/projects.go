@@ -520,3 +520,22 @@ func (q *Queries) ProjectIDsIn(sectionID string) []string {
 	}
 	return ids
 }
+
+// ReviewOwner is the section a node is reviewed under: its nearest enclosing
+// project, else the top-level section it sits in (an area, the Inbox, a saved
+// list, the Projects heading). Review ownership is disjoint: a task in an
+// area's project belongs to that project, never also to the area. Nil when the
+// node sits under no section.
+func (q *Queries) ReviewOwner(node *Node) *Node {
+	var top *Node
+	for current := node.Parent; current != nil; current = current.Parent {
+		if !current.Section() {
+			continue
+		}
+		if q.kindOfID(current.ID) == outline.Project {
+			return current
+		}
+		top = current
+	}
+	return top
+}

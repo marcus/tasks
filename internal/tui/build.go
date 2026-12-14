@@ -449,13 +449,13 @@ func intakeGroupRows(request BuildRequest, groups []Group, count func(*taskquery
 	body func(*taskquery.Node) []Row) []Row {
 
 	type block struct {
-		key   string
-		tasks int
-		rows  []Row
+		key, label string
+		tasks      int
+		rows       []Row
 	}
 	blocks := []block{}
 	for _, group := range groups {
-		current := block{key: group.Key}
+		current := block{key: group.Key, label: groupLabel(group)}
 		for _, node := range group.Nodes {
 			current.tasks += count(node)
 			current.rows = append(current.rows, body(node)...)
@@ -475,7 +475,7 @@ func intakeGroupRows(request BuildRequest, groups []Group, count func(*taskquery
 		if len(out) > 0 {
 			out = append(out, chromeRow(""))
 		}
-		out = append(out, groupRule(request, current.key, current.tasks))
+		out = append(out, groupRule(request, current.label, current.tasks))
 		out = append(out, current.rows...)
 	}
 	return out
@@ -1118,11 +1118,21 @@ func hasOpenTaskUnder(root *taskquery.Node) bool {
 // project the same way ProjectView.TaskIDs do — so body membership matches the
 // header rollup. Intermediate open tasks never head a group; only real
 // project/area sections do.
+//
+// An area's own anchors stop at its projects: a task in an area's project is
+// that project's, never also the area's (Queries.ReviewOwner).
 func anchorsForProject(request BuildRequest, project taskquery.ProjectView) []*taskquery.Node {
 	if request.Queries == nil {
 		return nil
 	}
-	return anchorsUnder(request, request.Queries.Tree().NodesByLine[project.Line])
+	root := request.Queries.Tree().NodesByLine[project.Line]
+	owned := []*taskquery.Node{}
+	for _, anchor := range anchorsUnder(request, root) {
+		if owner := request.Queries.ReviewOwner(anchor); owner == nil || owner == root || !nodeUnder(owner, root) {
+			owned = append(owned, anchor)
+		}
+	}
+	return owned
 }
 
 // anchorsUnder is every anchor root sitting at or under a tree node.
@@ -1165,7 +1175,7 @@ func projectsFlat(request BuildRequest) []Row {
 		for _, node := range group.Nodes {
 			items = append(items, *node.Item)
 		}
-		rows = append(rows, headerRow(projectHeader(request, group.Key, items)))
+		rows = append(rows, headerRow(projectHeader(request, groupLabel(group), items)))
 		for _, item := range items {
 			item := item
 			rows = append(rows, Row{
@@ -1216,7 +1226,25 @@ func projectHiddenClosedCount(request BuildRequest, project taskquery.ProjectVie
 	if request.ShowClosed || request.Queries == nil {
 		return 0
 	}
-	return hiddenClosedUnder(request, request.Queries.Tree().NodesByLine[project.Line])
+	root := request.Queries.Tree().NodesByLine[project.Line]
+	return hiddenClosedOwnedBy(request, root, root)
+}
+
+// hiddenClosedOwnedBy is hiddenClosedUnder for the tasks a section reviews:
+// an area's count stops at its projects, whose closed work is theirs.
+func hiddenClosedOwnedBy(request BuildRequest, root, owner *taskquery.Node) int {
+	if root == nil {
+		return 0
+	}
+	total := 0
+	for _, child := range root.Children {
+		if child.Task() && isClosedState(child.Item.State) && closedRowVisible(request, child) &&
+			request.Queries.ReviewOwner(child) == owner {
+			total++
+		}
+		total += hiddenClosedOwnedBy(request, child, owner)
+	}
+	return total
 }
 
 // hiddenClosedUnder counts the closed tasks anywhere beneath a node that
@@ -1594,4 +1622,13 @@ func dropTrailingBlank(rows []Row) []Row {
 		return rows[:len(rows)-1]
 	}
 	return rows
+}
+
+// groupLabel is a group's display title: Projects and Inbox key groups by the
+// review owner's id and carry its title as the label.
+func groupLabel(group Group) string {
+	if group.Label != "" {
+		return group.Label
+	}
+	return group.Key
 }

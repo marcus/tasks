@@ -171,14 +171,16 @@ func (q *Queries) NamedView(name string, options NamedViewOptions) (NamedViewRes
 		proposals = q.RankByPriorityThenDue(proposals)
 		accepted := query.Sort(query.Select(live))
 		result.Items = append(append([]store.Item{}, proposals...), accepted...)
+		// Rows group by their review owner's id; the published key stays the
+		// owner's title, as clients have always read it.
 		for _, group := range query.GroupItemsInOrder(proposals) {
 			result.Groups = append(result.Groups, ViewGroup{
-				Block: BlockApprovals, Key: group.Key, Label: group.Key, Items: nodeItems(group.Nodes),
+				Block: BlockApprovals, Key: group.Label, Label: group.Label, Items: nodeItems(group.Nodes),
 			})
 		}
 		for _, group := range query.SortedGroups(query.GroupItems(live)) {
 			result.Groups = append(result.Groups, ViewGroup{
-				Block: BlockInbox, Key: group.Key, Label: group.Key, Items: nodeItems(group.Nodes),
+				Block: BlockInbox, Key: group.Label, Label: group.Label, Items: nodeItems(group.Nodes),
 			})
 		}
 	default:

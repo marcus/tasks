@@ -4,6 +4,7 @@ import (
 	"math"
 	"sort"
 
+	"github.com/marcus/tasks/internal/outline"
 	"github.com/marcus/tasks/internal/store"
 )
 
@@ -119,7 +120,7 @@ func (q ViewQuery) ViewRule(item store.Item) bool {
 	case ViewInbox:
 		return item.State == "INBOX"
 	case ViewProjects:
-		return q.projectsState(item.State) && !unfiledProject(q.projectName(item))
+		return q.projectsState(item.State) && !unfiledProject(q.projectKey(item))
 	default:
 		return false
 	}
@@ -178,7 +179,7 @@ func (q ViewQuery) GroupKeys(item store.Item) []string {
 	case ViewQuadrants:
 		return []string{q.Queries.QuadrantOf(item, q.UrgentDays)}
 	case ViewProjects:
-		return []string{q.projectName(item)}
+		return []string{q.projectKey(item)}
 	case ViewInbox:
 		// Intake groups by the SAME enclosing section Projects groups by — see
 		// projectName — so a task filed under Aviator sits with the rest of the
@@ -198,19 +199,34 @@ func (q ViewQuery) GroupKeys(item store.Item) []string {
 // the way the file spells that section rather than as a marker word.
 const UnfiledIntake = "Inbox"
 
-// unfiledProject reports a project name that is not a project: the Inbox, or no
+// unfiledProject reports a group key that is not a project: the Inbox, or no
 // enclosing section at all. Projects excludes those rows; intake gathers them
 // into its trailing group. One spelling, so the two views cannot drift on what
 // counts as filed.
-func unfiledProject(name string) bool { return name == "" || name == UnfiledIntake }
+func unfiledProject(key string) bool { return key == "" || key == UnfiledIntake }
 
 // intakeGroupKey is an intake row's bucket: its project, or UnfiledIntake.
 func (q ViewQuery) intakeGroupKey(item store.Item) string {
-	name := q.projectName(item)
-	if unfiledProject(name) {
+	key := q.projectKey(item)
+	if unfiledProject(key) {
 		return UnfiledIntake
 	}
-	return name
+	return key
+}
+
+// GroupLabel is what a group is called on screen. Projects and Inbox key their
+// groups by the review owner's id, so two sections of one title stay two
+// groups; the label is that section's title. Other keys are their own label.
+func (q ViewQuery) GroupLabel(key string) string {
+	if q.Queries == nil || (q.View != ViewProjects && q.View != ViewInbox) {
+		return key
+	}
+	for _, section := range q.Queries.liveSections() {
+		if stringOf(section, "id") == key {
+			return stringOf(section, "title")
+		}
+	}
+	return key
 }
 
 // sortKey is the ordering tuple for one item, as three comparable components.
@@ -294,7 +310,9 @@ func (q ViewQuery) SortNodes(nodes []*Node) []*Node {
 
 // Group is one named bucket of nodes, already sorted.
 type Group struct {
-	Key   string
+	Key string
+	// Label is the group's display title (see GroupLabel).
+	Label string
 	Nodes []*Node
 }
 
@@ -330,7 +348,7 @@ func (q ViewQuery) GroupItems(items []store.Item) map[string][]*Node {
 func (q ViewQuery) SortedGroups(groups map[string][]*Node) []Group {
 	out := make([]Group, 0, len(groups))
 	for key, nodes := range groups {
-		out = append(out, Group{Key: key, Nodes: nodes})
+		out = append(out, Group{Key: key, Label: q.GroupLabel(key), Nodes: nodes})
 	}
 	return q.orderGroups(out)
 }
@@ -390,6 +408,9 @@ func (q ViewQuery) orderGroups(groups []Group) []Group {
 		if leftKey != rightKey {
 			return leftKey < rightKey
 		}
+		if out[left].Label != out[right].Label {
+			return out[left].Label < out[right].Label
+		}
 		return out[left].Key < out[right].Key
 	})
 	return out
@@ -434,7 +455,7 @@ func (q ViewQuery) GroupItemsInOrder(items []store.Item) []Group {
 			if !seen {
 				slot = len(groups)
 				index[key] = slot
-				groups = append(groups, Group{Key: key})
+				groups = append(groups, Group{Key: key, Label: q.GroupLabel(key)})
 			}
 			groups[slot].Nodes = append(groups[slot].Nodes, &Node{Item: &held[position]})
 		}
@@ -463,26 +484,23 @@ func (q ViewQuery) TemporalSortKey(item store.Item) float64 {
 	return math.Inf(1)
 }
 
-// projectName is the enclosing project SECTION's title. Projects groups by the
-// containing section in both flat and tree modes so subtasks cannot become
-// pseudo-projects.
-func (q ViewQuery) projectName(item store.Item) string {
+// projectKey is the id of the section a task is reviewed under (see
+// Queries.ReviewOwner): its nearest enclosing project, else the top-level
+// section it sits in. Projects and Inbox group by it, so subtasks cannot become
+// pseudo-projects, a sub-list never heads a group of its own, and two sections
+// of one title are never one group. The Inbox, or no section, is UnfiledIntake.
+func (q ViewQuery) projectKey(item store.Item) string {
 	node := q.Queries.NodeFor(item)
 	if node == nil {
 		return ""
 	}
-	section := projectSection(node)
-	if section == nil {
+	owner := q.Queries.ReviewOwner(node)
+	if owner == nil {
 		return ""
 	}
-	return section.Title
+	if q.Queries.kindOfID(owner.ID) == outline.Inbox {
+		return UnfiledIntake
+	}
+	return owner.ID
 }
 
-// projectSection climbs past every task ancestor, open or closed.
-func projectSection(node *Node) *Node {
-	ancestor := node.Parent
-	for ancestor != nil && ancestor.Task() {
-		ancestor = ancestor.Parent
-	}
-	return ancestor
-}
