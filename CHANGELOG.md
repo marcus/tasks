@@ -10,9 +10,6 @@
 ### Fixes
 
 - **Proposals no longer take the host context.** An agent's proposal on a machine with `host_context` configured was tagged with that machine's context, such as `@home`, which says where the owner captures and nothing about the suggestion. `propose`, `capture --state PROPOSED` and a `PROPOSED` HTTP create now skip it; `--context` still tags, and HTTP `apply_host_context: true` asks for it.
-
-### Bug fixes
-
 - **`project complete` and `project drop` say why they were refused.** Completing or dropping an area, or a project that still holds a chain, a flow or a weather hold, printed only "failed to complete project". The CLI now adds the reason the API gives, on the next line and in `message` under `--json`.
 
 ## [1.23.0] - 2026-12-14
