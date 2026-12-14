@@ -172,6 +172,45 @@ func (d ProposalDecision) validate() []string {
 	return nil
 }
 
+// ProposalBatch is one immutable intent to make the SAME decision about
+// several proposals in one write: one journal entry, so one undo restores every
+// one of them, one store revision, and nothing written unless every item can
+// be decided.
+//
+// It is one command rather than a loop over ProposalDecision for the reason
+// ApproveAndCompleteTask is: a surface that composed it from single decisions
+// would leave a half-applied batch behind the first refusal, and would cost
+// its user one undo per proposal for one gesture.
+type ProposalBatch struct {
+	Action ProposalAction
+	// Complete also completes each accepted task in the same write. It is the
+	// batch spelling of ApproveAndCompleteTask and belongs to approve alone.
+	Complete bool
+	Items    []ProposalBatchItem
+	// Notes are withdrawal rationale recorded on every rejected task.
+	Notes []string
+}
+
+// ProposalBatchItem names one proposal and the revision the caller read. An
+// empty revision is no precondition, which only a caller that resolved the
+// task itself a moment ago should send.
+type ProposalBatchItem struct {
+	ID               string
+	ExpectedRevision string
+}
+
+func (b ProposalBatch) validate() []string {
+	if b.Action != ProposalApprove && b.Action != ProposalReject {
+		return []string{fmt.Sprintf("unknown proposal action: %s", b.Action)}
+	}
+	for _, item := range b.Items {
+		if strings.TrimSpace(item.ID) == "" {
+			return []string{"task id is required"}
+		}
+	}
+	return nil
+}
+
 // DelegationAction is the closed five-verb vocabulary — DelegationCommand::ACTIONS.
 type DelegationAction string
 

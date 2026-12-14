@@ -50,8 +50,8 @@ model {
     }
 
     mutate = component 'Mutation Commands' {
-      description 'Capture, chains, branching follow-ups, archive restore, bulk import and project lifecycle commands use the facade. Patches and changesets call the store directly and carry conflict tokens.'
-      metadata { uid 'cli.mutate' fractalColor '#82A6B6' evidence ['cmd/tasks/mutcli.go', 'cmd/tasks/priority.go', 'cmd/tasks/chain.go', 'cmd/tasks/flow.go', 'cmd/tasks/restore.go', 'cmd/tasks/import.go', 'cmd/tasks/capture.go', 'cmd/tasks/move.go', 'cmd/tasks/delete.go', 'cmd/tasks/delegate.go', 'cmd/tasks/project.go', 'cmd/tasks/undo.go'] }
+      description 'Capture, chains, branching follow-ups, archive restore, bulk import, project lifecycle commands and approve or reject over several refs use the facade. Patches and changesets call the store directly and carry conflict tokens.'
+      metadata { uid 'cli.mutate' fractalColor '#82A6B6' evidence ['cmd/tasks/mutcli.go', 'cmd/tasks/priority.go', 'cmd/tasks/chain.go', 'cmd/tasks/flow.go', 'cmd/tasks/restore.go', 'cmd/tasks/import.go', 'cmd/tasks/capture.go', 'cmd/tasks/move.go', 'cmd/tasks/delete.go', 'cmd/tasks/delegate.go', 'cmd/tasks/project.go', 'cmd/tasks/proposal.go', 'cmd/tasks/undo.go'] }
     }
 
     prompt = component 'Agent Prompt (tasks -p)' {
@@ -144,8 +144,8 @@ model {
     }
 
     routes = component 'Routes & Representation' {
-      description 'Explicit dispatch: health, meta (If-None-Match 304 from the revision digest), sections, tasks, chains, follow-up templates, weather confirmations, activate, decisions, delegation, notes, projects and section actions (area create, sibling move, empty removal, file-order listing), views (agenda, next, quadrants, inbox, outline) and per-view task order, the taskless previews (recurrence explain, date parse, lead explain), history peek and revision-pinned undo/redo, archive preview, sweep and targeted restore, import preview and apply, and a capped /events SSE stream. One snapshot returns each task once and preserves view order with ID lists. Task and chain updates report whether they changed the store. Effects cover touched tasks, skipped follow-ups and recurrence rolls.'
-      metadata { uid 'api.routes' fractalColor '#B59669' evidence ['internal/api/server.go', 'internal/api/read.go', 'internal/api/snapshot.go', 'internal/api/parse.go', 'internal/api/write.go', 'internal/api/activate.go', 'internal/api/chain.go', 'internal/api/flow.go', 'internal/api/restore.go', 'internal/api/import.go', 'internal/api/effects.go', 'internal/api/history.go', 'internal/api/events.go', 'internal/api/views.go', 'internal/api/vieworder.go', 'internal/api/representation.go', 'internal/api/validate.go', 'docs/api/openapi.yaml'] }
+      description 'Explicit dispatch: health, meta (If-None-Match 304 from the revision digest), sections, tasks, chains, follow-up templates, weather confirmations, activate, decisions (one proposal, or a batch in one write), delegation, notes, projects and section actions (area create, sibling move, empty removal, file-order listing), views (agenda, next, quadrants, inbox, outline) and per-view task order, the taskless previews (recurrence explain, date parse, lead explain), history peek and revision-pinned undo/redo, archive preview, sweep and targeted restore, import preview and apply, and a capped /events SSE stream. One snapshot returns each task once and preserves view order with ID lists. Task and chain updates report whether they changed the store. Effects cover touched tasks, skipped follow-ups and recurrence rolls.'
+      metadata { uid 'api.routes' fractalColor '#B59669' evidence ['internal/api/server.go', 'internal/api/read.go', 'internal/api/snapshot.go', 'internal/api/parse.go', 'internal/api/write.go', 'internal/api/decisions.go', 'internal/api/activate.go', 'internal/api/chain.go', 'internal/api/flow.go', 'internal/api/restore.go', 'internal/api/import.go', 'internal/api/effects.go', 'internal/api/history.go', 'internal/api/events.go', 'internal/api/views.go', 'internal/api/vieworder.go', 'internal/api/representation.go', 'internal/api/validate.go', 'docs/api/openapi.yaml'] }
     }
 
     precondition = component 'ETag / If-Match Precondition' {
@@ -172,7 +172,7 @@ model {
       metadata { uid 'application' fractalColor '#739886' evidence ['internal/application/application.go', 'docs/adr/0005-application-boundary.md'] }
 
       commands = component 'Typed Commands' {
-        description 'CreateTask, typed patches, changesets, DeleteTask, decisions, delegation, chain and follow-up configuration, archive sweep, targeted restore, bulk import, private sync, projects, areas (create, reorder among siblings, remove when empty), projects inside areas (create in an area, place between areas and the Projects heading, mark the lists of an area), the one-time checklist migration (ADR 0018), and per-view task order (ADR 0019).'
+        description 'CreateTask, typed patches, changesets, DeleteTask, decisions (one proposal, or a batch as one write and one undo step), delegation, chain and follow-up configuration, archive sweep, targeted restore, bulk import, private sync, projects, areas (create, reorder among siblings, remove when empty), projects inside areas (create in an area, place between areas and the Projects heading, mark the lists of an area), the one-time checklist migration (ADR 0018), and per-view task order (ADR 0019).'
         metadata { uid 'application.commands' fractalColor '#739886' evidence ['internal/application/command.go', 'internal/application/create.go', 'internal/application/mutate.go', 'internal/application/flow.go', 'internal/application/restore.go', 'internal/application/import.go', 'internal/application/sync.go', 'internal/application/delegate.go', 'internal/application/project.go', 'internal/application/areaprojects.go', 'internal/application/vieworder.go'] }
       }
 
@@ -452,7 +452,7 @@ model {
   cli.mutate .calls persistence.snapshot 'Calls the store directly, not the facade' { metadata { uid 'climutate-snapshot' } }
   cli.mutate .calls persistence.core 'Calls the store directly, not the facade' { metadata { uid 'climutate-store' } }
   cli.maintenance .calls persistence.core 'Calls the store directly, not the facade' { metadata { uid 'maint-core' } }
-  cli.mutate .calls core.application.commands 'Capture, chains, follow-ups, archive restore, import and projects' { metadata { uid 'climutate-app' } }
+  cli.mutate .calls core.application.commands 'Capture, chains, follow-ups, archive restore, import, projects and batch decisions' { metadata { uid 'climutate-app' } }
   cli.read .renders jsonout 'Emits --json documents' { metadata { uid 'cliread-jsonout' } }
   cli.mutate .renders jsonout 'Emits --json documents' { metadata { uid 'climutate-jsonout' } }
   cli.maintenance .renders jsonout 'Emits --json documents' { metadata { uid 'maint-jsonout' } }

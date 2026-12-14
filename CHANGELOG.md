@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Features
+
+- **Decide several proposals at once.** (#39) `tasks approve` and `tasks reject` take several refs, up to 200. `tasks approve aaaaaaaa bbbbbbbb cccccccc` accepts all three in one change, and one undo puts all three back. Add `--done` to complete them as well, or `--note` to record a reason on every rejected task. If one of them cannot be decided, none is, and the command names each task that stopped it by id and title; with `--json` it prints those ids as data. The API offers the same as `POST /api/v1/proposals/decisions`: send the action and each proposal's revision, and get back every decided task with one store revision. A refusal names every item at fault. `/meta` advertises `capabilities.batch_decisions`, and `tasks-api --stdio` carries the same request.
+
 ## [1.23.0] - 2026-12-14
 
 ### Features

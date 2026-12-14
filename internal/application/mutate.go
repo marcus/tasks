@@ -185,6 +185,34 @@ func (a *Application) DecideProposal(decision ProposalDecision, operation *Opera
 		decision.ExpectedRevision, a.today(operation))}
 }
 
+// DecideProposals makes one decision about several proposals in a single
+// write — the seam `tasks approve <ref>...`, `tasks reject <ref>...` and
+// `POST /proposals/decisions` share.
+//
+// Everything that makes the batch safe is the store's: all or nothing, each
+// item held to its own revision, leaves first across the whole batch, one
+// journal entry. What a refused batch could not decide is in the outcome's
+// Summary.Refusals, item by item.
+func (a *Application) DecideProposals(batch ProposalBatch, operation *OperationContext) Outcome {
+	if messages := batch.validate(); len(messages) > 0 {
+		return invalid(messages...)
+	}
+	writer, ok := a.store().(ProposalBatchDecider)
+	if !ok {
+		return unsupported("decide several proposals in one write")
+	}
+	items := make([]store.ProposalBatchItem, 0, len(batch.Items))
+	for _, item := range batch.Items {
+		items = append(items, store.ProposalBatchItem{
+			ID: item.ID, ExpectedRevision: item.ExpectedRevision,
+		})
+	}
+	return Outcome{MutationResult: writer.DecideProposals(store.ProposalBatch{
+		Action: string(batch.Action), Complete: batch.Complete,
+		Items: items, Notes: copyOf(batch.Notes),
+	}, a.today(operation))}
+}
+
 // -- the list-wide operations the TUI drives ------------------------------------
 //
 // Each is a thin pass-through to an optional store capability, in the same

@@ -666,6 +666,9 @@ func TestRejectValidatesItsOptionalNotes(t *testing.T) {
 	id, tag = proposal(h, "bad notes")
 	assertError(t, h.json("POST", "/api/v1/tasks/"+id+"/reject", `{"notes":[1,2]}`,
 		h.withIfMatch(tag)), 422, "validation_failed")
+	// A null element is not text either, and must not be written as a blank line.
+	assertError(t, h.json("POST", "/api/v1/tasks/"+id+"/reject", `{"notes":["why",null]}`,
+		h.withIfMatch(tag)), 422, "validation_failed")
 	assertError(t, h.json("POST", "/api/v1/tasks/"+id+"/reject", `{"reason":"nope"}`,
 		h.withIfMatch(tag)), 422, "validation_failed")
 	assertError(t, h.do(request{

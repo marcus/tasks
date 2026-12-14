@@ -169,6 +169,55 @@ func TestStdio(t *testing.T) {
 	}
 	send(`{"method":"POST","path":"/api/v1/projects","body":{"title":"Without a pin"}}`, 201)
 
+	// A batch of proposal decisions is one frame. A frame carries a single
+	// `if_match`, so every proposal's revision travels in the body, and the
+	// frame is refused if it sends `if_match` as well.
+	const decisions = "/api/v1/proposals/decisions"
+	propose := func(title string) (string, string) {
+		created := send(fmt.Sprintf(`{"method":"POST","path":"/api/v1/tasks","body":{"title":%q,"state":"PROPOSED","project":"Plans"}}`, title), 201)
+		var made struct {
+			Data struct{ ID, Revision, State string }
+		}
+		if err := json.Unmarshal(created.Body, &made); err != nil || made.Data.ID == "" || made.Data.State != "PROPOSED" {
+			t.Fatalf("propose over stdio: %s (%v)", created.Body, err)
+		}
+		return made.Data.ID, made.Data.Revision
+	}
+	firstID, firstRevision := propose("Stdio proposal one")
+	secondID, secondRevision := propose("Stdio proposal two")
+	batch := func(first string, extra string) string {
+		return fmt.Sprintf(`{"method":"POST","path":%q%s,"body":{"action":"approve","items":[{"id":%q,"revision":%q},{"id":%q,"revision":%q}]}}`,
+			decisions, extra, firstID, first, secondID, secondRevision)
+	}
+	send(batch(firstRevision, `,"if_match":"`+firstRevision+`"`), 422)
+	if stale := send(batch(old.ETag, ""), 412); !bytes.Contains(stale.Body, []byte(`"code":"stale_revision"`)) ||
+		!bytes.Contains(stale.Body, []byte(`"ids":["`+firstID+`"]`)) {
+		t.Fatalf("stale batch over stdio: %s", stale.Body)
+	}
+	var decided struct {
+		Data struct{ Tasks []struct{ ID, State string } }
+		Meta struct {
+			Revision string `json:"store_revision"`
+			Changed  bool
+		}
+	}
+	approved := send(batch(firstRevision, ""), 200)
+	if err := json.Unmarshal(approved.Body, &decided); err != nil || len(decided.Data.Tasks) != 2 || !decided.Meta.Changed ||
+		decided.Data.Tasks[0].ID != firstID || decided.Data.Tasks[0].State != "INBOX" ||
+		decided.Data.Tasks[1].ID != secondID || decided.Data.Tasks[1].State != "INBOX" || approved.ETag != decided.Meta.Revision {
+		t.Fatalf("batch over stdio: %s (%v)", approved.Body, err)
+	}
+	// One undo frame takes both approvals back.
+	undone := send(fmt.Sprintf(`{"method":"POST","path":"/api/v1/history/undo","body":{"store_revision":%q}}`, decided.Meta.Revision), 200)
+	if !bytes.Contains(undone.Body, []byte(`approve 2 proposals`)) {
+		t.Fatalf("undo of a batch over stdio: %s", undone.Body)
+	}
+	for _, id := range []string{firstID, secondID} {
+		if again := send(`{"method":"GET","path":"/api/v1/tasks/`+id+`"}`, 200); !bytes.Contains(again.Body, []byte(`"state":"PROPOSED"`)) {
+			t.Fatalf("one undo did not restore %s: %s", id, again.Body)
+		}
+	}
+
 	// Frames carry the two-step import: a part of a small file, whose parent
 	// comes along as a container, and then the whole of it, which fills the
 	// container in and says so in both answers. It runs while the library is

@@ -209,6 +209,7 @@ paths:
                         import: true
                         area_projects: true
                         snapshot_closed: true
+                        batch_decisions: true
                     meta:
                       store_revision: "s1.6f2a9c0b"
         "503":
@@ -1501,6 +1502,440 @@ paths:
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
         "428": { $ref: "#/components/responses/MissingPrecondition" }
+        "503": { $ref: "#/components/responses/StoreInvalid" }
+
+  /proposals/decisions:
+    post:
+      tags: [tasks]
+      operationId: decideTaskProposals
+      summary: Approve, approve and complete, or reject several proposals in one write.
+      description: |
+        Makes ONE decision about a list of proposals, in a single transaction:
+        one write, one journal entry, one store revision and one `/events`
+        frame. One `POST /history/undo` restores every listed task to PROPOSED,
+        and one redo reapplies the decision. Available when
+        `capabilities.batch_decisions` is true.
+
+        It is `POST /tasks/{id}/approve` or `/reject` said once about a list,
+        with the same vocabulary: `action` is `approve` or `reject`,
+        `complete: true` is approve's `complete=true` (accept AND complete, the
+        CLI's `approve --done`), and `notes` is the reject body's member,
+        appended to every rejected task. Restoring a declined proposal
+        (`unreject`) is not a batch action.
+
+        Each item carries the `revision` its task resource was read with. That
+        member is this route's `If-Match` and is as mandatory: a header holds
+        one revision and a batch has one per proposal. An `If-Match` header on
+        this route is refused (`422`) rather than ignored.
+
+        The batch is all or nothing. Every item is held to the rules a single
+        decision is held to, and one item that is missing (`404`), stale
+        (`412`), not a proposal (`422`), or has undecided proposals beneath it
+        that the batch leaves out (`409`) refuses every item with nothing
+        written. The refusal names every such item, not only the first:
+        `details.ids` lists them and `details.items` gives each one's code and
+        reason. When items fail for different reasons the response status is
+        the most fundamental among them, in the order a single decision checks:
+        `404`, then `412`, then `422`, then `409`.
+
+        Proposed descendants are decided first, as on the single routes, but
+        the rule is asked of the batch as a whole: a proposal tree listed whole
+        is decided in the one write whatever order its items are listed in.
+
+        With `complete: true`, completing a proposal also closes the accepted
+        open tasks beneath it. When one of those has follow-ups, a weather
+        hold or a place in a chain, or repeats by a value a newer Tasks wrote
+        (ADR 0020), it cannot be closed that way and the batch is refused
+        (`422`). That refusal names the proposal whose completion
+        it was, like the others. A proposal is not named for the refusal of
+        another listed beneath it.
+
+        Refusals are reported in two stages. When any item fails its own
+        checks (missing, stale or malformed revision, not a proposal, listed
+        twice, a proposed descendant left out), the response names only
+        those; an item that would be refused only when the write is committed
+        (the `complete: true` cases above) is named on the retry, once every
+        item passes its own checks.
+
+        Limits: at least one item and at most 200. An id listed more than once
+        is refused (`422`), not collapsed, because its entries may carry
+        different revisions. It is named once, beside any other item at fault.
+
+        A batch of one writes exactly what the single route writes, including
+        the history label. CLI equivalent: `tasks approve <ref>... [--done]`
+        and `tasks reject <ref>... [--note TEXT]`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProposalDecisionsRequest" }
+            examples:
+              approve:
+                summary: Accept three proposals into INBOX.
+                value:
+                  action: "approve"
+                  items:
+                    - { id: "3c4d5e6f", revision: "v1.opaque-own.opaque-location.opaque-lifecycle" }
+                    - { id: "4d5e6f7a", revision: "v1.opaque-own-2.opaque-location.opaque-lifecycle" }
+                    - { id: "5e6f7a8b", revision: "v1.opaque-own-3.opaque-location.opaque-lifecycle" }
+              approve_and_complete:
+                summary: Accept two proposals whose work is already done.
+                value:
+                  action: "approve"
+                  complete: true
+                  items:
+                    - { id: "3c4d5e6f", revision: "v1.opaque-own.opaque-location.opaque-lifecycle" }
+                    - { id: "4d5e6f7a", revision: "v1.opaque-own-2.opaque-location.opaque-lifecycle" }
+              reject:
+                summary: Decline two proposals with one reason.
+                value:
+                  action: "reject"
+                  notes: ["Not this quarter."]
+                  items:
+                    - { id: "3c4d5e6f", revision: "v1.opaque-own.opaque-location.opaque-lifecycle" }
+                    - { id: "4d5e6f7a", revision: "v1.opaque-own-2.opaque-location.opaque-lifecycle" }
+      responses:
+        "200":
+          description: |
+            Every decided task as the single routes return it, in the order the
+            request listed them, read from the snapshot the write produced.
+            Each task carries its own new `revision`. `meta.store_revision` is
+            the one revision the whole batch produced, and
+            `meta.effects.touched_ids` is present when a completion also
+            closed accepted open descendants that the batch did not list.
+          headers:
+            ETag:
+              description: The store revision after the write, quoted.
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                additionalProperties: false
+                properties:
+                  data:
+                    type: object
+                    required: [tasks]
+                    additionalProperties: false
+                    properties:
+                      tasks:
+                        type: array
+                        minItems: 1
+                        maxItems: 200
+                        items: { $ref: "#/components/schemas/Task" }
+                  meta: { $ref: "#/components/schemas/ResponseMeta" }
+              examples:
+                approved:
+                  value:
+                    data:
+                      tasks:
+                        - id: "3c4d5e6f"
+                          revision: "v1.newer-own.opaque-location.opaque-lifecycle"
+                          source: "live"
+                          parent_id: null
+                          section_id: "9f8e7d6c"
+                          depth: 0
+                          state: "INBOX"
+                          priority: null
+                          title: "Renew the passport"
+                          contexts: []
+                          tags: []
+                          deferred: false
+                          scheduled: null
+                          scheduled_time: null
+                          deadline: null
+                          deadline_time: null
+                          available: true
+                          availability_reason: "available"
+                          availability_blocker_id: null
+                          available_at: null
+                          quadrant: null
+                          recurrence: null
+                          recur_anchor: null
+                          recurrence_human: null
+                          lead: null
+                          lead_human: null
+                          lead_opens: null
+                          lead_opens_at: null
+                          body: []
+                          created: "2026-07-14"
+                          updated: "2026-07-20T19:00:00Z"
+                          closed: null
+                          rejected: null
+                          archived: false
+                          archived_on: null
+                          project: "Inbox"
+                          child_count: 0
+                          descendant_count: 0
+                          delegation: null
+                          agent_ready: false
+                          checklist: []
+                          formal_links: []
+                          links: []
+                        - id: "4d5e6f7a"
+                          revision: "v1.newer-own-2.opaque-location.opaque-lifecycle"
+                          source: "live"
+                          parent_id: null
+                          section_id: "9f8e7d6c"
+                          depth: 0
+                          state: "INBOX"
+                          priority: null
+                          title: "Book the dentist"
+                          contexts: []
+                          tags: []
+                          deferred: false
+                          scheduled: null
+                          scheduled_time: null
+                          deadline: null
+                          deadline_time: null
+                          available: true
+                          availability_reason: "available"
+                          availability_blocker_id: null
+                          available_at: null
+                          quadrant: null
+                          recurrence: null
+                          recur_anchor: null
+                          recurrence_human: null
+                          lead: null
+                          lead_human: null
+                          lead_opens: null
+                          lead_opens_at: null
+                          body: []
+                          created: "2026-07-14"
+                          updated: "2026-07-20T19:00:00Z"
+                          closed: null
+                          rejected: null
+                          archived: false
+                          archived_on: null
+                          project: "Inbox"
+                          child_count: 0
+                          descendant_count: 0
+                          delegation: null
+                          agent_ready: false
+                          checklist: []
+                          formal_links: []
+                          links: []
+                    meta:
+                      store_revision: "s1.7a3b0d1c"
+                      changed: true
+        "400": { $ref: "#/components/responses/MalformedRequest" }
+        "403": { $ref: "#/components/responses/ForbiddenOrigin" }
+        "404":
+          description: |
+            One or more listed tasks do not exist. Nothing was written.
+            `details` names every refused item, including any that failed for
+            another reason.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProposalDecisionsRefused" }
+              examples:
+                missing:
+                  value:
+                    error:
+                      code: "not_found"
+                      message: "One or more of these tasks do not exist. Nothing was written."
+                      details:
+                        ids: ["ffffffff"]
+                        items:
+                          - id: "ffffffff"
+                            code: "not_found"
+                            message: "no live task with that id"
+                      request_id: "req_8b9c"
+        "409":
+          description: |
+            A listed proposal has undecided proposals beneath it that the batch
+            does not include. Nothing was written. Each such item names them in
+            `proposed_descendant_ids`: decide those first, or add them to the
+            batch.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProposalDecisionsRefused" }
+              examples:
+                descendants_remain:
+                  value:
+                    error:
+                      code: "conflict"
+                      message: "One or more of these proposals have undecided proposals beneath them; decide those first or include them. Nothing was written."
+                      details:
+                        ids: ["5e6f7a8b"]
+                        items:
+                          - id: "5e6f7a8b"
+                            code: "conflict"
+                            message: "decide proposed descendants first"
+                            proposed_descendant_ids: ["6f7a8b9c"]
+                      request_id: "req_8b9d"
+        "412":
+          description: |
+            One or more listed proposals changed after the supplied `revision`
+            was read. Nothing was written. Each stale item carries the task as
+            it stands now in `current`, which is what the single routes attach
+            as `details.current`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProposalDecisionsRefused" }
+              examples:
+                stale:
+                  value:
+                    error:
+                      code: "stale_revision"
+                      message: "One or more of these proposals changed after they were loaded. Nothing was written."
+                      details:
+                        ids: ["4d5e6f7a"]
+                        items:
+                          - id: "4d5e6f7a"
+                            code: "stale_revision"
+                            message: "task changed after it was loaded"
+                            current:
+                              id: "4d5e6f7a"
+                              revision: "v1.newer-own-2.opaque-location.opaque-lifecycle"
+                              source: "live"
+                              parent_id: null
+                              section_id: "9f8e7d6c"
+                              depth: 0
+                              state: "PROPOSED"
+                              priority: "B"
+                              title: "Book the dentist on Thursday"
+                              contexts: []
+                              tags: []
+                              deferred: false
+                              scheduled: null
+                              scheduled_time: null
+                              deadline: null
+                              deadline_time: null
+                              available: false
+                              availability_reason: "proposed"
+                              availability_blocker_id: null
+                              available_at: null
+                              quadrant: null
+                              recurrence: null
+                              recur_anchor: null
+                              recurrence_human: null
+                              lead: null
+                              lead_human: null
+                              lead_opens: null
+                              lead_opens_at: null
+                              body: []
+                              created: "2026-07-14"
+                              updated: "2026-07-20T19:00:00Z"
+                              closed: null
+                              rejected: null
+                              archived: false
+                              archived_on: null
+                              project: "Inbox"
+                              child_count: 0
+                              descendant_count: 0
+                              delegation: null
+                              agent_ready: false
+                              checklist: []
+                              formal_links: []
+                              links: []
+                      request_id: "req_8b9e"
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422":
+          description: |
+            The request is not a batch this route can mean, or a listed task
+            cannot take the decision. Nothing was written.
+
+            A malformed body answers with per-field messages in
+            `details.fields`: an unknown member, an `action` other than
+            `approve` or `reject`, `complete` on a reject, `notes` on an
+            approve, no items, or more than 200 items. A malformed item is
+            named by its zero-based place in the list, and every such item is
+            reported in the one response: `items[2]` (not an object, or an
+            unknown member), `items[2].id` (not a task id) or
+            `items[2].revision` (absent, empty, or not a well-formed task
+            revision). An `If-Match` header answers with a message and empty
+            `details`.
+
+            A listed task that is not PROPOSED, an id listed more than once, or
+            a proposal whose completion would close a task that cannot be
+            closed that way answers with `details.ids` and `details.items` as
+            the other refusals do.
+
+            A refusal that belongs to the batch as a whole, with no one item
+            at fault, has the same shape with `details.ids` and
+            `details.items` both empty; `message` then carries the reason and
+            states that nothing was written.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorEnvelope" }
+              examples:
+                unknown_action:
+                  value:
+                    error:
+                      code: "validation_failed"
+                      message: "One or more fields are invalid."
+                      details:
+                        fields:
+                          action: ["must be approve or reject"]
+                      request_id: "req_8b9f"
+                not_a_proposal:
+                  value:
+                    error:
+                      code: "validation_failed"
+                      message: "One or more of these tasks cannot be approved. Nothing was written."
+                      details:
+                        ids: ["7a8b9c0d"]
+                        items:
+                          - id: "7a8b9c0d"
+                            code: "validation_failed"
+                            message: "task is NEXT, not PROPOSED"
+                      request_id: "req_8ba0"
+                listed_twice:
+                  value:
+                    error:
+                      code: "validation_failed"
+                      message: "One or more of these tasks cannot be rejected. Nothing was written."
+                      details:
+                        ids: ["3c4d5e6f"]
+                        items:
+                          - id: "3c4d5e6f"
+                            code: "validation_failed"
+                            message: "task is listed more than once"
+                      request_id: "req_8ba1"
+                if_match:
+                  value:
+                    error:
+                      code: "validation_failed"
+                      message: "If-Match is not used on a batch; send each proposal's revision in items."
+                      details: {}
+                      request_id: "req_8ba2"
+                malformed_items:
+                  summary: Each malformed item is named by its place in the list.
+                  value:
+                    error:
+                      code: "validation_failed"
+                      message: "One or more fields are invalid."
+                      details:
+                        fields:
+                          "items[0].id": ["must be a stable task id"]
+                          "items[3].revision": ["is not a well-formed task revision"]
+                      request_id: "req_8ba3"
+                refused_at_commit:
+                  summary: Completing this proposal would close a task with follow-ups.
+                  value:
+                    error:
+                      code: "validation_failed"
+                      message: "One or more of these tasks cannot be approved. Nothing was written."
+                      details:
+                        ids: ["5e6f7a8b"]
+                        items:
+                          - id: "5e6f7a8b"
+                            code: "validation_failed"
+                            message: "resolve follow-ups or weather holds before closing this task"
+                      request_id: "req_8ba4"
+                whole_batch:
+                  summary: No one item accounts for the refusal.
+                  value:
+                    error:
+                      code: "validation_failed"
+                      message: "These proposals cannot be approved together. Nothing was written."
+                      details:
+                        ids: []
+                        items: []
+                      request_id: "req_8ba5"
         "503": { $ref: "#/components/responses/StoreInvalid" }
 
   /tasks/{id}/activate:
@@ -4531,6 +4966,9 @@ components:
         (`add_tags`, `remove_tags`, `add_contexts`, `remove_contexts`,
         `append_body`) may send `If-Match: *`, which asserts only that the task
         exists. `*` on any other write is `428`.
+
+        `POST /proposals/decisions` decides several tasks and takes no
+        `If-Match`: it carries one revision per proposal in its body.
       schema: { type: string }
 
   responses:
@@ -5478,7 +5916,8 @@ components:
             example a completion that cascaded DONE over open descendants, or a
             move that carried descendants with it. A view order write returns
             no task, so it lists every task it re-ranked whenever it changed
-            any.
+            any. On `POST /proposals/decisions` the listed tasks come first, in
+            request order, then anything else the write changed.
           items: { $ref: "#/components/schemas/TaskId" }
 
     Meta:
@@ -5662,6 +6101,9 @@ components:
             snapshot_closed:
               type: boolean
               description: "`GET /snapshot` accepts `closed=none|today|all` and returns `closed_counts`."
+            batch_decisions:
+              type: boolean
+              description: "`POST /proposals/decisions`."
 
     ImportRequest:
       type: object
@@ -7440,6 +7882,110 @@ components:
           description: |
             Withdrawal rationale. A string may contain newlines; an array is
             joined with newlines in order (same as CLI repeatable `--note`).
+
+    ProposalDecisionsRequest:
+      type: object
+      description: |
+        One decision about several proposals, for `POST /proposals/decisions`.
+      required: [action, items]
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+          enum: [approve, reject]
+          description: |
+            The decision every item takes. `approve` accepts into INBOX and
+            `reject` declines into CANCELLED, as `POST /tasks/{id}/approve` and
+            `/reject` do.
+        complete:
+          type: boolean
+          default: false
+          description: |
+            With `action: approve`, also complete each accepted task in the
+            same write (the single route's `complete=true`). `true` with
+            `action: reject` is refused.
+        items:
+          type: array
+          minItems: 1
+          maxItems: 200
+          description: |
+            The proposals to decide. The response lists the tasks in this
+            order. An id may appear once.
+          items:
+            type: object
+            required: [id, revision]
+            additionalProperties: false
+            properties:
+              id: { $ref: "#/components/schemas/TaskId" }
+              revision:
+                type: string
+                minLength: 1
+                description: |
+                  The task's opaque `revision` as last read: the value the
+                  single routes take in `If-Match`, without quotes. A value
+                  that is not a task revision at all is refused as malformed
+                  (`422`) rather than answered as stale.
+        notes:
+          oneOf:
+            - type: string
+            - type: array
+              items: { type: string }
+            - type: "null"
+          description: |
+            Withdrawal rationale, with `action: reject` only. Appended to the
+            body of every rejected task, as `POST /tasks/{id}/reject` appends
+            it to one. A string may contain newlines; an array is joined with
+            newlines in order, exactly as the single route joins them.
+            `null`, an empty string and an empty list are the same as omitting
+            the member. On `approve` a list of empty strings is too; any
+            non-empty note there is refused (`422`).
+
+    ProposalDecisionsRefused:
+      description: |
+        A refused batch that names the items at fault. Nothing was written.
+      allOf:
+        - $ref: "#/components/schemas/ErrorEnvelope"
+        - type: object
+          properties:
+            error:
+              type: object
+              required: [details]
+              properties:
+                details:
+                  type: object
+                  required: [ids, items]
+                  properties:
+                    ids:
+                      type: array
+                      description: Every refused task id, in the order the request listed them.
+                      items: { $ref: "#/components/schemas/TaskId" }
+                    items:
+                      type: array
+                      description: One entry per refused item, in the same order as `ids`.
+                      items:
+                        type: object
+                        required: [id, code, message]
+                        additionalProperties: false
+                        properties:
+                          id: { $ref: "#/components/schemas/TaskId" }
+                          code:
+                            type: string
+                            enum: [not_found, stale_revision, validation_failed, conflict]
+                            description: |
+                              The error code a single decision about this task
+                              would have answered with.
+                          message:
+                            type: string
+                            description: The reason for this item, as the store states it.
+                          proposed_descendant_ids:
+                            type: array
+                            description: |
+                              On `conflict`: the undecided proposals beneath
+                              this one that the batch did not include.
+                            items: { $ref: "#/components/schemas/TaskId" }
+                          current:
+                            $ref: "#/components/schemas/Task"
+                            description: On `stale_revision`, the task as it stands now.
 
     WorkRefRequest:
       type: object

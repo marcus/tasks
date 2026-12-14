@@ -619,6 +619,37 @@ leaves-first handling for proposal trees. A proposal is retained live until it
 is approved or rejected; archive sweep treats it as a non-closed descendant,
 so it cannot disappear inside a closed ancestor.
 
+`approve` and `reject` take one ref or several, up to 200. Several refs are one
+decision about several proposals: every ref is resolved first, then one write
+decides them all, so there is one history entry (`approve 3 proposals`) and one
+`undo` restores every one of them to `PROPOSED`. The batch is all or nothing. A
+ref that does not resolve exits 2 before anything is written, as it does alone.
+A task that cannot take the decision refuses every ref: it is not a proposal,
+it is named more than once, it has a proposed descendant the command leaves
+out, or (with `--done`) completing it would close a task beneath it that has
+follow-ups, a weather hold or a place in a chain, or that repeats by a value a
+newer Tasks wrote. stderr then has one line per task at fault, `<id> <title>:
+<reason>`, followed by `no proposal was <verb> (nothing was written)`, where
+`<verb>` is `approved`, `approved + completed` (with `--done`) or `rejected`,
+and the exit code is 1. The id leads each line because two proposals may share
+a title. Refusals are reported in two stages: when any ref fails its own checks
+(not a proposal, named twice, a proposed descendant left out), only those are
+named, and a ref that would be refused only when the write is committed (the
+`--done` cases above) is named on the retry. More than 200 refs is a refusal of the command
+as a whole: the reason, then the same closing line. Leaves-first is asked of the
+refs together, so a proposal tree named whole is decided in one step whatever
+order its refs are given in. `--done` and `--note` apply to every ref.
+
+With `--json`, a refused batch also prints one error object on stdout:
+`{"error", "action", "ids": [<id>…], "items": [{"id", "title", "error",
+"message", "proposed_descendant_ids"?}…], "message"}`. `ids` and `items` name
+the tasks at fault in the order the refs were given and are empty when the
+refusal is about the command as a whole; `message` is the text stderr got.
+
+A single ref behaves exactly as before, down to its history label (`approve
+proposal: <title>`) and its refusal, which is the bare reason on stderr with
+nothing on stdout.
+
 In the TUI's Inbox tab, `R` shows/hides the recent declines inside APPROVALS
 (hidden by default, and the reveal is per-session rather than durable), and `a`
 on a revealed live reject restores it — the same one-write restore as `tasks
@@ -631,6 +662,17 @@ HTTP clients use `scope=proposed` or `scope=rejected` and the explicit
 optionally carry a `notes` body field; approve and unreject take no body.
 Approve additionally accepts `?complete=true`, which completes the accepted task
 in the same write and returns it `DONE`.
+
+Several proposals are decided in one write with `POST
+/api/v1/proposals/decisions`: `{"action": "approve" | "reject", "items":
+[{"id", "revision"}], "complete": true, "notes": ...}`. It is the same
+application command several CLI refs run, with the same all-or-nothing rule,
+history label and single undo step. Each item carries the `revision` its task
+was read with, in place of `If-Match`, and a refusal names every refused item
+in `details.ids` and `details.items`, in the same two stages as the CLI: items
+refused only at commit are named once every item passes its own checks. `capabilities.batch_decisions` advertises
+it. `cmd/tasks` parity tests drive both surfaces over the same files and
+compare the bytes they write.
 
 **Delegation and pickup.** An accepted live task can carry one optional
 `delegation` object naming who holds the next action: a person (`kind: human`,
@@ -1578,6 +1620,7 @@ commands that emit the error object today:
 | `history` | `unavailable` |
 | `open` | `not_found`, `ambiguous`, `unavailable` |
 | `import preview`, `import apply` | `import_refused` (with `reason` and `line`), `stale` (apply only) |
+| `approve`, `reject` with several refs | `invalid`, `conflict`, `not_found` (with `ids` and `items`, the tasks at fault) |
 
 `unsupported_schema_version` is the first row because it is the one refusal
 every `--json` command answers structurally, and CLI coverage tests
@@ -1626,8 +1669,8 @@ than what would be nicer.
 | `project remove` | ✅ | `{removed: id}` |
 | `capture` | ✅ | `{touched: [task]}` |
 | `propose` | ✅ | `{touched: [task]}` |
-| `approve` | ✅ | `{touched: [task]}` |
-| `reject` | ✅ | `{touched: [task]}` |
+| `approve` | ✅ | `{touched: [task]}`; with several refs, every decided task in file order, or an error object naming the tasks at fault |
+| `reject` | ✅ | `{touched: [task]}`; with several refs, every decided task in file order, or an error object naming the tasks at fault |
 | `unreject` | ✅ | `{touched: [task]}` |
 | `delegate` | ✅ | `{touched: [task]}`; conflict error object on a lost race |
 | `undelegate` | ✅ | `{touched: [task]}` |
@@ -1684,7 +1727,8 @@ the command you reach for when you are already unsure.
 capability that can drift there — what can drift is which capabilities it routes
 at all. `GET /api/v1/meta` advertises that honestly (`capabilities.projects`,
 `.undo`, `.redo`, `.archive_sweep`, `.events`, `.views`, `.activate`,
-`.patch_deltas`, `.date_parse`, `.lead_explain`, `.outline`, `.import`), and API adapter
+`.patch_deltas`, `.date_parse`, `.lead_explain`, `.outline`, `.import`,
+`.batch_decisions`), and API adapter
 tests hold every flag to an endpoint the adapter really dispatches.
 
 **Manager vocabulary: one set of words on both surfaces.** The history and
@@ -1785,8 +1829,8 @@ The TUI editor offers Start / Deadline beside a repeat with both dates.
 |---|---|---|---|
 | `done <ref>` | `complete`, `close`, `d` | ✅ | Mark DONE + `closed` date, cascading to every open descendant (see Cascading completion); recurring descendants close outright and their recur cookie is retired. A recurring task (recur cookie on its date) rolls forward and stays open instead — output shows `↻ <title> → next <date>` — and does **not** cascade. `--dry-run` also previews how many open descendants would close. |
 | `cancel <ref> [--note "text"]` | `drop` | ✅ | Mark CANCELLED + `closed` date. Repeatable `--note` appends withdrawal rationale to the body (same join semantics as `propose --note`), visible in `show`. |
-| `approve <ref> [--done]` | | ✅ | Accept exactly one PROPOSED task into INBOX. A live non-proposal resolves normally and reports its current state as the semantic error; a proposal with proposed descendants refuses so decisions proceed leaves first. Undoable. `--done` accepts **and** completes it in the same write — one journal entry, so `undo` restores `PROPOSED` exactly — for a proposal whose work is already finished; rejecting would record a decline, which is the wrong history. The completion cascades to accepted open descendants like `done`. HTTP: `POST /api/v1/tasks/{id}/approve?complete=true`. |
-| `reject <ref> [--note "text"]` | | ✅ | Decline exactly one PROPOSED task into CANCELLED and stamp `closed`. Repeatable `--note` records withdrawal rationale on the body in the same write (mirrors `propose --note`). Uses the same broad live-ref/current-state/refusal/undo contract as `approve`. |
+| `approve <ref>... [--done]` | | ✅ | Accept a PROPOSED task into INBOX. A live non-proposal resolves normally and reports its current state as the semantic error; a proposal with proposed descendants refuses so decisions proceed leaves first. Undoable. `--done` accepts **and** completes it in the same write — one journal entry, so `undo` restores `PROPOSED` exactly — for a proposal whose work is already finished; rejecting would record a decline, which is the wrong history. The completion cascades to accepted open descendants like `done`. HTTP: `POST /api/v1/tasks/{id}/approve?complete=true`. Several refs (at most 200) are decided in ONE write and one undo step, all or nothing: an unresolvable ref exits 2 and a task that cannot be approved exits 1, naming each such task by id and title on stderr (and in an error object under `--json`), with nothing written either way. HTTP: `POST /api/v1/proposals/decisions`. |
+| `reject <ref>... [--note "text"]` | | ✅ | Decline a PROPOSED task into CANCELLED and stamp `closed`. Repeatable `--note` records withdrawal rationale on the body in the same write (mirrors `propose --note`). Uses the same broad live-ref/current-state/refusal/undo contract as `approve`, including several refs in one write and one undo step; the notes are recorded on every rejected task. |
 | `unreject <ref>` | | ✅ | Restore one declined proposal to `PROPOSED` in place: same id, title, body (including the withdrawal note the reject appended), tags and links. Nothing is created, so a restore can never mint a second id for work that already has one. Refuses anything that is not a live task that is `CANCELLED` **and** carries the `rejected` marker — an ordinary cancellation was never a review decision — and refuses an archived reject, which cannot be restored in place. Clears `closed` and the `rejected` marker, and inherits the PROPOSED rules (no recurrence, no delegation, no accepted descendants). Undoable. `--json` reports the touched task. HTTP: `POST /api/v1/tasks/{id}/unreject` with `If-Match`, no body.
 | `state <ref> <STATE>` | `mv` | ✅ | Any state transition (PROPOSED/INBOX/TODO/NEXT/WAITING/DONE/CANCELLED). Enforces: entering DONE/CANCELLED sets `closed`; leaving them clears it. A proposal cannot transition directly to DONE or carry recurrence; use `approve`/`reject` for review intent. Entering DONE cascades to accepted open descendants (see Cascading completion); entering CANCELLED does not. Resolves refs across proposed, open, and closed live tasks so you can repair state explicitly. |
 | `due <ref> <date-or-date-time>` | `deadline`, `reschedule` | ✅ | Atomically replace `deadline`; accepts `--timezone ZONE` or `--floating`, plus `--fold earlier\|later`. Omitting time creates an all-day value and clears old time metadata. INBOX items promote to TODO. |

@@ -97,8 +97,10 @@ func (o *jsonObject) stringList(key string) ([]string, bool) {
 	}
 	values := make([]string, 0, len(elements))
 	for _, element := range elements {
+		// A null element is not text. Unmarshal would decode it as "" and let
+		// a malformed list through as one with an empty string in it.
 		var text string
-		if json.Unmarshal(element, &text) != nil {
+		if strings.TrimSpace(string(element)) == "null" || json.Unmarshal(element, &text) != nil {
 			return nil, false
 		}
 		values = append(values, text)

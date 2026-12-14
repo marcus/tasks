@@ -167,7 +167,13 @@ func eventServer(t *testing.T, h *harness, limit int) (*Server, *httptest.Server
 	t.Helper()
 	options := h.server.options
 	options.EventStreamLimit = limit
-	options.EventPollInterval = 10 * time.Millisecond
+	// Each poll holds the shared store lock, and a writer retries its
+	// exclusive lock with backoff up to 50ms. A poll much faster than that
+	// keeps the lock held nearly all the time on a slow (-race, loaded) run,
+	// and the test's own write then times out on the lock. 100ms still leaves
+	// a stream dozens of polls inside every wait, and production polls once a
+	// second.
+	options.EventPollInterval = 100 * time.Millisecond
 	options.EventHeartbeat = 40 * time.Millisecond
 	// Its own log sink: the harness's builder is serialized by the harness
 	// server's mutex, which this second server does not share.

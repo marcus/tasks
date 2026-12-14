@@ -291,6 +291,8 @@ the human-readable tour of that contract.
   someone decides.
 - `tasks approve` → INBOX. `tasks reject` → CANCELLED, with an
   optional note.
+- Several refs on either verb are one decision: one write, one undo
+  step, all or nothing.
 - `priority` / `retitle` / `tag` / `note` can still edit a proposal
   without accepting it.
 - The TUI Inbox tab badges pending approvals as `inbox 1!`. When the
@@ -431,6 +433,11 @@ the human-readable tour of that contract.
   actions on any section the Outline shows, bar the Inbox and
   Projects heading. The delegation writes honour the same mandatory
   `If-Match` as every other task write.
+- `POST /api/v1/proposals/decisions`: approve, approve and complete,
+  or reject a list of proposals in one write and one undo step. Each
+  item carries its task revision, and a refusal names every item at
+  fault (items refused only at commit are named once every item passes
+  its own checks).
 - `PATCH` takes tag and note deltas (`add_tags`, `remove_contexts`,
   `append_body`, …); a delta-only patch may send `If-Match: *` and
   land beside a concurrent edit instead of a 412.

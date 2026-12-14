@@ -200,6 +200,15 @@ func (s *Store) TaskRevision(id string) (string, bool) {
 	return revision, found
 }
 
+// WellFormedTaskRevision reports whether a token has the shape of a task
+// revision this store produces. It says nothing about whether the revision is
+// current; an adapter uses it to tell a value that could never match from one
+// that is merely stale.
+func WellFormedTaskRevision(revision string) bool {
+	_, ok := revisionParts(revision)
+	return ok
+}
+
 // revisionParts splits a revision into its three semantic components, or
 // reports that the token is not one this store produced.
 func revisionParts(revision string) ([3]string, bool) {

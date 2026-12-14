@@ -692,6 +692,11 @@ func TestUnsupportedCapabilitiesRefuseRatherThanSilentlySucceed(t *testing.T) {
 		"approve": func() Outcome {
 			return h.app.ApproveTask(fixPlants, "", nil)
 		},
+		"batch of decisions": func() Outcome {
+			return h.app.DecideProposals(ProposalBatch{
+				Action: ProposalApprove, Items: []ProposalBatchItem{{ID: fixPlants}},
+			}, nil)
+		},
 	} {
 		result := run()
 		if result.OK() {
