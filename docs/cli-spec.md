@@ -1779,7 +1779,7 @@ and heartbeat. The CLI has no equivalent to either: a local caller reads
 
 | Command | Alias | Status | Description |
 |---|---|---|---|
-| `list [filters]` | `l` | ✅ | All tasks grouped by state. Filters compose: `@context`, `+tag`, `/text` or bare word, `-A/-B/-C`, lifecycle scope `--open/-o` (default), `--proposed` (ranked in triage order — priority, then soonest deadline-or-scheduled boundary, then file order — in both the text and `--json` forms), `--done/-d`, `--archived/-x`, `--rejected`, or `--all/-a` (mutually exclusive). `--rejected` is the declined-proposal review scope: `CANCELLED` tasks carrying the `rejected` marker, live plus recently archived, declined within the last 30 days, printed as one flat newest-first list (`<rejected date>  <headline>`, archived rows labelled) with the `tasks unreject` hint instead of the state-grouped view; ties keep the live row ahead of the archived one and otherwise file order. Effectively unavailable tasks are hidden from the default open scope; `--unavailable` (compatibility alias `--deferred/-D`) lists timed, inherited, and indefinite blockers; `--someday/--on-hold` selects tasks carrying their own indefinite marker. `--deferred` and `--someday` are mutually exclusive; `--unavailable --someday` is accepted and keeps the on-hold tasks that are unavailable. With a closed/archive scope, legacy `--deferred` and `--someday` filter the own marker; explicit `--unavailable` is rejected because every closed task is unavailable for lifecycle reasons. `--recurring/-R` lists tasks with a schedule; every list row with one shows `↻ <humanized schedule>`. `--delegated` selects tasks carrying a delegation (human or agent, ready or claimed) in file order and composes with any lifecycle scope — but only *within* that scope, so it is not "every delegated task": under the default `--open` it still inherits the open scope's availability rule, and a delegated task with a future `scheduled` date or a blocked/on-hold ancestor is hidden until you ask for it (`--all --delegated`, which also reviews closed provenance, or `--unavailable --delegated`, which lists exactly the hidden ones). `--agent-ready` lists the claimable queue — agent kind, unclaimed, accepted live state, and available under the ordinary prerequisite/ancestor rules — ranked by priority, then soonest deadline-or-scheduled boundary, then file order; it is only valid with `--open` and is mutually exclusive with `--delegated`. Both print one flat line per task (`agent-ready (<mode>): …`, `delegated → <email> (<STATE>): …`, `claimed by <id>: …`) instead of the state-grouped view. `--body/-b` widens text matching into notes. `--project <ref>` limits any of that to the tasks **inside one project or area, or a list inside one** — see Listing one project's tasks below. `--json` |
+| `list [filters]` | `l` | ✅ | All tasks grouped by state. Filters compose: `@context`, `+tag`, `/text` or bare word, `-A/-B/-C`, lifecycle scope `--open/-o` (default), `--proposed` (ranked in triage order, priority, then soonest deadline-or-scheduled boundary, then file order, in both the text and `--json` forms), `--done/-d`, `--archived/-x`, `--rejected`, or `--all/-a` (mutually exclusive). `--rejected` is the declined-proposal review scope: `CANCELLED` tasks carrying the `rejected` marker, live plus recently archived, declined within the last 30 days, printed as one flat newest-first list (`<rejected date>  <headline>`, archived rows labelled) with the `tasks unreject` hint instead of the state-grouped view; ties keep the live row ahead of the archived one and otherwise file order. Effectively unavailable tasks are hidden from the default open scope; `--unavailable` (compatibility alias `--deferred/-D`) lists timed, inherited, and indefinite blockers; `--someday/--on-hold` selects tasks carrying their own indefinite marker. `--deferred` and `--someday` are mutually exclusive; `--unavailable --someday` is accepted and keeps the on-hold tasks that are unavailable. With a closed/archive scope, legacy `--deferred` and `--someday` filter the own marker; explicit `--unavailable` is rejected because every closed task is unavailable for lifecycle reasons. `--recurring/-R` lists tasks with a schedule; every list row with one shows `↻ <humanized schedule>`. `--delegated` selects tasks carrying a delegation (human or agent, ready or claimed) in file order and composes with any lifecycle scope, but only *within* that scope, so it is not "every delegated task": under the default `--open` it still inherits the open scope's availability rule, and a delegated task with a future `scheduled` date or a blocked/on-hold ancestor is hidden until you ask for it (`--all --delegated`, which also reviews closed provenance, or `--unavailable --delegated`, which lists exactly the hidden ones). `--agent-ready` lists the claimable queue, agent kind, unclaimed, accepted live state, and available under the ordinary prerequisite/ancestor rules, ranked by priority, then soonest deadline-or-scheduled boundary, then file order; it is only valid with `--open` and is mutually exclusive with `--delegated`. Both print one flat line per task (`agent-ready (<mode>): …`, `delegated → <email> (<STATE>): …`, `claimed by <id>: …`) instead of the state-grouped view. `--body/-b` widens text matching into notes. `--project <ref>` limits any of that to the tasks **inside one project or area, or a list inside one**, see Listing one project's tasks below. `--json` |
 | `agenda` | `a` | ✅ | Available dated items, soonest first. `--json` |
 | `next` | `n` | ✅ | NEXT actions by context. With none, prints a one-line empty state rather than nothing — dating lands work in `TODO`, so an empty NEXT list commonly sits beside a full agenda. The pointer at the agenda is only made when `agenda` really has rows: `No next actions. Dated work is on the agenda; mark one with: tasks state <ref> NEXT`, else `No next actions. Mark one with: tasks state <ref> NEXT`. `--json` is unaffected (an empty array). |
 | `quadrants` | `q` | ✅ | Covey 2×2 from priority (A/B ⇒ important) + a `DEADLINE` within `urgent_days` (default 3, overdue counts) ⇒ urgent, with `important`/`urgent` tags as overrides. `--json` adds `quadrant`. |
@@ -1884,9 +1884,11 @@ list nested inside a project or another list), `inbox`, and `projects_root`
   --archived` lists none of them and `--all` leaves them out. That would look
   exactly like a section that never archived anything, so when the listing
   would otherwise have selected some, a note on stderr says how many, in the
-  human and the `--json` form alike: `note: 12 archived tasks do not record
-  where they were filed and are not listed here: they were archived before
-  v1.20.0`. The count respects the scope and the other filters, and it is the
+  human and the `--json` form alike: `note: 12 archived tasks cannot be
+  placed and are not listed here: they were archived before v1.20.0, or what
+  they were filed under was deleted`. A task whose former parent was deleted
+  after the sweep is counted the same way, since its origin no longer names
+  anything. The count respects the scope and the other filters, and it is the
   same for a project, its area, or a list in it, since nothing says which of
   them such a task came from. `tasks list --archived /<text>` still finds
   such a task.
@@ -1895,10 +1897,12 @@ list nested inside a project or another list), `inbox`, and `projects_root`
   below): `L<line>`, exact 8-hex section id, exact title, then a title
   substring, closed projects included. A project inside an area resolves
   there like any other, and so do areas and saved lists. This read is wider
-  in three ways. `Inbox` and `Projects` resolve as themselves. The exact id
+  in three ways. `Inbox` and `Projects` resolve as themselves, by their
+  `L<line>` or exact title only, so a fragment such as `box` names the
+  project it names for `project show`, never the Inbox. The exact id
   of any live section resolves, a subsection's included. And when none of
   those matches, a subsection is found the same way: by `L<line>`, by exact
-  title, then by a title substring — the title a row's `project` member
+  title, then by a title substring, the title a row's `project` member
   carries and `capture --project` files under. Projects are always matched
   ahead of subsections, so `--project Garden` names a project titled "Garden
   shed" before a plain list titled "Garden"; name that list by its id or
@@ -1906,9 +1910,9 @@ list nested inside a project or another list), `inbox`, and `projects_root`
   title wins. (`capture --project` takes the first section it finds and
   prefers an exact title anywhere over a substring; this read refuses rather
   than guess.) Nothing, or more than one match in the tier that matched,
-  exits 2 with the candidates on stderr as `L<line>: <title>` — a
-  subsection's line adds ` — in <parent title>`, since two lists may share a
-  title — and the `not_found`/`ambiguous` object on stdout under `--json`, as
+  exits 2 with the candidates on stderr as `L<line>: <title>` (a
+  subsection's line adds ` (in <parent title>)`, since two lists may share a
+  title) and the `not_found`/`ambiguous` object on stdout under `--json`, as
   a project verb does. Each candidate's `kind` there is the classifier's word
   for that section, the one the listing prints. Projects and areas share one
   title namespace, so the tools never create two with one title; a fragment
@@ -1941,7 +1945,8 @@ It takes a stable section id only (any live section, whatever its kind); a
 malformed value is `422 validation_failed`, and a well-formed id that names no
 live section is `404 not_found` rather than an empty list. The default scope
 hides unavailable open tasks there too (`available=false` lists them), and
-`meta.archived_without_origin` carries the count the CLI prints on stderr,
+`meta.archived_without_origin` carries the count the CLI prints on stderr
+(pre-v1.20.0 tasks and tasks whose former parent was deleted),
 omitted when it is zero. `/meta` advertises the parameter as
 `capabilities.project_filter`, beside `area_projects`. The CLI and the route
 answer from one predicate (`query.Filter` → `taskquery.Queries.List`), and

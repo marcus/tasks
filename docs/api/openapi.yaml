@@ -436,7 +436,7 @@ paths:
           in: query
           description: |
             Keep only the tasks inside one live section, named by its stable
-            id — the HTTP mirror of `tasks list --project <ref>`. Any section
+            id, the HTTP mirror of `tasks list --project <ref>`. Any section
             id is accepted, whatever its `SectionKind`: a `project` (under the
             Projects heading or inside an area), an `area`, a `subsection` (a
             plain list inside an area, or a list nested inside a project or
@@ -473,11 +473,12 @@ paths:
             section is named. When the request would otherwise have selected
             some of them, `meta.archived_without_origin` says how many, so an
             empty answer over an older archive is not mistaken for a section
-            that archived nothing.
+            that archived nothing. A task whose former parent was deleted
+            after the sweep is counted there too.
 
             An id that is not eight lowercase hex characters is `422`. A
-            well-formed id that names no live section — a task, an unknown
-            id, or a project that was archived whole — is `404`, never an
+            well-formed id that names no live section (a task, an unknown
+            id, or a project that was archived whole) is `404`, never an
             empty collection, so "nothing in this project" and "no such
             project" stay different answers.
           required: false
@@ -5979,7 +5980,8 @@ components:
             Only on `GET /tasks` with `project`, under a scope that reads the
             archive. The number of archived tasks that match every other
             parameter of the request but record no origin (they were archived
-            before v1.20.0), and so could not be placed in any section and are
+            before v1.20.0) or one that no longer exists (it was deleted after
+            the sweep), and so could not be placed in any section and are
             not in `data`. Omitted when there are none.
 
     WriteEffects:

@@ -89,9 +89,9 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"                           that are available now (--unavailable: the open" + "\n" +
 	"                           ones behind a start date or a hold), --done what it" + "\n" +
 	"                           finished, --archived what was swept out of it," + "\n" +
-	"                           --all everything. Tasks archived before v1.20.0" + "\n" +
-	"                           do not record where they were filed; stderr" + "\n" +
-	"                           counts them" + "\n" +
+	"                           --all everything. Archived tasks it cannot place" + "\n" +
+	"                           (archived before v1.20.0, or their parent was" + "\n" +
+	"                           deleted) are counted on stderr" + "\n" +
 	"  show      s <ref>        one task in full (headline + notes + links)" + "\n" +
 	"                           --archived/-x reads archive.jsonl; an archived" + "\n" +
 	"                           id nothing live matches also falls back there" + "\n" +

@@ -460,8 +460,24 @@ func TestListProjectResolvesTheRefLikeAProjectVerb(t *testing.T) {
 		t.Errorf("Inbox label: %q", labelled.stdout)
 	}
 
-	// A list inside a project is reachable by its exact id — the id the HTTP
-	// `project` parameter takes — and lists its own subtree.
+	// The headings answer to their line or their whole title only, so a
+	// fragment names the same project here as it does for `project show`.
+	boxed := copyFixtureStore(t, "project-listing")
+	if created := runCLI(t, boxed, "project", "create", "Box redesign"); created.status != 0 {
+		t.Fatalf("project create = %d %q", created.status, created.stderr)
+	}
+	shownBox := runCLI(t, boxed, "project", "show", "box", "--json")
+	listedBox := runCLI(t, boxed, "list", "--project", "box")
+	if shownBox.status != 0 || listedBox.status != 0 || listedBox.stdout != "No matching tasks in \"Box redesign\".\n" {
+		t.Errorf("ref box: project show %d, list %d %q %q", shownBox.status, listedBox.status, listedBox.stdout, listedBox.stderr)
+	}
+	for _, ref := range []string{"Inbox", "inbox", "L2"} {
+		if listed := runCLI(t, boxed, "list", "--project", ref); !strings.HasPrefix(listed.stdout, "Inbox  [inbox]\n") {
+			t.Errorf("ref %s: %d %q %q", ref, listed.status, listed.stdout, listed.stderr)
+		}
+	}
+	// A list inside a project is reachable by its exact id, the id the HTTP
+	// `project` parameter takes, and lists its own subtree.
 	assertIDs(t, listIDs(t, dir, "--project", "e1000030"), []string{"e1000031", "e1000041"}, "subsection id")
 	assertIDs(t, listIDs(t, dir, "--project", "E1000030", "--all"),
 		[]string{"e1000031", "e1000032", "e1000041", "e1000112", "e1000103", "e1000113"}, "subsection id --all")
@@ -510,8 +526,8 @@ func TestListProjectFallsBackToASubsection(t *testing.T) {
 	// where each one sits.
 	ambiguous := runCLI(t, dir, "list", "--project", "cont")
 	wantStderr := "ambiguous: cont — matches 2 subsections:\n" +
-		"  L16: Content — in Website relaunch\n" +
-		"  L38: Contractors — in Kitchen refit\n"
+		"  L16: Content (in Website relaunch)\n" +
+		"  L38: Contractors (in Kitchen refit)\n"
 	if ambiguous.status != 2 || ambiguous.stdout != "" || ambiguous.stderr != wantStderr {
 		t.Fatalf("ambiguous subsection: exit %d, stdout %q, stderr %q", ambiguous.status, ambiguous.stdout, ambiguous.stderr)
 	}
@@ -588,8 +604,8 @@ func TestListProjectPrefersAProjectToASubsection(t *testing.T) {
 	// and either is still reachable by its line.
 	same := runCLI(t, dir, "list", "--project", "Notes")
 	wantStderr := "ambiguous: Notes — matches 2 subsections:\n" +
-		"  L5: Notes — in Garden shed\n" +
-		"  L8: Notes — in Spring planting\n"
+		"  L5: Notes (in Garden shed)\n" +
+		"  L8: Notes (in Spring planting)\n"
 	if same.status != 2 || same.stdout != "" || same.stderr != wantStderr {
 		t.Fatalf("two lists with one title: exit %d, stdout %q, stderr %q", same.status, same.stdout, same.stderr)
 	}
@@ -696,7 +712,9 @@ func TestListProjectNamesOneOfTwoProjectsThatShareATitle(t *testing.T) {
 func TestListProjectRefusalKindsMatchTheListing(t *testing.T) {
 	dir := copyFixtureStore(t, "project-listing")
 	kinds := map[string]string{}
-	// Three fragments, which between them match every kind in the fixture.
+	// Three fragments, which between them match every kind a fragment can
+	// reach. The Inbox and the Projects heading answer to their exact title
+	// only, so a fragment never offers them; their listings are checked below.
 	for _, ref := range []string{"o", "i", "cont"} {
 		document := decodeObject(t, runCLI(t, dir, "list", "--project", ref, "--json").stdout)
 		if document["error"] != "ambiguous" {
@@ -711,7 +729,11 @@ func TestListProjectRefusalKindsMatchTheListing(t *testing.T) {
 		"Office move": "project", "Kitchen refit": "project", "Household": "area", "Inbox": "inbox",
 		"Projects": "projects_root", "Content": "subsection", "Contractors": "subsection",
 	} {
-		if kinds[title] != want {
+		if _, offered := kinds[title]; want == "inbox" || want == "projects_root" {
+			if offered {
+				t.Errorf("a fragment offered the heading %q", title)
+			}
+		} else if kinds[title] != want {
 			t.Errorf("candidate %q kind = %q, want %q", title, kinds[title], want)
 		}
 		listed := runCLI(t, dir, "list", "--project", title, "--all")
@@ -841,8 +863,8 @@ func TestListProjectCountsArchivedTasksItCannotPlace(t *testing.T) {
 	if checked := runCLI(t, dir, "check", "--all-files"); checked.status != 0 {
 		t.Fatalf("the stripped archive is still a valid store: exit %d %q", checked.status, checked.stdout)
 	}
-	const all = "note: 15 archived tasks do not record where they were filed and are not listed here: they were archived before v1.20.0\n"
-	const one = "note: 1 archived task does not record where it was filed and is not listed here: it was archived before v1.20.0\n"
+	const all = "note: 15 archived tasks cannot be placed and are not listed here: they were archived before v1.20.0, or what they were filed under was deleted\n"
+	const one = "note: 1 archived task cannot be placed and is not listed here: it was archived before v1.20.0, or what it was filed under was deleted\n"
 
 	human := runCLI(t, dir, "list", "--project", "Website relaunch", "--archived")
 	if human.status != 0 || human.stdout != "No matching tasks in \"Website relaunch\".\n" || human.stderr != all {
@@ -906,7 +928,7 @@ func TestListProjectCountsArchivedTasksItCannotPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	if result := runCLI(t, sectioned, "list", "--project", "Site", "--all"); !strings.Contains(result.stdout, "Draft the page") ||
-		result.stderr != "note: 2 archived tasks do not record where they were filed and are not listed here: they were archived before v1.20.0\n" {
+		result.stderr != "note: 2 archived tasks cannot be placed and are not listed here: they were archived before v1.20.0, or what they were filed under was deleted\n" {
 		t.Errorf("an archive section with no origin: stderr %q\n%s", result.stderr, result.stdout)
 	}
 
@@ -926,6 +948,29 @@ func TestListProjectCountsArchivedTasksItCannotPlace(t *testing.T) {
 			!strings.Contains(result.stdout, swept) {
 			t.Errorf("the shipped fixture, --project %s: stderr %q\n%s", ref, result.stderr, result.stdout)
 		}
+	}
+}
+
+// An archived task whose former parent was deleted after the sweep records an
+// origin that no longer names anything, so it is as unplaceable as a task
+// archived before origins were recorded, and the listing says so instead of
+// dropping it.
+func TestListProjectCountsArchivedTasksWhoseParentWasDeleted(t *testing.T) {
+	dir := copyFixtureStore(t, "project-listing")
+	before := runCLI(t, dir, "list", "--project", "relaunch", "--archived", "/broken links")
+	if before.status != 0 || !strings.Contains(before.stdout, "Count the broken links  (archived)") || before.stderr != "" {
+		t.Fatalf("before the delete: exit %d, stderr %q\n%s", before.status, before.stderr, before.stdout)
+	}
+	if deleted := runCLI(t, dir, "delete", "e1000028", "--cascade", "--include-done"); deleted.status != 0 {
+		t.Fatalf("delete = %d %q", deleted.status, deleted.stderr)
+	}
+	const one = "note: 1 archived task cannot be placed and is not listed here: it was archived before v1.20.0, or what it was filed under was deleted\n"
+	after := runCLI(t, dir, "list", "--project", "relaunch", "--archived", "/broken links")
+	if after.status != 0 || strings.Contains(after.stdout, "Count the broken links") || after.stderr != one {
+		t.Errorf("after the delete: exit %d, stderr %q\n%s", after.status, after.stderr, after.stdout)
+	}
+	if structured := runCLI(t, dir, "list", "--project", "relaunch", "--archived", "/broken links", "--json"); structured.stderr != one {
+		t.Errorf("after the delete, --json: stderr %q", structured.stderr)
 	}
 }
 
@@ -1123,7 +1168,7 @@ func TestHelpPublishesListProject(t *testing.T) {
 	for _, want := range []string{
 		"--project <ref> only the tasks inside one project", "list --project <ref>",
 		// The two limits a reader would otherwise find out by being wrong.
-		"that are available now (--unavailable", "Tasks archived before v1.20.0",
+		"that are available now (--unavailable", "(archived before v1.20.0, or their parent was",
 		"by title or L<line>",
 		// An area holds projects, and its listing says so in both places.
 		"an area includes the", "An area lists its projects' tasks too",
@@ -1211,7 +1256,7 @@ func TestListProjectMatchesTheHTTPRoute(t *testing.T) {
 		}
 		return envelope.Data, envelope.Meta.Unplaced
 	}
-	unplacedNote := regexp.MustCompile(`(?m)^note: (\d+) archived tasks? (?:does|do) not record where`)
+	unplacedNote := regexp.MustCompile(`(?m)^note: (\d+) archived tasks? cannot be placed`)
 	cliRows := func(args ...string) ([]row, int) {
 		result := runCLI(t, dir, append(append([]string{"list"}, args...), "--json")...)
 		if result.status != 0 {

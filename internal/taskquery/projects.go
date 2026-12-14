@@ -326,7 +326,7 @@ func (q *Queries) projectDescendants(section record.Record, kind string) (open, 
 // InSection reports whether a task sits anywhere inside the section with this
 // id: filed directly in it, in a list or a project inside it, or as a subtask
 // at any depth. It is "the tasks of project X" for a listing, and it is
-// structural — a closed, held or proposed task inside the section is still
+// structural: a closed, held or proposed task inside the section is still
 // inside it; the scope decides which of them a reader sees.
 //
 // It reads the tree and nothing else, so it does not ask what kind of section
@@ -340,10 +340,11 @@ func (q *Queries) projectDescendants(section record.Record, kind string) (open, 
 // keeps its own tree, and only a detached root remembers where it came from
 // (`archived_parent`, an id), so the climb follows the archive's parent links
 // to that root and then carries on from the former parent wherever that
-// record is NOW — in the live file, or in the archive when the parent was
+// record is NOW, in the live file, or in the archive when the parent was
 // itself swept later. A parent that has since moved takes its archived
 // children with it. A root swept from the top level belongs to no section,
-// and so does a root that records no origin at all: see OriginUnrecorded.
+// and so does a root that records no origin at all, or one whose former
+// parent no longer exists anywhere: see Unplaceable.
 func (q *Queries) InSection(item store.Item, sectionID string) bool {
 	if sectionID == "" {
 		return false
@@ -351,29 +352,32 @@ func (q *Queries) InSection(item store.Item, sectionID string) bool {
 	return q.climb(item, func(container string) bool { return container == sectionID }) == climbStopped
 }
 
-// OriginUnrecorded reports an archived task whose place in the live tree
-// cannot be known: the climb from it ends at an archive root that carries no
-// `archived_parent`. Sweeps began recording the origin in v1.20.0, so this is
-// every task archived before then. Such a task is inside no section, which a
-// section-limited listing has to say rather than leave to look like "none".
-func (q *Queries) OriginUnrecorded(item store.Item) bool {
+// Unplaceable reports an archived task whose place in the live tree cannot be
+// known. Either the climb from it ends at an archive root that carries no
+// `archived_parent` (sweeps began recording the origin in v1.20.0, so this is
+// every task archived before then), or it reaches a former parent that no
+// longer exists in either file, because it was deleted after the sweep. Such
+// a task is inside no section, which a section-limited listing has to say
+// rather than leave to look like "none".
+func (q *Queries) Unplaceable(item store.Item) bool {
 	if item.Source != store.SourceArchive {
 		return false
 	}
-	return q.climb(item, func(string) bool { return false }) == climbUnrecorded
+	end := q.climb(item, func(string) bool { return false })
+	return end == climbUnrecorded || end == climbBroken
 }
 
-// ArchivedWithoutOrigin is the archived tasks a section-limited filter selects
+// ArchivedUnplaceable is the archived tasks a section-limited filter selects
 // in every respect but the section, and cannot place: the rows the listing may
 // be missing. It is empty when the filter names no section or its scope does
 // not read the archive.
-func (q *Queries) ArchivedWithoutOrigin(filter query.Filter) []store.Item {
+func (q *Queries) ArchivedUnplaceable(filter query.Filter) []store.Item {
 	unplaced := []store.Item{}
 	if filter.Project() == "" || !filter.IncludeArchive() {
 		return unplaced
 	}
 	for _, item := range q.List(filter.InProject("")) {
-		if q.OriginUnrecorded(item) {
+		if q.Unplaceable(item) {
 			unplaced = append(unplaced, item)
 		}
 	}
@@ -381,8 +385,8 @@ func (q *Queries) ArchivedWithoutOrigin(filter query.Filter) []store.Item {
 }
 
 // HiddenByAvailability counts the open tasks the default open listing leaves
-// out because they cannot be worked now — held behind a start date, a hold, or
-// an ancestor's — under the same section and filters. They are what
+// out because they cannot be worked now, held behind a start date, a hold, or
+// an ancestor's, under the same section and filters. They are what
 // `--unavailable` lists, and what separates "open and available now" from the
 // `projects` rollup's open count. Zero for any filter that does not hide them.
 func (q *Queries) HiddenByAvailability(filter query.Filter) int {

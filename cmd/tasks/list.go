@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/marcus/tasks/internal/determinism"
@@ -37,7 +38,7 @@ func (s *surfaceContext) list(args []string) int {
 	// model applies one predicate, and no combination can drop it.
 	//
 	// A subtree computed from a file that fails its check would be a guess, so
-	// the limited listing reads through the checked path — once: the section
+	// the limited listing reads through the checked path, once: the section
 	// is resolved and its tasks are listed from the snapshot that passed.
 	var queries *taskquery.Queries
 	var section *taskquery.ProjectView
@@ -59,12 +60,13 @@ func (s *surfaceContext) list(args []string) int {
 	// What a limited listing leaves out without it being "none". Open tasks
 	// that cannot be worked now are counted over the section, by the same
 	// membership as the rows, so an area's count includes its projects'
-	// tasks. Archived tasks that do not record where they were filed belong
-	// to no section, so their count is the same whichever one is named.
+	// tasks. Archived tasks that cannot be placed (no recorded origin, or one
+	// since deleted) belong to no section, so their count is the same
+	// whichever one is named.
 	hidden, unplaced := "", ""
 	if section != nil {
 		hidden = hiddenNote(queries.HiddenByAvailability(filter), len(items))
-		unplaced = unplacedNote(len(queries.ArchivedWithoutOrigin(filter)))
+		unplaced = unplacedNote(len(queries.ArchivedUnplaceable(filter)))
 	}
 	// The archive note goes to stderr in both forms, so it never reads as a
 	// row. Under --json the availability note joins it: stdout is the rows.
@@ -93,7 +95,7 @@ func (s *surfaceContext) list(args []string) int {
 		return 0
 	}
 	// A project ref can be a title fragment, so the listing says which section
-	// it resolved to before the rows — the same line `project show` opens with.
+	// it resolved to before the rows, the same line `project show` opens with.
 	if section != nil {
 		out(bold(section.Title) + "  " + dim("["+section.Kind+"]"))
 		out("")
@@ -198,20 +200,21 @@ func hiddenNote(hidden, listed int) string {
 }
 
 // unplacedNote says how many archived tasks a section-limited listing could
-// not place. Without it an archive written before origins were recorded is
-// indistinguishable from a section that never archived anything. It speaks of
-// where a task was filed rather than of its project: the listing may be of an
-// area or a list, and the tasks it could not place may have sat in either.
+// not place. Without it an archive written before origins were recorded, or
+// one whose former parent was deleted since, is indistinguishable from a
+// section that never archived anything. It speaks of where a task was filed
+// rather than of its project: the listing may be of an area or a list, and
+// the tasks it could not place may have sat in either.
 func unplacedNote(unplaced int) string {
 	switch unplaced {
 	case 0:
 		return ""
 	case 1:
-		return "note: 1 archived task does not record where it was filed and is not listed here: " +
-			"it was archived before v1.20.0"
+		return "note: 1 archived task cannot be placed and is not listed here: " +
+			"it was archived before v1.20.0, or what it was filed under was deleted"
 	}
-	return fmt.Sprintf("note: %d archived tasks do not record where they were filed and are not listed here: "+
-		"they were archived before v1.20.0", unplaced)
+	return fmt.Sprintf("note: %d archived tasks cannot be placed and are not listed here: "+
+		"they were archived before v1.20.0, or what they were filed under was deleted", unplaced)
 }
 
 // resolveListSection resolves `list --project <ref>` to the one section the
@@ -226,12 +229,13 @@ func unplacedNote(unplaced int) string {
 //
 //   - the exact id of any live section resolves, a subsection's included: it
 //     is the id the HTTP `project` parameter takes;
-//   - the Inbox and the Projects heading resolve as themselves, so `Projects`
-//     lists the tasks of every project filed under it rather than matching a
-//     longer title;
+//   - the Inbox and the Projects heading resolve by their line or their exact
+//     title, so `Projects` lists the tasks of every project filed under it
+//     rather than matching a longer title, and a fragment such as `box` still
+//     names the project it names for `project show`;
 //   - when none of those matches, a subsection (a plain list inside an area,
 //     or a list nested inside a project or another list) is found by
-//     `L<line>`, by exact title, then by a title fragment — the title a row's
+//     `L<line>`, by exact title, then by a title fragment, the title a row's
 //     `project` member carries, and what `capture --project` files under.
 //
 // Projects are matched ahead of subsections, always, so adding a list inside
@@ -243,16 +247,40 @@ func unplacedNote(unplaced int) string {
 // through taskquery): the view that comes back carries that kind, and so does
 // every candidate of a refusal.
 func resolveListSection(args []string, queries *taskquery.Queries, ref string) (taskquery.ProjectView, int) {
-	projects := classified(queries, projectRefCandidates(queries, true))
+	projects := classified(queries, projectRefCandidates(queries, false))
+	headings := classified(queries, headingViews(queries))
 	subsections := classified(queries, subsectionViews(queries))
 
 	wanted := strings.TrimSpace(ref)
-	for _, view := range append(append([]taskquery.ProjectView{}, projects...), subsections...) {
-		if view.ID != "" && strings.EqualFold(view.ID, wanted) {
-			return view, 0
+	for _, group := range [][]taskquery.ProjectView{projects, headings, subsections} {
+		for _, view := range group {
+			if view.ID != "" && strings.EqualFold(view.ID, wanted) {
+				return view, 0
+			}
 		}
 	}
 	match := matchSectionRef(projects, ref)
+	// The Inbox and the Projects heading answer to their line or their exact
+	// title only. A fragment such as "box" means the project it matches, as it
+	// does for `project show`, and never the Inbox. An exact heading beats a
+	// project matched only by a fragment; a project with the same exact title
+	// is a tie the reader settles.
+	for _, heading := range headings {
+		if !exactSectionRef(heading, ref) {
+			continue
+		}
+		rivals := []taskquery.ProjectView{}
+		for _, candidate := range append([]taskquery.ProjectView{match.view}, match.candidates...) {
+			if candidate.ID != "" && exactSectionRef(candidate, ref) {
+				rivals = append(rivals, candidate)
+			}
+		}
+		if len(rivals) == 0 {
+			return heading, 0
+		}
+		match = sectionMatch{candidates: append(rivals, heading)}
+		break
+	}
 	if match.found {
 		return match.view, 0
 	}
@@ -266,12 +294,38 @@ func resolveListSection(args []string, queries *taskquery.Queries, ref string) (
 	// Two subsections may share a title, so each candidate says where it sits.
 	within := func(view taskquery.ProjectView) string {
 		if parent, found := queries.SectionView(view.ParentID); found {
-			return " — in " + parent.Title
+			return " (in " + parent.Title + ")"
 		}
 		return ""
 	}
 	return taskquery.ProjectView{}, refuseSectionRef(args, "list", ref, match, taskquery.SectionSubsection,
 		"no section on line ", within)
+}
+
+// headingViews is the Inbox and the Projects heading: the structural sections
+// a read may name, which no project verb acts on.
+func headingViews(queries *taskquery.Queries) []taskquery.ProjectView {
+	views := []taskquery.ProjectView{}
+	for _, section := range queries.Sections() {
+		if section.Kind != taskquery.SectionInbox && section.Kind != taskquery.SectionProjectsRoot {
+			continue
+		}
+		if view, found := queries.SectionView(section.ID); found {
+			views = append(views, view)
+		}
+	}
+	return views
+}
+
+// exactSectionRef reports a ref that names this section by its `L<line>` or
+// its whole title, not by a fragment of it.
+func exactSectionRef(view taskquery.ProjectView, ref string) bool {
+	wanted := strings.TrimSpace(ref)
+	if match := projectLineRef.FindStringSubmatch(wanted); match != nil {
+		line, _ := strconv.Atoi(match[1])
+		return view.Line == line
+	}
+	return strings.EqualFold(strings.TrimSpace(view.Title), wanted)
 }
 
 // subsectionViews is every section the classifier calls a subsection: a plain

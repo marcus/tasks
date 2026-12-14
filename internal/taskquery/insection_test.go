@@ -66,9 +66,9 @@ func listIn(t *testing.T, queries *Queries, section string, args ...string) []st
 	return idsOf(queries.List(parsed.Filter().InProject(section)))
 }
 
-// Every scope, limited to one project. The project's tasks sit at four depths —
-// directly in it, in a list inside it, in a list inside that list, and under a
-// parent task — and each scope must reach all four.
+// Every scope, limited to one project. The project's tasks sit at four depths
+// (directly in it, in a list inside it, in a list inside that list, and under a
+// parent task), and each scope must reach all four.
 func TestListInProjectComposesWithEveryScope(t *testing.T) {
 	queries := projectListingQueries(t)
 	archived := []string{"e1000112", "e1000101", "e1000102", "e1000103", "e1000104", "e1000113", "e1000105"}
@@ -101,7 +101,7 @@ func TestListInProjectComposesWithEveryScope(t *testing.T) {
 }
 
 // The limit is one more predicate, so every other filter still applies inside
-// it — and none of them reaches outside it. The other project also has an
+// it, and none of them reaches outside it. The other project also has an
 // @computer NEXT action, which is what would leak if the limit were dropped.
 func TestListInProjectComposesWithEveryFilter(t *testing.T) {
 	queries := projectListingQueries(t)
@@ -277,7 +277,7 @@ func archivedItem(t *testing.T, queries *Queries, id string) store.Item {
 }
 
 // An archived task is placed by the parent it was swept from. Each row here is
-// one way the archive can remember — or fail to remember — which that was.
+// one way the archive can remember, or fail to remember, which that was.
 func TestInSectionFollowsAnArchivedTaskBackToWhereItCameFrom(t *testing.T) {
 	queries := projectListingQueries(t)
 	cases := []struct {
@@ -417,10 +417,10 @@ func TestInSectionFollowsTheFormerParentToWhereItIsNow(t *testing.T) {
 	}
 }
 
-// OriginUnrecorded is the one case a listing cannot answer for: an archive
+// Unplaceable is the one case a listing cannot answer for: an archive
 // root with nothing about where it came from. A root swept from the top level
-// is different — its origin is recorded, and it is no section.
-func TestOriginUnrecordedIsOnlyARootThatRecordsNothing(t *testing.T) {
+// is different: its origin is recorded, and it is no section.
+func TestUnplaceableIsWhatNoSectionCanClaim(t *testing.T) {
 	queries := projectListingQueries(t)
 	for id, want := range map[string]bool{
 		"e1000109": true,  // swept before origins were recorded
@@ -432,11 +432,11 @@ func TestOriginUnrecordedIsOnlyARootThatRecordsNothing(t *testing.T) {
 		"e1000120": false, // swept from a project inside an area
 		"e1000131": false, // its project was archived whole out of the area later
 	} {
-		if got := queries.OriginUnrecorded(archivedItem(t, queries, id)); got != want {
-			t.Errorf("OriginUnrecorded(%s) = %v, want %v", id, got, want)
+		if got := queries.Unplaceable(archivedItem(t, queries, id)); got != want {
+			t.Errorf("Unplaceable(%s) = %v, want %v", id, got, want)
 		}
 	}
-	if queries.OriginUnrecorded(itemByID(t, queries, "e1000021")) {
+	if queries.Unplaceable(itemByID(t, queries, "e1000021")) {
 		t.Error("a live task has no origin to have lost")
 	}
 
@@ -452,7 +452,7 @@ func TestOriginUnrecordedIsOnlyARootThatRecordsNothing(t *testing.T) {
 {"type":"task","id":"ab000014","parent":"ab000013","state":"DONE","title":"Kept under a section","closed":"2026-05-02"}
 `)
 	for _, id := range []string{"ab000011", "ab000012", "ab000014"} {
-		if !older.OriginUnrecorded(archivedItem(t, older, id)) {
+		if !older.Unplaceable(archivedItem(t, older, id)) {
 			t.Errorf("%s records no origin", id)
 		}
 	}
@@ -461,9 +461,9 @@ func TestOriginUnrecordedIsOnlyARootThatRecordsNothing(t *testing.T) {
 	}
 }
 
-// ArchivedWithoutOrigin is what a limited listing reports beside its rows: the
+// ArchivedUnplaceable is what a limited listing reports beside its rows: the
 // archived tasks the rest of the filter selects and no section can claim.
-func TestArchivedWithoutOriginIsWhatTheListingCouldNotPlace(t *testing.T) {
+func TestArchivedUnplaceableIsWhatTheListingCouldNotPlace(t *testing.T) {
 	queries := projectListingQueries(t)
 	unplaced := func(section string, args ...string) []string {
 		t.Helper()
@@ -471,7 +471,7 @@ func TestArchivedWithoutOriginIsWhatTheListingCouldNotPlace(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return idsOf(queries.ArchivedWithoutOrigin(parsed.Filter().InProject(section)))
+		return idsOf(queries.ArchivedUnplaceable(parsed.Filter().InProject(section)))
 	}
 	for _, testCase := range []struct {
 		name    string

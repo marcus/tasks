@@ -378,7 +378,7 @@ func TestListProjectCountsArchivedTasksItCannotPlace(t *testing.T) {
 		t.Error("a text the unplaced root does not match still reported it")
 	}
 
-	// The older layout — tasks kept under an archive section — is the default
+	// The older layout, tasks kept under an archive section, is the default
 	// harness fixture, and counts the same way.
 	older := newHarness(t)
 	if got, _ := unplaced(older.get("/api/v1/tasks?scope=all&project=" + fixWork)); got != 2 {

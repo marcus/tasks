@@ -74,15 +74,15 @@ another `tasks` process holds the file — retry, and do not treat the leftover
   add `--all` to see closed provenance and deferred or blocked delegations.
 - `tasks list --agent-ready [--json]` — the claimable queue for heartbeat
   pickup, ranked; see [Delegation](#delegation-handing-work-to-a-person-or-an-agent).
-- `tasks list --project "<ref>"` — the tasks inside one project or area (or a
+- `tasks list --project "<ref>"`: the tasks inside one project or area (or a
   list inside one), at any depth: by default its open tasks that are
   available now. An area includes the tasks of the projects inside it, which
   `tasks projects` counts under those projects. Add `--unavailable` for the
   open ones behind a start date or a hold (the open count `tasks projects`
   shows includes future-dated tasks), `--done` for what it finished and has
   not archived, `--archived` for what was swept out of it, or `--all` for
-  everything. Tasks archived before v1.20.0 do not record where they were
-  filed; a note on stderr counts them.
+  everything. Archived tasks it cannot place (archived before v1.20.0, or
+  under a parent deleted since) are counted in a note on stderr.
 - `tasks agenda` — dated items, soonest first.
 - `tasks show "<ref>"` — one task in full (fields + notes + links).
 - `tasks projects` (`pj`) — projects & areas rolled up over their open tasks.

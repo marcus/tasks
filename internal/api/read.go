@@ -281,7 +281,7 @@ func (s *Server) listTasks(request *http.Request) (response, error) {
 	// The archived tasks a `project` request could not place. An archive
 	// written before sweeps recorded an origin would otherwise answer exactly
 	// like a project that never archived anything.
-	unplaced := len(refine(read.Queries.ArchivedWithoutOrigin(filter)))
+	unplaced := len(refine(read.Queries.ArchivedUnplaceable(filter)))
 	resources := newResourceContext(read.Queries)
 	w := jsonout.New()
 	w.BeginObject()
