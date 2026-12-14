@@ -9,11 +9,13 @@ class Tasks < Formula
   depends_on "go" => :build
 
   def install
+    # A --HEAD build is main, not the release above: it says so, with its commit.
+    stamp, commit = build.head? ? ["HEAD", version.to_s.delete_prefix("HEAD-")] : ["@VERSION@", "homebrew"]
     ldflags = [
       "-s",
       "-w",
-      "-X github.com/marcus/tasks/internal/buildinfo.Version=@VERSION@",
-      "-X github.com/marcus/tasks/internal/buildinfo.Commit=homebrew",
+      "-X github.com/marcus/tasks/internal/buildinfo.Version=#{stamp}",
+      "-X github.com/marcus/tasks/internal/buildinfo.Commit=#{commit}",
     ].join(" ")
     system "go", "build", *std_go_args(output: bin/"tasks", ldflags:), "./cmd/tasks"
     system "go", "build", *std_go_args(output: bin/"tasks-api", ldflags:), "./cmd/tasks-api"
@@ -21,8 +23,9 @@ class Tasks < Formula
   end
 
   test do
-    assert_match "tasks @VERSION@ (homebrew)", shell_output("#{bin}/tasks --version")
-    assert_match "tasks-api @VERSION@ (homebrew)", shell_output("#{bin}/tasks-api --version")
-    assert_match "tasks-tui @VERSION@ (homebrew)", shell_output("#{bin}/tasks-tui --version")
+    %w[tasks tasks-api tasks-tui].each do |command|
+      expected = version.head? ? /^#{command} HEAD \(\h+\)$/ : "#{command} @VERSION@ (homebrew)"
+      assert_match expected, shell_output("#{bin}/#{command} --version")
+    end
   end
 end
