@@ -323,8 +323,10 @@ the human-readable tour of that contract.
 - Reserve agent work for one named agent: `tasks delegate <ref>
   research --agent clara`. Only worker `clara` can claim it;
   `tasks list --agent-ready --agent clara` is her queue, and
-  `--agent any` returns the task to the pool. Without a mode it uses
-  the mode last used with that agent.
+  `--agent any` returns the task to the pool. The mode is optional for
+  a named agent: `tasks delegate <ref> --agent clara` leaves it to her
+  how far to go (shown as "agent decides", stored as mode `open`). The
+  pool always needs a real mode.
 - `delegation_agents = clara, wren` in the config names agents for
   pickers; `tasks delegation-targets` lists recent targets with the
   mode last used.

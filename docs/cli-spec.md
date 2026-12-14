@@ -48,9 +48,10 @@ overridable by the `TASKS_MAX_DEPTH` env var, default 4.
 `delegate <ref> <mode>` accepts and every refusal quotes back. It is a
 comma-separated list of bare lowercase words (letters, digits and underscores,
 starting with a letter); a mode carries no label or description, because the
-label is the word. `off`, `none`, `clear`, and `release` are **reserved**: they
-are the words the delegation surface already spends — `release` is a verb, and
-the clear words clear a work reference or a note — so a mode spelled like one of
+label is the word. `off`, `none`, `clear`, `release` and `open` are **reserved**: they
+are the words the delegation surface already spends — `release` is a verb, the
+clear words clear a work reference or a note, and `open` is the built-in "agent
+decides" mode a named agent may be given — so a mode spelled like one of
 them would make an instruction indistinguishable from a mode. The collision is
 reported when the config is read, not at the moment the verb is needed. The default is `refine, research, implement`, and
 `TASKS_DELEGATION_MODES` overrides the file. A list this binary cannot honour —
@@ -682,14 +683,15 @@ the same write, which is one journal entry and one undo step, single or batch:
 
 ```sh
 tasks approve <ref>... --delegate <mode> [--agent <name>] [--note <text> | --note-file <path|->]
-tasks approve <ref>... --agent <name>          # the mode last used with that agent
+tasks approve <ref>... --agent <name>          # agent decides (stored as mode open)
 tasks approve <ref>... --to <email> [--delegate <mode>] [--keep-state] [--note …]
 ```
 
 The delegation inputs are the `delegate` verb's and are held to its rules
 (mode vocabulary, address shape, agent-name grammar, note length) once, before
 anything is read; a bad one refuses the whole decision with the `delegate`
-verb's own sentence. Every task decided in the write lands in **TODO**, not
+verb's own sentence. With `--agent` the mode may be left out: the agent decides
+how far to go (`mode: open`). The pool always needs a mode. Every task decided in the write lands in **TODO**, not
 INBOX: delegating is the triage. The **roots** of the decision (decided tasks
 with no decided ancestor) carry the marker; a proposed child decided with its
 parent is approved beneath it, undelegated. A root delegated to a person lands
@@ -697,7 +699,8 @@ in **WAITING** unless `--keep-state`. `--done` is refused alongside a
 delegation (`a completed task cannot be delegated`), and so is a delegation on
 `reject`. Output: `approved → agent-ready (research) for clara: <title>`,
 `approved → delegated → pat@example.com (refine, WAITING): <title>`, or for
-several refs `approved 3 proposals → agent-ready (research) for clara`. The
+several refs `approved 3 proposals → agent-ready (research) for clara`; with no
+mode, `approved → agent-ready (agent decides) for clara: <title>`. The
 history label is `approve and delegate proposal: <title> → clara (research)`
 or `approve and delegate 3 proposals → clara (research)`; the pool reads
 `agent pool (research)` and a person their address (plus ` (<mode>)` when
@@ -755,7 +758,7 @@ followed by a note write.
 | `delegate <ref> --to <email> [<mode>]` | hand to a person; sets WAITING unless `--keep-state` |
 | `delegate <ref> --note <text\|off>` | rewrite or clear the briefing on the delegation that already exists |
 | `delegate <ref> <mode> --agent <name>` | agent-ready, reserved for one named agent |
-| `delegate <ref> --agent <name>` | the same, at the mode last used with that agent |
+| `delegate <ref> --agent <name>` | reserved for that agent, agent decides how far to go (`mode: open`) |
 | `delegate <ref> <mode> --agent any` | back to the unreserved pool (`none`, `off`, `pool` too) |
 
 `--note` and `--note-file` are mutually exclusive; passing both is refused
@@ -814,17 +817,29 @@ beside the claiming `assignee` as provenance, `release` returns to `ready` with
 it kept, and `undelegate` clears all of it. A `delegate` that omits `--agent`
 keeps an existing reservation (the note's rule), `--agent any` (or `none`,
 `off`, `pool`) clears it back to the pool (with no mode it keeps the task's
-current agent mode), and handing the task to a person
+current agent mode, unless that is `open`), and handing the task to a person
 drops it. `--agent` with `--to` is refused. A recurring task carries `agent`
 forward with the mode. Over HTTP the `delegate` body's `agent` member follows the
 note's three cases: absent keeps, `null` or a clearing word clears, a name
 reserves.
 
-A mode is still required for a named agent: it is the agent's authority. When
-`--agent <name>` (or an HTTP `agent`) is given without a mode, the mode last
-used with that agent is taken from the recent targets (below); with no earlier
-delegation to that agent the write is refused, `a mode is required to delegate
-to clara (nothing was delegated to clara before to take one from)`.
+**Agent decides: `mode: open`.** `--agent <name>` with no mode (or an HTTP
+`agent` with no `mode`, or the mode `open` stated) reserves the task and leaves
+it to that agent how far to go. It is stored as the built-in mode word `open`
+rather than as a missing mode, because a Tasks before 1.26 refuses an agent
+marker with no mode (and with it every write to the library) while it only
+warns about a well-shaped mode outside its vocabulary. `open` is valid only on
+an agent delegation with a named agent: on the pool or on a person it is
+refused (`an agent-pool delegation needs a mode, one of refine/research/implement;
+name an agent (--agent) to leave the mode to it`). It is accepted whatever
+`delegation_modes` says and is reserved, so a configured vocabulary that lists
+`open` is ignored with a warning like one that lists `off`. The pool always
+needs a real mode: `delegate <ref> --agent any` with no mode restates the
+task's current agent mode, and is refused when that is `open`. A stated mode is
+what is written: `delegate <ref> --agent clara` on a task delegated in
+`research` leaves the mode to clara. Rows print `agent-ready (agent decides)
+for clara: <title>`, `show` prints `agent-ready (agent decides) for clara`, and
+`--json` keeps `"mode":"open"`.
 
 `list --agent-ready --agent clara` lists only the tasks reserved for clara,
 `--agent none` (or `off`, `pool`) only the unreserved pool, and `--agent any`
@@ -838,9 +853,13 @@ clara: <title>`, and `--json` carries `delegation.agent`. HTTP: `GET
 rewrites, but its `delegate` rebuilds the marker from the fields it knows (so
 restating the mode there drops `agent`) and its `claim` ignores the
 reservation. A reservation is therefore enforced only when every writer of the
-library runs 1.26 or later. Nothing becomes unreadable: an older `check` reports
-`agent` as an unknown delegation key (a warning), and a claim an older writer
-took by another worker id is not an error here either.
+library runs 1.26 or later. Nothing becomes unreadable: an older `check`
+reports `agent` as an unknown delegation key and `open` as a mode outside its
+vocabulary (warnings), and a claim an older writer took by another worker id is
+not an error here either. An older release cannot make its own delegation
+writes (claim, note, work reference) on a task whose mode is `open`, because it
+checks the marker it writes against its vocabulary; its other writes, and
+`undelegate`, work.
 
 **Recent targets.** `tasks delegation-targets [--json]` lists where work was
 recently delegated: newest first, one entry per target (a named agent, the
@@ -848,7 +867,7 @@ unreserved pool, or a person; names and addresses compared case-insensitively)
 with the mode it was last used with, from live and archived markers, at most
 12. `--json` is an array of `{"kind", "agent", "assignee", "mode", "at"}`, with
 `agent` null for the pool and for a person, `assignee` null for an agent, and
-`mode` null for a person given none. It is read from the task data rather than
+`mode` null for a person given none (`open` for an agent left to decide). It is read from the task data rather than
 config, so it syncs: a phone that never saw `delegation_agents` still offers an
 agent once anything was sent to it. HTTP: `delegation_targets` in `GET
 /api/v1/snapshot`.
@@ -1880,7 +1899,7 @@ and heartbeat. The CLI has no equivalent to either: a local caller reads
 |---|---|---|---|
 | `list [filters]` | `l` | ✅ | All tasks grouped by state. Filters compose: `@context`, `+tag`, `/text` or bare word, `-A/-B/-C`, lifecycle scope `--open/-o` (default), `--proposed` (ranked in triage order, priority, then soonest deadline-or-scheduled boundary, then file order, in both the text and `--json` forms), `--done/-d`, `--archived/-x`, `--rejected`, or `--all/-a` (mutually exclusive). `--rejected` is the declined-proposal review scope: `CANCELLED` tasks carrying the `rejected` marker, live plus recently archived, declined within the last 30 days, printed as one flat newest-first list (`<rejected date>  <headline>`, archived rows labelled) with the `tasks unreject` hint instead of the state-grouped view; ties keep the live row ahead of the archived one and otherwise file order. Effectively unavailable tasks are hidden from the default open scope; `--unavailable` (compatibility alias `--deferred/-D`) lists timed, inherited, and indefinite blockers; `--someday/--on-hold` selects tasks carrying their own indefinite marker. `--deferred` and `--someday` are mutually exclusive; `--unavailable --someday` is accepted and keeps the on-hold tasks that are unavailable. With a closed/archive scope, legacy `--deferred` and `--someday` filter the own marker; explicit `--unavailable` is rejected because every closed task is unavailable for lifecycle reasons. `--recurring/-R` lists tasks with a schedule; every list row with one shows `↻ <humanized schedule>`. `--delegated` selects tasks carrying a delegation (human or agent, ready or claimed) in file order and composes with any lifecycle scope, but only *within* that scope, so it is not "every delegated task": under the default `--open` it still inherits the open scope's availability rule, and a delegated task with a future `scheduled` date or a blocked/on-hold ancestor is hidden until you ask for it (`--all --delegated`, which also reviews closed provenance, or `--unavailable --delegated`, which lists exactly the hidden ones). `--agent-ready` lists the claimable queue, agent kind, unclaimed, accepted live state, and available under the ordinary prerequisite/ancestor rules, ranked by priority, then soonest deadline-or-scheduled boundary, then file order; it is only valid with `--open` and is mutually exclusive with `--delegated`. `--agent <name|none|any>` narrows it to one reservation (only valid with `--agent-ready`; see Named agents). Both print one flat line per task (`agent-ready (<mode>): …`, `agent-ready (<mode>) for <agent>: …`, `delegated → <email> (<STATE>): …`, `claimed by <id>: …`) instead of the state-grouped view. `--body/-b` widens text matching into notes. `--project <ref>` limits any of that to the tasks **inside one project or area, or a list inside one**, see Listing one project's tasks below. `--json` |
 | `agenda` | `a` | ✅ | Available dated items, soonest first. `--json` |
-| `delegation-targets` | | ✅ | Recent delegation targets, newest first, one per named agent, the unreserved pool, or person, with the mode last used; live and archived markers, at most 12. Human lines `clara · research`, `any agent · implement`, `pat@example.com`. `--json` is an array of `{kind, agent, assignee, mode, at}`. See Recent targets under Delegation and pickup. HTTP: `delegation_targets` in `/snapshot`. |
+| `delegation-targets` | | ✅ | Recent delegation targets, newest first, one per named agent, the unreserved pool, or person, with the mode last used; live and archived markers, at most 12. Human lines `clara · research`, `clara · agent decides`, `any agent · implement`, `pat@example.com`. `--json` is an array of `{kind, agent, assignee, mode, at}`. See Recent targets under Delegation and pickup. HTTP: `delegation_targets` in `/snapshot`. |
 | `next` | `n` | ✅ | NEXT actions by context. With none, prints a one-line empty state rather than nothing — dating lands work in `TODO`, so an empty NEXT list commonly sits beside a full agenda. The pointer at the agenda is only made when `agenda` really has rows: `No next actions. Dated work is on the agenda; mark one with: tasks state <ref> NEXT`, else `No next actions. Mark one with: tasks state <ref> NEXT`. `--json` is unaffected (an empty array). |
 | `quadrants` | `q` | ✅ | Covey 2×2 from priority (A/B ⇒ important) + a `DEADLINE` within `urgent_days` (default 3, overdue counts) ⇒ urgent, with `important`/`urgent` tags as overrides. `--json` adds `quadrant`. |
 | `inbox` | `i` | ✅ | Unprocessed INBOX items. `--json` |
@@ -2093,7 +2112,7 @@ The TUI editor offers Start / Deadline beside a repeat with both dates.
 | `checklist <ref> [add "text" [--note "text"] \| heading "text" \| check <n> \| uncheck <n> \| cancel <n> \| uncancel <n> \| remove <n> \| --set-json '[...]'] [--json] [--dry-run] [--include-done]` | | ✅ | The task's structured checklist ([ADR 0018](adr/0018-structured-checklists.md)). With no change it lists the items numbered from 1, headings included (`--json` → `{id, checklist}`). `add` appends an entry (optionally with its own note), `heading` appends a heading, `check`/`uncheck` set an entry's `done`, `cancel`/`uncancel` its `cancelled` (each clears the other), `remove` deletes an item, and `--set-json` replaces the whole list (`[]` clears it). Each change is one checked write against the store's own baseline, the same as HTTP `PATCH` with `checklist`. A number out of range, a heading given to `check`, or an invalid item exits 1 and writes nothing. |
 | `migrate checklists [--json]` | | ✅ | Move every live and archived task's legacy checklist lines (`- [ ] `, `- [x] `, `- [X] ` at the start of a body line) into its `checklist` field, in order, in one undoable write. A task that already has the field is left alone; one whose lines can't all be entries (too long, or more than 500) is left as it was and named (`--json` → `{migrated_ids, skipped_ids}`). Keeps no state in the library: with nothing to move it writes nothing and prints `no checklists to migrate`. Daymark runs it once per device. HTTP: `POST /migrations/checklists`. |
 | `migrate cancelled-checklist-items [--json]` | | ✅ | Turn every live and archived checklist entry stored as done with a ` (canceled)` or ` (cancelled)` suffix (how an earlier Things import kept cancelled items) into a cancelled entry without the suffix, in one undoable write. With nothing to convert it writes nothing. `--json` → `{migrated_ids, skipped_ids}`; a task whose checklist can't be read is skipped and named. HTTP: `POST /migrations/cancelled-checklist-items`. |
-| `delegate <ref> <mode> [--agent <name\|any>] [--note <text>|--note-file <path|->]` | | ✅ | Mark the task agent-ready at that authority mode (`delegation: {kind: agent, status: ready, mode}`). Repeating it on an already-ready task updates the mode and keeps any `work_ref`; re-stating the mode it already has is a clean no-op (exit 0, no undo slot, no new `at`); a claimed task refuses with a conflict naming the holder (`undelegate` first). Replacing a *human* delegation is a different delegation, so its `work_ref` is dropped. Lifecycle state is untouched except when this replaces a human delegation on a WAITING task: the WAITING that delegating to a person set is undone (to `TODO`) in the same undo step, because agent-ready work is actionable again. `--keep-state` opts out (it applies to both kinds of `delegate`). Prints `agent-ready (<mode>): <title>`, or `agent-ready (<mode>) \u2192 <STATE>: <title>` when the state moved. `--note <text>`, `--note-file <path>` and `--note-file -` (stdin) write the receiver-facing briefing in the SAME store write, so the whole three-part delegation is one undo step; `--note off`/`none`/`""` clears it, and omitting the flag leaves any existing briefing alone. `--agent <name>` reserves the task for one named agent (the mode may then be omitted and defaults to the one last used with that agent); `--agent any`/`none`/`off`/`pool` clears the reservation and omitting `--agent` keeps it. A reserved task prints `agent-ready (<mode>) for <agent>: <title>`. See Named agents. |
+| `delegate <ref> [<mode>] [--agent <name\|any>] [--note <text>|--note-file <path|->]` | | ✅ | Mark the task agent-ready at that authority mode (`delegation: {kind: agent, status: ready, mode}`). Repeating it on an already-ready task updates the mode and keeps any `work_ref`; re-stating the mode it already has is a clean no-op (exit 0, no undo slot, no new `at`); a claimed task refuses with a conflict naming the holder (`undelegate` first). Replacing a *human* delegation is a different delegation, so its `work_ref` is dropped. Lifecycle state is untouched except when this replaces a human delegation on a WAITING task: the WAITING that delegating to a person set is undone (to `TODO`) in the same undo step, because agent-ready work is actionable again. `--keep-state` opts out (it applies to both kinds of `delegate`). Prints `agent-ready (<mode>): <title>`, or `agent-ready (<mode>) \u2192 <STATE>: <title>` when the state moved. `--note <text>`, `--note-file <path>` and `--note-file -` (stdin) write the receiver-facing briefing in the SAME store write, so the whole three-part delegation is one undo step; `--note off`/`none`/`""` clears it, and omitting the flag leaves any existing briefing alone. `--agent <name>` reserves the task for one named agent (the mode may then be omitted: the agent decides how far to go, stored as `mode: open`; a pool delegation always needs a real mode); `--agent any`/`none`/`off`/`pool` clears the reservation and omitting `--agent` keeps it. A reserved task prints `agent-ready (<mode>) for <agent>: <title>`, or `agent-ready (agent decides) for <agent>: <title>` with mode `open`. See Named agents. |
 | `delegate <ref> --to <email> [<mode>] [--note …] [--keep-state]` | | ✅ | Hand the task to a person (`delegation: {kind: human, status: delegated, assignee}`) and move it to WAITING — the next action is outside the owner's control. `--keep-state` opts out. `<email>` must be a real address shape (a non-empty local part, exactly one `@`, and a dotted domain), so `@work` — one keystroke from the TUI's context filter — and `pat@localhost` are refused rather than silently parking the task in WAITING. Replaces an agent delegation (and vice versa): one delegation per task, and a change of kind drops the old `work_ref`. A `<mode>` positional is accepted and optional here — a person can be asked for a refine just as an agent can — and `--note`/`--note-file` behave exactly as they do for an agent delegation. The state change and the note are folded into the same undo step. Prints `delegated \u2192 <email> (<STATE>): <title>`, with the mode in the parenthesis when one was stated. |
 | `delegate <ref> --note <text|off>` | | ✅ | Rewrite (or clear) the briefing on the delegation the task ALREADY carries, without restating who holds it or in what mode — so a correction does not read as a re-delegation. Refuses an undelegated task (`task is not delegated`). It is an owner decision: unlike `workref`, a holding worker may not rewrite its own instructions. Restamps `at` on a `delegated` or `ready` marker (owner intent, which the multi-device order resolves by later `at`) but deliberately NOT on a `claimed` one, where `at` is claim time. Prints `delegation note set: <title>` or `delegation note cleared: <title>`. |
 | `undelegate <ref>` | | ✅ | Clear the marker, revoking any live claim; afterwards the stale worker's `release`/`workref` fail their worker match. Lifecycle state is left alone — undelegating does not leave WAITING. An undelegated task is a clean no-op (exit 0, no undo slot). It is also the delegation **repair** route: alone among these verbs it may strip a marker some other writer left malformed even while `tasks check` calls the file invalid — provided that record is the only thing wrong and no `expected_revision`/`If-Match` was supplied (see Repairing an invalid record). Being a repair, `undo` deliberately restores the malformed bytes. |

@@ -7969,6 +7969,11 @@ components:
         refusal quotes the configured set. A mode already stored on a record
         that the vocabulary no longer lists is still returned as it is.
 
+        One built-in word sits outside every vocabulary: `open` ("agent
+        decides"), valid only on an agent delegation reserved for a named
+        `agent`, which then chooses how far to go. It is never listed in
+        `Meta.delegation_modes` and may not be configured.
+
     DelegationStatus:
       type: string
       enum: [delegated, ready, claimed]
@@ -7990,7 +7995,7 @@ components:
           description: The person's address, or null for an agent target.
         mode:
           type: [string, "null"]
-          description: The mode last used with this target; null for a person given none.
+          description: The mode last used with this target; null for a person given none; `open` for a named agent left to decide.
         at:
           type: string
           description: UTC stamp of the newest marker for this target.
@@ -8002,8 +8007,10 @@ components:
         The task's delegation marker. Keys are emitted in the fixed order
         `kind, mode, status, assignee, at, work_ref, note, agent`, and keys that do not apply
         are omitted entirely rather than sent as null — the same bytes the store
-        writes and `tasks show --json` prints. `mode` applies to agent
-        delegations only; `assignee` is the email address for a human hand-off
+        writes and `tasks show --json` prints. `mode` is required on an
+        agent delegation; it is the built-in word `open` ("agent decides") on
+        one reserved for a named `agent` that was left to decide how far to
+        go, and optional on a human one; `assignee` is the email address for a human hand-off
         and the worker id of the holder while `claimed`, and is absent while
         `ready`.
 
@@ -8076,9 +8083,13 @@ components:
           allOf:
             - { $ref: "#/components/schemas/DelegationMode" }
           description: |
-            Required for `kind: agent`, which needs to know its authority before
-            it picks the task up (with a named `agent` it may be omitted, and
-            defaults to the mode last used with that agent), and OPTIONAL for `kind: human` — who holds the
+            Required for an agent-pool delegation, which needs to know its
+            authority before it picks the task up. OPTIONAL with a named
+            `agent`: omitted (or `open`), the agent decides how far to go, and
+            the marker stores `mode: "open"`. `open` is accepted whatever the
+            vocabulary says, only with a named agent, and is `422` on the pool
+            or on a person. It is a mode word rather than an absent mode so
+            that Tasks before 1.26 still read the library (they warn). OPTIONAL for `kind: human` — who holds the
             work and what kind of delegation it is are orthogonal facts, and
             `mode: refine` on a human delegation means the same thing it means
             on an agent one. It grants no permission and changes no lifecycle
@@ -8124,9 +8135,10 @@ components:
             or one of the reserved words `any`, `none`, `off`, `pool` clears it
             back to the pool, and a name reserves. No `@`; a name with one, or a
             reserved word used as a name, is `422`. A name on a human delegation
-            is `422`. When `mode` is omitted with a name, the mode last used
-            with that agent is taken from the recent targets, and the request is
-            `422` when there is none. Available when
+            is `422`. With a name, `mode` may be omitted and the agent decides
+            how far to go (`mode: open`). Clearing the name with no `mode`
+            restates the task's current agent mode, and is `422` when that is
+            `open`, because the pool always needs a real one. Available when
             `capabilities.named_agents` is true.
         keep_state:
           type: boolean

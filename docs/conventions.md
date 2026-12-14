@@ -348,12 +348,14 @@ holds the next action. Absent means not delegated; there is no neutral value.
   (the agent pool).
 - **`mode`** — what KIND of delegation this is, and therefore the authority the
   receiver has: `refine` (improve the task), `research` (investigate and
-  recommend), `implement` (do the work). Required for an agent, **optional for
-  a human** — who holds the work and what kind of delegation it is are
+  recommend), `implement` (do the work). Required for the agent pool,
+  **for a named `agent` it may be the built-in word `open`** ("agent decides":
+  the agent chooses how far to go), and **optional for a human**: who holds the work and what kind of delegation it is are
   orthogonal facts. Only the owner sets or widens it. The vocabulary is the
   built-in set above unless `delegation_modes` in `~/.config/tasks/config` says
-  otherwise (`off`/`none`/`clear`/`release` are reserved — `release` is a verb and
-  the others clear a work reference or a note, so a mode spelled like one would
+  otherwise (`off`/`none`/`clear`/`release`/`open` are reserved — `release` is a
+  verb, `open` is the built-in "agent decides" mode, and the others clear a work
+  reference or a note, so a mode spelled like one would
   make an instruction and a mode indistinguishable where both are written); it is carried as a value on the store and the checker
   (`store.Options.Modes`, `check.Options.Modes`, defaulting to
   `record.BuiltinModes()`), never as process-wide state read behind a caller's
@@ -411,6 +413,16 @@ holds the next action. Absent means not delegated; there is no neutral value.
   rebuilds the marker from the fields it knows (dropping `agent`), and its
   `claim` ignores the reservation. A reservation is enforced only when every
   writer of the library runs 1.26 or later; the read floor does not move.
+
+  `open` is valid only on an agent delegation with `agent` set (an error on
+  the pool or on a person), is accepted whatever `delegation_modes` says, and is
+  reserved so no configured vocabulary may list it. It is a mode word rather
+  than a missing `mode` because a Tasks before 1.26 refuses an agent marker
+  without a mode, and with it every write to the library, while it only warns
+  about a well-shaped mode outside its vocabulary. Such a release cannot make
+  its own delegation writes (claim, note, work reference) on an `open` task, as
+  it checks the marker it writes against its vocabulary; its other writes and
+  `undelegate` work.
 
 Nested keys this binary does not know are round-tripped rather than dropped and
 reported by `check` as a warning, so a record written by a newer binary
