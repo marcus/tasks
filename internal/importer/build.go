@@ -158,14 +158,15 @@ func (p *Plan) Build(selection Selection, live []record.Record, mint func() stri
 		switch {
 		case chosen != nil && !chosen[current.ref]:
 			reasons[index] = SkipNotSelected
+		case item.project && (item.completed || item.cancelled) && selection.Completed == "exclude":
+			// Not created or filled in as itself, so a container stays
+			// open; open work beneath it is carried under an open
+			// container, as for any parent that is not imported.
+			reasons[index] = SkipCompleted
 		case item.project && current.fill != nil:
 			reasons[index] = ActionFill
 		case item.project && current.duplicate:
 			reasons[index] = SkipMerged
-		case item.project && (item.completed || item.cancelled) && selection.Completed == "exclude":
-			// Not created as itself; open work beneath it is carried under
-			// an open container, as for any parent that is not imported.
-			reasons[index] = SkipCompleted
 		case item.project:
 		case (item.completed || item.cancelled) && selection.Completed == "exclude":
 			reasons[index] = SkipCompleted

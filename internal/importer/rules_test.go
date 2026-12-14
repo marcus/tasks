@@ -623,6 +623,11 @@ func TestInterchangeFinishedProjects(t *testing.T) {
 	if row := titled(t, partly, "Old move"); row.Has("state") {
 		t.Fatalf("carried project closed: %s", partly)
 	}
+	// Leaving finished items out does not close the container either.
+	_, kept := builtAgain(t, planned(t, source, Options{}, lib, Selection{Completed: "exclude"}), lib, Selection{Completed: "exclude"})
+	if row := titled(t, kept, "Old move"); row.Has("state") || row.Has("closed") {
+		t.Fatalf("an excluded finished project closed its container: %s", kept)
+	}
 	_, whole := builtAgain(t, planned(t, source, Options{}, lib, Selection{}), lib, Selection{})
 	if row := titled(t, whole, "Old move"); row.String("state") != "DONE" || row.String("closed") != "2025-04-02" {
 		t.Fatalf("fill did not close the project: %s", whole)
