@@ -813,7 +813,8 @@ with `agent` can be claimed only by a worker whose id matches it
 beside the claiming `assignee` as provenance, `release` returns to `ready` with
 it kept, and `undelegate` clears all of it. A `delegate` that omits `--agent`
 keeps an existing reservation (the note's rule), `--agent any` (or `none`,
-`off`, `pool`) clears it back to the pool, and handing the task to a person
+`off`, `pool`) clears it back to the pool (with no mode it keeps the task's
+current agent mode), and handing the task to a person
 drops it. `--agent` with `--to` is refused. A recurring task carries `agent`
 forward with the mode. Over HTTP the `delegate` body's `agent` member follows the
 note's three cases: absent keeps, `null` or a clearing word clears, a name

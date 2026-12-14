@@ -186,7 +186,11 @@ func (s *surfaceContext) delegate(args []string) int {
 		if status != 0 {
 			return status
 		}
-		resolved, message := app.AgentMode(kind, mode, agent)
+		current := ""
+		if marker := delegationFields(item.Delegation); marker != nil && marker["kind"] == "agent" {
+			current = marker["mode"]
+		}
+		resolved, message := app.AgentMode(kind, mode, agent, current)
 		if message != "" {
 			return abort(message)
 		}

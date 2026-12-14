@@ -86,7 +86,11 @@ func (a *Application) runDelegation(command DelegationCommand, operation *Operat
 		return a.refuse(command, invalid(messages...))
 	}
 	if command.Action == ActionDelegate {
-		mode, message := a.agentMode(command.Kind, command.Mode, command.normalizedAgent(), command.SetAgent)
+		current := ""
+		if marker := a.markerOf(command.ID); marker != nil && marker["kind"] == "agent" {
+			current = marker["mode"]
+		}
+		mode, message := a.agentModeFor(command.Kind, command.Mode, command.normalizedAgent(), command.SetAgent, current)
 		if message != "" {
 			return a.refuse(command, invalid(message))
 		}

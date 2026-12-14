@@ -73,3 +73,16 @@ func TestApproveAndDelegateFromTheCLI(t *testing.T) {
 		t.Fatalf("delegate --agent any: exit %d %q %q", back.status, back.stdout, back.stderr)
 	}
 }
+
+// Moving a reservation back to the pool without a mode keeps the task's own
+// mode: nothing about the work's authority changed.
+func TestDelegateAgentAnyKeepsTheCurrentMode(t *testing.T) {
+	dir := seedStore(t, batchFixture)
+	if result := runPinned(t, dir, "delegate", "ccee0008", "refine", "--agent", "clara"); result.status != 0 {
+		t.Fatalf("delegate: %q", result.stderr)
+	}
+	back := runPinned(t, dir, "delegate", "ccee0008", "--agent", "any")
+	if back.status != 0 || back.stdout != "agent-ready (refine): Accepted work\n" {
+		t.Fatalf("--agent any: exit %d %q %q", back.status, back.stdout, back.stderr)
+	}
+}

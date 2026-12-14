@@ -112,10 +112,21 @@ func targetOf(marker map[string]string) (DelegationTarget, string, bool) {
 // optional for a named agent later means changing this function and the
 // store's delegate input check, and nothing else.
 // AgentMode is agentMode for a surface that writes a delegation itself: the
-// agent as typed, with the clearing words meaning the pool.
-func (a *Application) AgentMode(kind, mode, agent string) (string, string) {
+// agent as typed, with the clearing words meaning the pool. currentMode is the
+// mode of the agent delegation the task carries now, or "".
+func (a *Application) AgentMode(kind, mode, agent, currentMode string) (string, string) {
 	name := normalizeAgentName(agent)
-	return a.agentMode(kind, mode, name, name != "")
+	return a.agentModeFor(kind, mode, name, true, currentMode)
+}
+
+// agentModeFor adds the one case agentMode cannot see: a reservation moved
+// back to the pool (`--agent any`) with no mode restates the task's own
+// current agent mode, since nothing about the work's authority changed.
+func (a *Application) agentModeFor(kind, mode, agent string, setAgent bool, currentMode string) (string, string) {
+	if kind == "agent" && setAgent && agent == "" && strings.TrimSpace(mode) == "" && currentMode != "" {
+		return currentMode, ""
+	}
+	return a.agentMode(kind, mode, agent, setAgent)
 }
 
 // NormalizeAgentName applies the clearing words: any, none, off and pool all
