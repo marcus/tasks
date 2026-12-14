@@ -875,7 +875,7 @@ func TestMalformedFileIsRejectedBeforeWrite(t *testing.T) {
 func TestTargetedRepairFixesItsOwnRecordAndOnlyThat(t *testing.T) {
 	store, _ := writerFixture(t, `{"type":"meta","version":2}
 {"type":"section","id":"aa000001","title":"Inbox"}
-{"type":"task","id":"aa000010","parent":"aa000001","state":"TODO","title":"Broken lead","deadline":"2026-08-01","lead":"nonsense"}
+{"type":"task","id":"aa000010","parent":"aa000001","state":"TODO","title":"Broken lead","deadline":"2026-08-01","lead":"three weeks"}
 `)
 	result := store.Patch(PatchRequest{
 		ID: "aa000010", Field: FieldLead, Value: NoValue(), Today: "2026-06-10",
@@ -889,7 +889,7 @@ func TestTargetedRepairFixesItsOwnRecordAndOnlyThat(t *testing.T) {
 
 	two, _ := writerFixture(t, `{"type":"meta","version":2}
 {"type":"section","id":"aa000001","title":"Inbox"}
-{"type":"task","id":"aa000010","parent":"aa000001","state":"TODO","title":"Broken lead","deadline":"2026-08-01","lead":"nonsense"}
+{"type":"task","id":"aa000010","parent":"aa000001","state":"TODO","title":"Broken lead","deadline":"2026-08-01","lead":"three weeks"}
 {"type":"task","id":"aa000011","parent":"aa000001","state":"NOPE","title":"Broken state"}
 `)
 	before := readStore(t, two)
@@ -909,7 +909,7 @@ func TestTargetedRepairFixesItsOwnRecordAndOnlyThat(t *testing.T) {
 func TestRepairThatDoesNotFixTheFileRollsBackAndRecordsNoHistory(t *testing.T) {
 	store, root := writerFixture(t, `{"type":"meta","version":2}
 {"type":"section","id":"aa000001","title":"Inbox"}
-{"type":"task","id":"aa000010","parent":"aa000001","state":"TODO","title":"Broken lead","deadline":"2026-08-01","lead":"nonsense"}
+{"type":"task","id":"aa000010","parent":"aa000001","state":"TODO","title":"Broken lead","deadline":"2026-08-01","lead":"three weeks"}
 `)
 	before := readStore(t, store)
 	result := store.Patch(PatchRequest{

@@ -246,7 +246,9 @@ func checkTask(parsed record.Record, errors *[]Entry, warnings *[]Entry, options
 
 	if recurRaw := rawField(parsed, "recur"); truthy(recurRaw) {
 		cookie, ok := decodeString(recurRaw)
-		if !ok || cookie != strings.TrimSpace(cookie) || !recur.Cookie(cookie) {
+		if NewerValue("recur", recurRaw) {
+			*warnings = append(*warnings, Entry{Line: line, Message: newerValueWarning("recur", recurRaw)})
+		} else if !ok || cookie != strings.TrimSpace(cookie) || !recur.Cookie(cookie) {
 			add(fmt.Sprintf("invalid recur cookie %s (expected e.g. .+1w, ++1m, +2d, w:mon, m:15, y:07-04)",
 				rubyInspect(recurRaw)))
 		}
@@ -260,7 +262,7 @@ func checkTask(parsed record.Record, errors *[]Entry, warnings *[]Entry, options
 			add(fmt.Sprintf("recurrence on a proposed task (%s)", state))
 		}
 	}
-	checkLead(parsed, errors)
+	checkLead(parsed, errors, warnings)
 
 	closedRaw := rawField(parsed, "closed")
 	if truthy(closedRaw) {
@@ -389,7 +391,10 @@ func checkLinks(parsed record.Record, errors *[]Entry) {
 // measure back from, and two dates that already express their own window — are
 // refused at write time, but a hand edit can still produce them, and a linter
 // that stayed silent would leave a task hidden by a rule no surface explains.
-func checkLead(parsed record.Record, errors *[]Entry) {
+//
+// A lead a newer Tasks wrote (NewerValue) is a warning, and the anchor rules
+// are not applied to it: this engine cannot say what the newer span needs.
+func checkLead(parsed record.Record, errors *[]Entry, warnings *[]Entry) {
 	line := parsed.Line
 	add := func(message string) { *errors = append(*errors, Entry{Line: line, Message: message}) }
 	hasScheduled := truthy(rawField(parsed, "scheduled"))
@@ -397,7 +402,9 @@ func checkLead(parsed record.Record, errors *[]Entry) {
 
 	if leadRaw := rawField(parsed, "lead"); truthy(leadRaw) {
 		span, ok := decodeString(leadRaw)
-		if ok && span == strings.TrimSpace(span) && lead.Span(span) {
+		if NewerValue("lead", leadRaw) {
+			*warnings = append(*warnings, Entry{Line: line, Message: newerValueWarning("lead", leadRaw)})
+		} else if ok && span == strings.TrimSpace(span) && lead.Span(span) {
 			if !hasScheduled && !hasDeadline {
 				add(fmt.Sprintf("lead %s with no scheduled date or deadline to hide before", rubyInspect(leadRaw)))
 			}

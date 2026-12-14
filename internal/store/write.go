@@ -535,7 +535,9 @@ func patchState(records []record.Record, index int, value PatchValue, context pa
 	today := context.today.ISO()
 
 	if contains(check.ProposedStates, state) {
-		if recur.Cookie(target.String("recur")) {
+		// Truthy, not recur.Cookie: a cookie a newer Tasks wrote is still a
+		// recurrence, and a proposal may not carry one.
+		if target.Truthy("recur") {
 			return patchInvalid("remove recurrence before setting PROPOSED")
 		}
 		// Approval and delegation are independent owner decisions, and an

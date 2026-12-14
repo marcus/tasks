@@ -7,6 +7,7 @@ import (
 
 	"github.com/marcus/tasks/internal/jsonout"
 	"github.com/marcus/tasks/internal/lead"
+	"github.com/marcus/tasks/internal/recur"
 	"github.com/marcus/tasks/internal/store"
 	"github.com/marcus/tasks/internal/taskquery"
 	"github.com/marcus/tasks/internal/temporal"
@@ -155,12 +156,21 @@ func (s *surfaceContext) show(args []string) int {
 		}
 	}
 	if item.Recur != "" {
-		out(fmt.Sprintf("  recur:     %s %s", item.Recur, dim("("+recurSummary(item.Recur)+")")))
+		if recur.Cookie(item.Recur) {
+			out(fmt.Sprintf("  recur:     %s %s", item.Recur, dim("("+recurSummary(item.Recur)+")")))
+		} else {
+			// A cookie a newer Tasks wrote (ADR 0019): kept, not rolled here.
+			out(fmt.Sprintf("  recur:     %s %s", item.Recur, dim("(written by a newer Tasks; does not repeat here)")))
+		}
 	}
 	if item.Lead != "" {
 		human, known := lead.Humanize(item.Lead)
 		if !known || !lead.Span(item.Lead) {
 			human = item.Lead
+		}
+		if !lead.Span(item.Lead) {
+			// A span a newer Tasks wrote (ADR 0019): kept, not applied here.
+			human = "written by a newer Tasks; does not hide this task here"
 		}
 		out(fmt.Sprintf("  lead:      %s %s", item.Lead, dim("("+human+")")))
 		if opens, ok := leadGateLine(queries, item); ok {

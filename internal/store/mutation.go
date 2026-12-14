@@ -397,6 +397,14 @@ func (s *Store) commitRepair(before journal.Snapshot, records []record.Record, l
 	if issue := check.ChainProblem(records); issue != nil {
 		return chainInvalid(issue.Message)
 	}
+	// A value a newer Tasks wrote is kept byte for byte (ADR 0019): a write
+	// that would change it, or complete a task that repeats by it, is refused
+	// here, once, for every mutation that reaches the store.
+	if before.Org != nil {
+		if issue := check.NewerValueProblem(record.Parse([]byte(*before.Org)).Records, records); issue != nil {
+			return MutationResult{Status: MutationInvalid, Errors: []string{issue.Message}}
+		}
+	}
 	if err := s.writeRecords(s.org, records); err != nil {
 		// The write itself raised. Validation never ran, so the rollback is
 		// staged `write` and the diagnostic must not send the user to `check`.

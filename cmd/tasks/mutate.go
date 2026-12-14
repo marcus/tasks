@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/marcus/tasks/internal/check"
 	"github.com/marcus/tasks/internal/determinism"
 	"github.com/marcus/tasks/internal/jsonout"
 	"github.com/marcus/tasks/internal/store"
@@ -70,6 +71,10 @@ func mutationResultFailed(result store.MutationResult, args []string, action, su
 			detail = "unsupported schema version"
 		}
 		message += "\n" + detail + " — this build cannot read this task file (nothing was written)"
+	case result.Status == store.MutationInvalid && check.IsNewerValueRefusal(result.FirstError()):
+		// The command's own wording says what failed; only the refusal says
+		// that a newer Tasks wrote the value and which side to upgrade.
+		message += "\n" + result.FirstError()
 	case result.Status == store.MutationStoreInvalid:
 		message += "\ntask file is already invalid — run `tasks check` (nothing was written)"
 	case result.Status == store.MutationUnavailable && store.IsLockTimeoutMessage(result.FirstError()):
