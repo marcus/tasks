@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.22.0] - 2026-12-14
 
 ### Features
 
@@ -12,11 +12,27 @@
 - CSV files are read with any of the three line endings a spreadsheet offers, including a carriage return alone. `tasks import` converts a file that starts with a UTF-16 byte order mark.
 - **Refresh without the finished work.** `GET /api/v1/snapshot?closed=today` leaves out closed tasks except those closed today and those a list needs to draw open work: tasks a view names, closed parents of open tasks, and closed subtasks of open tasks. `closed=none` leaves out today's too. On a library that is mostly finished tasks this is a fraction of the bytes. Every snapshot now carries `closed_counts`, the closed tasks in each section, so project progress needs no closed rows. `/meta` advertises `snapshot_closed`.
 - Two tasks with the same title in one file are imported as two tasks. Zero-width and text-direction characters are removed from imported titles and tags, reported, and ignored when titles are compared.
+- **Organize projects into areas.** `tasks project create --area TITLE` makes an area, and `project create --in-area AREA` files a new project inside one. `project place REF --area AREA` moves a project, with everything in it, into an area, and `--no-area` moves it back under Projects. `project place --all-in AREA` marks every plain list directly inside an area as a project in one undoable write, and `--dry-run` lists them first. `project move REF --before|--after REF` reorders projects and areas, and `project remove` deletes an empty one. Projects and areas share one title namespace, so a ref never becomes ambiguous. The API has the same steps under `/api/v1/projects`, and `/meta` advertises `area_projects`.
+- **An area cannot be completed or dropped.** An area is ongoing. Completing one used to close every task inside it, finished or not. `project complete` and `project drop` now refuse an area on every surface. Archiving, removing an empty area and reopening still work.
+- **Checklists are their own field.** A task's checklist is stored as ordered entries, each with an optional note, plus headings, instead of `- [ ]` lines in its notes (ADR 0018). `tasks checklist REF` lists and changes it, and PATCH and create take `checklist`. `tasks migrate checklists` moves existing body lines into the field once, in one undoable write. Sync merges ticks entry by entry.
+- **Cancel a checklist item.** A checklist entry can be cancelled with `tasks checklist REF cancel N` and restored with `uncancel N`. `tasks migrate cancelled-checklist-items` turns items an earlier Things import kept as done with a "(canceled)" suffix into cancelled entries.
+- **A repeating task's checklist starts fresh.** Completing a repeating task now unchecks its checklist when it rolls to the next occurrence, so a routine no longer opens half done.
+- **Each list can keep its own order.** Lists that mix projects, such as Today, Anytime or a smart list, can be arranged by hand without refiling a task or changing the file (ADR 0019). `tasks order VIEW REF...` sets the order and `tasks order VIEW --clear` drops it, with `POST` and `DELETE /api/v1/views/{view}/order` over HTTP. One drag usually rewrites one task, and sync merges orders list by list.
+- **Repeat from the start date.** `tasks recur REF SCHEDULE --anchor scheduled` counts a repeat from the start date instead of the deadline, and `capture --recur-anchor scheduled` does the same on creation. Both dates keep their gap as the repeat advances. The API takes `recur_anchor`, and `tasks-import/1`, OmniFocus, iCalendar and Todoist imports keep it.
+- **Repeat yearly on several dates.** `y:02-01,03-01,04-01`, or "every year on feb 1, mar 1 and apr 1", rolls through the set and on into the next year. Imports keep a yearly rule that names several months.
+- **"First and third monday" means two Mondays.** The phrase now reads as the 1st and 3rd Monday of the month, where it used to mean the 1st day and the 3rd Monday.
+- **More of a Things library imports.** `tasks-import/1` takes areas, headings inside a project, cancelled and someday items, and completed or cancelled projects. An unfiled task lands at the library root. Re-importing keeps finished repeat occurrences apart, and leaving finished items out never closes a carried project.
+- **Know which Tasks can read your library.** `tasks version --json` and `/meta` carry `reads_since`, the oldest Tasks release that reads everything this one writes.
 
 ### Bug fixes
 
+- **A value from a newer Tasks no longer locks the list.** A repeat or lead written by a newer Tasks used to fail the file check and leave the whole list unreadable. It is now kept as written and reported as a warning, the task neither rolls nor hides by it, and everything else stays readable and writable. A write that would change that value, or a project complete or drop that would retire it, is refused and names the task (ADR 0020).
 - **A Homebrew `--HEAD` build says it is one.** `brew install --HEAD marcus/tap/tasks` builds `main` but reported the last release's version, so `tasks --version` could not tell the two apart. It now reports `tasks HEAD (<commit>)`. A release build is unchanged.
 - **A title holding the text `\ud800` can be saved.** A title with a backslash followed by `u` and a surrogate code, such as a pasted escape sequence, was refused by the file check after the write, so the capture or import rolled back. The check now reads an escaped backslash as text.
+
+### Compatibility
+
+- **Update every writer of a shared library to 1.22 before Daymark builds that write repeat anchors.** A Tasks before 1.22 cannot read a start-date repeat anchor (`reads_since` is 1.22.0). Checklists and list orders are kept by older releases as unknown fields.
 
 ## [1.21.0] - 2026-12-12
 
