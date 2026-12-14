@@ -278,7 +278,7 @@ model {
     }
 
     check = component 'Invariant Checker' {
-      description 'Schema-v2 header, 8-hex ids, parent integrity, DFS pre-order, vocabularies, chain membership, follow-up graphs and weather holds. A recur or lead value a newer Tasks wrote is a warning, and the commit path refuses any write that would change it (ADR 0019). Runs before and after every write, on check and in the merge driver.'
+      description 'Schema-v2 header, 8-hex ids, parent integrity, DFS pre-order, vocabularies, chain membership, follow-up graphs and weather holds. A recur or lead value a newer Tasks wrote is a warning, and the commit path refuses any write that would change it (ADR 0020). Runs before and after every write, on check and in the merge driver.'
       metadata { uid 'store.check' fractalColor '#89A579' evidence ['internal/check/check.go', 'internal/check/validate.go', 'internal/check/newer.go', 'internal/check/chain.go', 'internal/check/flow.go', 'internal/store/lint.go', 'internal/store/mutation.go'] }
     }
 

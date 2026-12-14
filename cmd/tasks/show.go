@@ -159,7 +159,7 @@ func (s *surfaceContext) show(args []string) int {
 		if recur.Cookie(item.Recur) {
 			out(fmt.Sprintf("  recur:     %s %s", item.Recur, dim("("+recurSummary(item.Recur)+")")))
 		} else {
-			// A cookie a newer Tasks wrote (ADR 0019): kept, not rolled here.
+			// A cookie a newer Tasks wrote (ADR 0020): kept, not rolled here.
 			out(fmt.Sprintf("  recur:     %s %s", item.Recur, dim("(written by a newer Tasks; does not repeat here)")))
 		}
 	}
@@ -169,7 +169,7 @@ func (s *surfaceContext) show(args []string) int {
 			human = item.Lead
 		}
 		if !lead.Span(item.Lead) {
-			// A span a newer Tasks wrote (ADR 0019): kept, not applied here.
+			// A span a newer Tasks wrote (ADR 0020): kept, not applied here.
 			human = "written by a newer Tasks; does not hide this task here"
 		}
 		out(fmt.Sprintf("  lead:      %s %s", item.Lead, dim("("+human+")")))

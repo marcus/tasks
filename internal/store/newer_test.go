@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// A list a newer Tasks wrote (ADR 0019, tasks GH #41): one task repeats by a
+// A list a newer Tasks wrote (ADR 0020, tasks GH #41): one task repeats by a
 // cookie this engine can't parse, another hides before its date by a span it
 // can't parse. The rest of the list stays readable and writable, and both
 // values survive every write byte for byte.

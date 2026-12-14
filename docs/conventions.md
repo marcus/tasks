@@ -179,7 +179,7 @@ what a newer one stored in two ways:
   other unparseable value (wrong type, blank, padded, spaces, control
   characters) is corruption and an error. Dates, times, states and other closed
   vocabularies never degrade this way; changing their spelling is a schema
-  version change. See [ADR 0019](adr/0019-newer-values-in-known-fields.md).
+  version change. See [ADR 0020](adr/0020-newer-values-in-known-fields.md).
 
 `tasks version --json` and the API's `/meta` publish `reads_since`: the oldest
 Tasks release that reads everything this engine writes (1.22.0 today).

@@ -5286,7 +5286,7 @@ components:
             writes, e.g. `1.22.0`. A client that shares the store with other
             Tasks installs names this version as the one they need. It rises
             only when the engine starts storing a value or key an older
-            release can't read (ADR 0019). Servers older than 1.22.0 omit it.
+            release can't read (ADR 0020). Servers older than 1.22.0 omit it.
           example: "1.22.0"
         states:
           type: array

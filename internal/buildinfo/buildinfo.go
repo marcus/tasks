@@ -15,7 +15,7 @@ var (
 // recur or lead spelling, a new key whose absence an older engine can't
 // tolerate), naming the release that will ship the change. Clients such as
 // Daymark show it to say which Tasks a shared library needs. 1.22.0 is the
-// first release that keeps a newer value in a known field (ADR 0019) and reads
+// first release that keeps a newer value in a known field (ADR 0020) and reads
 // a yearly repeat on several dates.
 const ReadsSince = "1.22.0"
 

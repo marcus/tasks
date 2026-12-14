@@ -1,4 +1,4 @@
-# 0019: Values a newer Tasks wrote in a field this one knows
+# 0020: Values a newer Tasks wrote in a field this one knows
 
 Status: accepted (2026-12-14, tasks GH #41, daymark GH #42)
 

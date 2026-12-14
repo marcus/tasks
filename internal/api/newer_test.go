@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// A list a newer Tasks wrote (ADR 0019, tasks GH #41): reads answer 200 rather
+// A list a newer Tasks wrote (ADR 0020, tasks GH #41): reads answer 200 rather
 // than 503, the rest of the list takes writes, and a write that would change
 // the newer value is refused with the reason.
 const newerValueOrg = `{"type":"meta","version":2}

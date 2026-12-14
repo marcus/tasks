@@ -12,7 +12,7 @@ import (
 
 // A NEWER value is one a later Tasks may have written in a field this engine
 // knows: well-formed JSON of the right type, spelled in the field's token
-// alphabet, that this engine's grammar does not (yet) accept. ADR 0019 draws
+// alphabet, that this engine's grammar does not (yet) accept. ADR 0020 draws
 // the line. It is a warning, the record is kept byte for byte, and the task
 // behaves as if the field were absent for scheduling. Anything else that
 // fails the grammar (wrong JSON type, blank, padded, whitespace or control

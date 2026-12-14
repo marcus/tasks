@@ -8,7 +8,7 @@ import (
 	"github.com/marcus/tasks/internal/record"
 )
 
-// The boundary ADR 0019 draws: newer (warning) versus corrupt (error).
+// The boundary ADR 0020 draws: newer (warning) versus corrupt (error).
 func TestNewerValueBoundary(t *testing.T) {
 	cases := []struct {
 		field string
