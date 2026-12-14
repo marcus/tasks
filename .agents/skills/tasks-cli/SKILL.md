@@ -352,6 +352,10 @@ enters DONE. `tasks chain clear <id>` detaches the remaining tasks.
 
 Recurrence is a `recur` cookie alongside the task's date (`.+1w`, `++1m`, `+2d`).
 `recur "<ref>" weekly` (or `2w`, `.+1m`, `every 3 days`) sets it; `off` clears it.
+`recur "<ref>" .+1m --anchor scheduled` counts from the start date, preserving
+the deadline offset when both dates exist. `--anchor deadline` restores the
+default. On capture use `--recur-anchor scheduled` with `--recur`. The stored
+`recur_anchor` is `"scheduled"` or absent, and clearing the repeat clears it.
 Completing a recurring task with `done` rolls its date forward and keeps it open
 (no `closed`) — use `cancel` to actually stop it. `list --recurring` reviews them.
 

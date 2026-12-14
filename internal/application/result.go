@@ -111,7 +111,7 @@ type Effects struct {
 }
 
 // Roll is one recurrence advance: the anchor date before and after. The anchor
-// is the deadline when the task has one, else its available-from date.
+// is the selected start date, or by default the deadline then available-from date.
 type Roll struct {
 	From string
 	To   string

@@ -319,8 +319,6 @@ func (p *parser) textItem(item *node, content string) {
 			case "datePlanned":
 				item.lose(LostRepeatUnsupported, field, value, LossDropped, "a repeat is counted from the deadline or the start date; one counted from a planned date is not imported")
 			case "dateToStart":
-				// Tasks repeats from the deadline when there is one. Where
-				// that gives other dates, the repeat itself reports it.
 				item.repeatsFrom = "@defer"
 			}
 		}

@@ -43,7 +43,7 @@ One record per line. Records serialize with a fixed key order (nil/empty fields
 are omitted), so a single field change is a one-line diff:
 
 ```
-type id parent role state priority title tags scheduled scheduled_time deadline deadline_time recur lead lead_skip delegation chain flow flow_origin weather_hold closed rejected archived archived_parent links checklist body
+type id parent role state priority title tags scheduled scheduled_time deadline deadline_time recur recur_anchor lead lead_skip delegation chain flow flow_origin weather_hold closed rejected archived archived_parent links checklist body
 ```
 
 ```json
@@ -256,6 +256,18 @@ materialized ahead of time. One scalar field holds two stored shapes:
   `y:07-04`, `y:11:3thu`, `y:02-01,03-01`. These advance to the next matching calendar date and
   take only two prefixes: bare (the default) means the next match after today,
   `+` means the next match after the stored date.
+
+The optional `recur_anchor: "scheduled"` makes the start date drive the repeat
+when present. Without it, the deadline drives the repeat when present, otherwise
+the start date does. With both dates, the other date keeps its calendar-day offset
+from the anchor, including its time and time zone. From-completion intervals use
+the anchor's local completion date; fixed/catch-up intervals and calendar schedules
+use that same anchor with their usual rules. For example, start 2026-12-06,
+deadline 2026-12-07, `.+1m`, completed December 6 returns on January 6 with a
+January 7 deadline when the start anchors it. The field requires `recur`; clearing
+recurrence or its last date clears `recur_anchor`. Only `"scheduled"` is stored;
+the default deadline choice is omitted. Older readers preserve it as an unknown
+key and continue their previous deadline-based roll.
 
 Values are stored canonical, so two inputs meaning the same schedule store
 identically; writes accept friendly intervals and natural calendar phrases too.

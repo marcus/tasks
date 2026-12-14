@@ -403,9 +403,9 @@ func (p *parser) applyRules(item *node, field string, rules []rule, more int) {
 }
 
 // anchor is the date a repeat rolls: the deadline when there is one, else the
-// start date. That is the store's own precedence.
+// start date, unless the source explicitly identifies its start-date anchor.
 func (n *node) anchor() *When {
-	if n.due != nil {
+	if n.due != nil && (n.repeatsFrom == "" || n.start == nil) {
 		return n.due
 	}
 	return n.start
@@ -431,7 +431,6 @@ func (p *parser) setRecurrence(item *node, field, source, cookie string) bool {
 		return false
 	}
 	date, _ := temporal.ParseDate(anchor.Date)
-	base := cookie
 	cookie, _ = steadyCookie(cookie, date)
 	next, err := nextDates(cookie, date, p.env.Today, 3)
 	if err != nil {
@@ -439,8 +438,10 @@ func (p *parser) setRecurrence(item *node, field, source, cookie string) bool {
 		return false
 	}
 	item.recur = &recurrence{source: source, cookie: cookie, next: next, fromCompletion: strings.HasPrefix(cookie, ".+")}
+	if item.repeatsFrom != "" {
+		item.recur.anchor = "scheduled"
+	}
 	p.reportShortMonths(item, field, source, cookie)
-	p.reportAnchor(item, field, base, next)
 	return true
 }
 
@@ -483,45 +484,6 @@ func (p *parser) reportShortMonths(item *node, field, source, cookie string) {
 		reason = "iCalendar skips " + missing + "; here the repeat lands on " + lands + " instead, so the task comes up there too"
 	}
 	item.lose(LostRepeatShortMonth, field, source, LossChanged, reason)
-}
-
-// reportAnchor says when Tasks will repeat a task from a different date than
-// the source does. Tasks rolls the deadline and moves the start date with
-// it; iCalendar, and the formats modelled on it, roll the start date and move
-// the deadline with it. For a plain interval of days or weeks the two give
-// the same dates and nothing is reported. Where they differ, both dates and
-// both series are stated.
-//
-// `base` is the repeat before it was pinned to the deadline's day of the
-// month, and `tasks` is the deadlines Tasks will produce.
-func (p *parser) reportAnchor(item *node, field, base string, tasks []string) {
-	if item.repeatsFrom == "" || item.start == nil || item.due == nil || strings.HasPrefix(base, ".+") {
-		return
-	}
-	start, startOK := temporal.ParseDate(item.start.Date)
-	due, dueOK := temporal.ParseDate(item.due.Date)
-	if !startOK || !dueOK || start == due {
-		return
-	}
-	offset := due.Sub(start)
-	cookie, _ := steadyCookie(base, start)
-	starts, err := nextDates(cookie, start, p.env.Today.AddDays(-offset), len(tasks))
-	if err != nil {
-		return
-	}
-	source := make([]string, 0, len(starts))
-	for _, text := range starts {
-		date, _ := temporal.ParseDate(text)
-		source = append(source, date.AddDays(offset).ISO())
-	}
-	if strings.Join(source, ",") == strings.Join(tasks, ",") {
-		return
-	}
-	item.lose(LostRepeatAnchor, field+" anchor",
-		item.repeatsFrom+" "+item.start.Date+" and deadline "+item.due.Date+": deadlines "+strings.Join(source, ", ")+
-			" counted from "+item.repeatsFrom+", "+strings.Join(tasks, ", ")+" once imported",
-		LossChanged,
-		"the source repeats from the start date and the imported task repeats from the deadline, which gives different dates for this rule")
 }
 
 var catchUpCookie = regexp.MustCompile(`\A\+\+(\d{1,6})([dwmy])\z`)

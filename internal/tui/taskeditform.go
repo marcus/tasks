@@ -24,7 +24,7 @@ var taskEditGroups = []struct {
 	Fields []string
 }{
 	{"basics", "Basics", []string{"title", "priority", "deferred"}},
-	{"timing", "Timing", []string{"scheduled", "deadline", "recurrence", "lead"}},
+	{"timing", "Timing", []string{"scheduled", "deadline", "recurrence", "recur_anchor", "lead"}},
 	{"organization", "Organization", []string{"contexts", "tags"}},
 	{"notes", "Notes", []string{"body"}},
 	{"lifecycle", "Lifecycle", []string{"state"}},
@@ -133,7 +133,7 @@ func (t *TaskEditForm) SemanticValue(field string, value any) (text string, type
 	case "title":
 		raw, _ := value.(string)
 		return strings.TrimSpace(raw), nil
-	case "body", "state", "priority":
+	case "body", "state", "priority", "recur_anchor":
 		raw, _ := value.(string)
 		return raw, nil
 	case "recurrence":
@@ -327,6 +327,15 @@ func (t *TaskEditForm) buildFields() []termform.Field {
 	recurrenceBase.Meta = map[string]any{"presets": recurrencePresets}
 	recurrenceBase.Validate = []func(any, termform.Context) string{t.validateRecurrence}
 
+	anchorBase := termform.NewBase("recur_anchor", "Repeat from", values["recur_anchor"])
+	anchorBase.Visible = func(c termform.Context) bool {
+		raw, _ := c.Get("recurrence").(string)
+		parsed := recur.Parse(raw, ".+")
+		return raw != "" && parsed.Error == "" && parsed.Canonical != "off" && c.Get("scheduled") != nil && c.Get("deadline") != nil
+	}
+	anchorOptions := func(termform.Context) []termform.Option {
+		return []termform.Option{{Value: nil, Label: "Deadline"}, {Value: "scheduled", Label: "Start"}}
+	}
 	leadBase := termform.NewBase("lead", "Lead time", values["lead"])
 	leadBase.Meta = map[string]any{"presets": leadPresets}
 	leadBase.Validate = []func(any, termform.Context) string{t.validateLead}
@@ -357,6 +366,7 @@ func (t *TaskEditForm) buildFields() []termform.Field {
 		t.temporalField("scheduled", "Available from", values["scheduled"]),
 		t.temporalField("deadline", "Deadline", values["deadline"]),
 		newRecurrenceInput(recurrenceBase),
+		termform.NewSelect(anchorBase, anchorOptions, false),
 		newLeadInput(leadBase, t.context),
 		termform.NewMultiSelect(contexts, t.optionsFrom(t.contextOptions, normalizeContextToken),
 			true, true, normalizeContextToken),

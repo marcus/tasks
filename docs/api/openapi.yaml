@@ -519,6 +519,7 @@ paths:
                         available_at: null
                         quadrant: "Q2"
                         recurrence: null
+                        recur_anchor: null
                         recurrence_human: null
                         lead: null
                         lead_human: null
@@ -594,6 +595,7 @@ paths:
                   project: "Work"
                   parent_id: null
                   recurrence: "weekly"
+                  recur_anchor: null
                   apply_host_context: true
                   body: "Captured 2026-07-14.\nClear the inbox to zero."
       responses:
@@ -640,6 +642,7 @@ paths:
                       available_at: null
                       quadrant: "Q2"
                       recurrence: null
+                      recur_anchor: null
                       recurrence_human: null
                       lead: null
                       lead_human: null
@@ -762,6 +765,7 @@ paths:
                       available_at: null
                       quadrant: "Q2"
                       recurrence: null
+                      recur_anchor: null
                       recurrence_human: null
                       lead: null
                       lead_human: null
@@ -989,6 +993,7 @@ paths:
                       available_at: null
                       quadrant: "Q2"
                       recurrence: null
+                      recur_anchor: null
                       recurrence_human: null
                       lead: null
                       lead_human: null
@@ -1037,6 +1042,7 @@ paths:
                       available_at: null
                       quadrant: null
                       recurrence: null
+                      recur_anchor: null
                       recurrence_human: null
                       lead: null
                       lead_human: null
@@ -1087,6 +1093,7 @@ paths:
                       available_at: null
                       quadrant: "Q4"
                       recurrence: "+1w"
+                      recur_anchor: null
                       recurrence_human: "every week from the scheduled date"
                       lead: null
                       lead_human: null
@@ -1645,6 +1652,7 @@ paths:
                       available_at: null
                       quadrant: "Q2"
                       recurrence: null
+                      recur_anchor: null
                       recurrence_human: null
                       lead: null
                       lead_human: null
@@ -3349,6 +3357,7 @@ paths:
                           available_at: null
                           quadrant: "Q1"
                           recurrence: null
+                          recur_anchor: null
                           recurrence_human: null
                           lead: null
                           lead_human: null
@@ -3511,6 +3520,7 @@ paths:
                             available_at: null
                             quadrant: "Q2"
                             recurrence: null
+                            recur_anchor: null
                             recurrence_human: null
                             lead: null
                             lead_human: null
@@ -3576,6 +3586,7 @@ paths:
                             available_at: null
                             quadrant: "Q4"
                             recurrence: null
+                            recur_anchor: null
                             recurrence_human: null
                             lead: null
                             lead_human: null
@@ -4538,6 +4549,7 @@ components:
                       availability_blocker_id: "3c4d5e6f"
                       available_at: null
                       recurrence: null
+                      recur_anchor: null
                       recurrence_human: null
                       lead: null
                       lead_human: null
@@ -5014,6 +5026,7 @@ components:
         availability_blocker_id: "3c4d5e6f"
         available_at: null
         recurrence: null
+        recur_anchor: null
         recurrence_human: null
         lead: null
         lead_human: null
@@ -5720,6 +5733,7 @@ components:
           properties:
             source: { type: string, description: The repeat as the source wrote it. }
             rule: { type: string, description: The stored recurrence value. }
+            recur_anchor: { type: string, enum: [scheduled], description: The repeat counts from the start date. }
             description: { type: string }
             next:
               type: array
@@ -6701,6 +6715,7 @@ components:
         - available_at
         - quadrant
         - recurrence
+        - recur_anchor
         - recurrence_human
         - lead
         - lead_human
@@ -6850,6 +6865,13 @@ components:
             active:
               type: boolean
               description: True on the current step even when its start date is in the future.
+        recur_anchor:
+          type: [string, "null"]
+          enum: [scheduled, null]
+          description: |
+            Use the start date as the repeat anchor when present. Null or omitted
+            uses the deadline when present, then the start date. Requires recurrence;
+            clearing recurrence clears this field. The other date keeps its offset.
         recurrence:
           type: [string, "null"]
           description: |
@@ -7341,6 +7363,13 @@ components:
           oneOf:
             - { $ref: "#/components/schemas/TaskId" }
             - { type: "null" }
+        recur_anchor:
+          type: [string, "null"]
+          enum: [scheduled, null]
+          description: |
+            Use the start date as the repeat anchor when present. Null or omitted
+            uses the deadline when present, then the start date. Requires recurrence;
+            clearing recurrence clears this field. The other date keeps its offset.
         recurrence:
           type: [string, "null"]
           description: |
@@ -7485,6 +7514,13 @@ components:
             - { $ref: "#/components/schemas/IsoDate" }
           description: Set/clear the independent due date.
         deadline_time: { $ref: "#/components/schemas/TaskTimeInput" }
+        recur_anchor:
+          type: [string, "null"]
+          enum: [scheduled, null]
+          description: |
+            Use the start date as the repeat anchor when present. Null or omitted
+            uses the deadline when present, then the start date. Requires recurrence;
+            clearing recurrence clears this field. The other date keeps its offset.
         recurrence:
           type: [string, "null"]
           description: |

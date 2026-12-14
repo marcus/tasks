@@ -1166,8 +1166,9 @@ reported by `check`, never auto-repaired.
 Timed `++` catch-up compares the exact release/due boundary, and `.+` uses the
 completion date in the value's effective zone. A nonexistent recurring wall time
 (DST gap) skips to the next occurrence without changing its clock time or fixed
-zone. When both dates are present the deadline carries the schedule and the
-scheduled date shifts by the same offset, preserving lead time.
+zone. With both dates, the deadline carries the schedule by default.
+`recur_anchor: "scheduled"` selects the start instead. The other date keeps its
+calendar-day offset from the selected anchor.
 
 Completing a recurring task (`done`, or `state … DONE`) rolls its date forward
 and **leaves it open** instead of setting `closed`; it logs a `- Did [date]` line
@@ -1741,6 +1742,15 @@ display text to parse.
 | `propose "text"` | | ✅ | New inert PROPOSED task for owner review. Shares capture's dates, priority, repeatable tags/contexts/notes, repeatable `--link`/`--label` (same write, same undo, same title-URL lifting), host-context, project/under, dry-run, and JSON behavior, but rejects explicit state and recurrence. Agent-authored proposals should use `--note` for concise rationale/evidence. |
 
 ## Update (all take `<ref>`, all support `--dry-run` and `--json`)
+
+`recur <ref> <schedule> --anchor scheduled|deadline` chooses the start date or
+the default deadline anchor. `capture --recur <schedule> --recur-anchor scheduled`
+sets the same field on creation. Both dates keep their calendar-day gap as the
+selected anchor advances. Clearing recurrence clears the anchor. JSON task rows
+and repeat previews expose `recur_anchor` (`"scheduled"` or `null`); the API uses
+the same `recur_anchor` field on create/PATCH, with `null` restoring the default.
+The TUI editor offers Start / Deadline beside a repeat with both dates.
+
 
 | Command | Alias/synonyms | Status | Description |
 |---|---|---|---|

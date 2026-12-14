@@ -16,7 +16,7 @@ import (
 // source order, so a field a newer writer added survives a write by this one.
 var KeyOrder = []string{
 	"type", "id", "parent", "role", "state", "priority", "title", "tags", "scheduled", "scheduled_time",
-	"deadline", "deadline_time", "recur", "lead", "lead_skip", "delegation", "chain", "flow", "flow_origin", "weather_hold",
+	"deadline", "deadline_time", "recur", "recur_anchor", "lead", "lead_skip", "delegation", "chain", "flow", "flow_origin", "weather_hold",
 	"closed", "rejected", "archived", "archived_parent", "links", "checklist", "body", "updated",
 }
 

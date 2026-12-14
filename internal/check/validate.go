@@ -32,7 +32,7 @@ var (
 // lifecycle pair (DONE/CANCELLED + YYYY-MM-DD); see checkSection.
 var sectionForbidden = []string{
 	"priority", "scheduled", "scheduled_time", "deadline", "deadline_time",
-	"recur", "lead", "lead_skip", "delegation", "rejected", "tags",
+	"recur", "recur_anchor", "lead", "lead_skip", "delegation", "rejected", "tags",
 	"links", "checklist",
 }
 
@@ -260,6 +260,15 @@ func checkTask(parsed record.Record, errors *[]Entry, warnings *[]Entry, options
 		// the anchor forward instead of finishing anything).
 		if contains(ProposedStates, state) {
 			add(fmt.Sprintf("recurrence on a proposed task (%s)", state))
+		}
+	}
+	if raw := rawField(parsed, "recur_anchor"); len(raw) > 0 {
+		anchor, ok := decodeString(raw)
+		if !ok || anchor != "scheduled" {
+			add("recur_anchor must be scheduled")
+		}
+		if !parsed.Truthy("recur") {
+			add("recur_anchor requires recur")
 		}
 	}
 	checkLead(parsed, errors, warnings)

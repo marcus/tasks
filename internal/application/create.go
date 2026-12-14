@@ -99,6 +99,7 @@ func (a *Application) CreateTask(command CreateCommand, operation *OperationCont
 		Deadline:     dates.deadline,
 		HasDeadline:  dates.hasDeadline,
 		Recurrence:   prepared.Recurrence,
+		RecurAnchor:  prepared.RecurAnchor,
 		Lead:         prepared.Lead,
 		Links:        append([]links.FormalLink(nil), prepared.Links...),
 		Checklist:    append([]checklist.Item(nil), prepared.Checklist...),

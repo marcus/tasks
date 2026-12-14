@@ -100,7 +100,7 @@ func TestFixturesMapEveryField(t *testing.T) {
 			`11<9 task TODO  "Bleed the radiators"  |  | 2027-10-01 | y:10:1sat 2027-10-02,2028-10-07,2029-10-06 | `,
 		}},
 		{"todos.ics", FormatICS, true, []string{
-			`1< task TODO A "Prepare the quarterly report" work,finance | 2027-01-04 | 2027-01-15 17:00 America/New_York | 3m:15 2027-04-15,2027-07-15,2027-10-15 | `,
+			`1< task TODO A "Prepare the quarterly report" work,finance | 2027-01-04 | 2027-01-15 17:00 America/New_York | 3m:15 2027-01-15,2027-04-15,2027-07-15 | `,
 			`2<1 task TODO B "Collect the figures"  |  | 2027-01-10 12:00 UTC |  | `,
 			`3< task DONE  "File last year's receipts and a title long enough that the line has to be folded across two lines"  |  |  |  | 2026-11-28`,
 			`4< task TODO  "Stand-up notes"  |  | 2027-01-05 09:00 | w:mon,tue,wed,thu,fri 2027-01-06,2027-01-07,2027-01-08 | `,
@@ -214,8 +214,7 @@ func TestLossesNameTheFieldAndKeepTheOriginalValue(t *testing.T) {
 		{"reminders.json", "", "Book the dentist", "flagged=true (dropped)"},
 		{"reminders.json", "", "Pack for the trip", "url=x-sample-app://item/42 (changed); location=Hall cupboard (changed)"},
 		{"reminders.json", "", "Buy travel adapters", "recurrence=FREQ=YEARLY;weeks_of_year=5 (dropped)"},
-		{"todos.ics", "", "Prepare the quarterly report", "CREATED=20261120T081500Z (dropped); STATUS=IN-PROCESS (changed); VALARM=1 alarm(s) (dropped); " +
-			"RRULE anchor=DTSTART 2027-01-04 and deadline 2027-01-15: deadlines 2027-01-26, 2027-04-26, 2027-07-26 counted from DTSTART, 2027-04-15, 2027-07-15, 2027-10-15 once imported (changed)"},
+		{"todos.ics", "", "Prepare the quarterly report", "CREATED=20261120T081500Z (dropped); STATUS=IN-PROCESS (changed); VALARM=1 alarm(s) (dropped)"},
 		{"todos.ics", "", "Collect the figures", "LOCATION=Finance office (changed)"},
 		{"generic.csv", "", "Book flights", "Effort=2h (dropped)"},
 		{"generic.csv", "", "Water the plants", "Due Date=every week (dropped)"},

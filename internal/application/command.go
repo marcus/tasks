@@ -38,19 +38,20 @@ import (
 // embedded newlines, or an ordered list. Supplying both is refused, so the
 // persisted order is never implicit.
 type CreateCommand struct {
-	Title      string
-	Priority   string
-	Tags       []string
-	Deferred   bool
-	Scheduled  string
-	Deadline   string
-	State      string
-	Project    string
-	ParentID   string
-	Recurrence string
-	Lead       string
-	Body       string
-	Notes      []string
+	Title       string
+	Priority    string
+	Tags        []string
+	Deferred    bool
+	Scheduled   string
+	Deadline    string
+	State       string
+	Project     string
+	ParentID    string
+	Recurrence  string
+	RecurAnchor string
+	Lead        string
+	Body        string
+	Notes       []string
 
 	// Links are formal links the create installs in its own transaction, in
 	// caller order. They exist so a context URL is part of the create rather

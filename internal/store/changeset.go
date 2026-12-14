@@ -56,7 +56,7 @@ var fieldOrder = []PatchField{
 	FieldContexts, FieldTags, FieldDeferred, FieldTagDelta,
 	FieldActivate,
 	FieldScheduled, FieldDeadline, FieldDateClear,
-	FieldRecurrence,
+	FieldRecurrence, FieldRecurAnchor,
 	FieldLead,
 	FieldLocation,
 	FieldFlow, FieldWeatherReady,
@@ -357,6 +357,11 @@ func (s *Store) ApplyChangeset(changeset Changeset) MutationResult {
 			return nil
 		}
 		context.placementTargets = targets
+		for _, change := range ordered {
+			if change.Field == FieldRecurAnchor {
+				context.changesRecurAnchor = true
+			}
+		}
 
 		working := record.CloneAll(records)
 		touched := []string{}

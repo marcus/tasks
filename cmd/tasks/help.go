@@ -101,7 +101,7 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"Capture:" + "\n" +
 	"  capture   c \"text\"       new item. Flags: --due --scheduled --priority" + "\n" +
 	"                           --tag --context --no-host-context --state" + "\n" +
-	"                           --project --under --recur --lead --note" + "\n" +
+	"                           --project --under --recur --recur-anchor scheduled --lead --note" + "\n" +
 	"                           --link URL [--label TEXT] (repeatable; adds formal" + "\n" +
 	"                           links in the same write/undo step as the task, and" + "\n" +
 	"                           a title ending in a bare URL lifts it into one)" + "\n" +
@@ -163,7 +163,7 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"               <ref> --root [--before <ref>]  move to the file root (unfiled)" + "\n" +
 	"               --store-revision REV  guard any placement except --top" + "\n" +
 	"                                     with the pin from history --json" + "\n" +
-	"  recur repeat <ref> <schedule>    repeat on done: weekly · 2w · .+1m · off" + "\n" +
+	"  recur repeat <ref> <schedule>    repeat on done; --anchor scheduled|deadline" + "\n" +
 	"                                   calendar: every mon,wed · m:15 · 2nd tuesday ·" + "\n" +
 	"                                   last day of the month · every july 4" + "\n" +
 	"                                   --from schedule|completion (intervals only) ·" + "\n" +
@@ -325,7 +325,7 @@ var helpCommands = []helpCommand{
 	{name: "project move", json: true, gate: true},
 	{name: "project place", json: true, gate: true},
 	{name: "project remove", aliases: []string{"project rm"}, json: true, gate: true},
-	{name: "capture", aliases: []string{"add", "c"}, json: true, gate: true},
+	{name: "capture", usage: "tasks capture <text> [--due <date>] [--scheduled <date>] [--recur <schedule>] [--recur-anchor scheduled] [--lead <span>] [--json]", aliases: []string{"add", "c"}, json: true, gate: true},
 	{name: "propose", json: true, gate: true},
 	{name: "approve", json: true, gate: true},
 	{name: "reject", json: true, gate: true},
@@ -357,7 +357,7 @@ var helpCommands = []helpCommand{
 	{name: "chain set", json: true, gate: true},
 	{name: "chain show", json: true, gate: true},
 	{name: "chain clear", json: true, gate: true},
-	{name: "recur", aliases: []string{"repeat", "every"}, json: true, gate: true},
+	{name: "recur", usage: recurUsage, aliases: []string{"repeat", "every"}, json: true, gate: true},
 	{name: "lead", aliases: []string{"leadtime", "lead-time"}, json: true, gate: true},
 	{name: "defer", aliases: []string{"snooze"}, json: true, gate: true},
 	{name: "someday", json: true, gate: true},

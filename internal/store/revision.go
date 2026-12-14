@@ -125,7 +125,7 @@ func taskRevision(records []record.Record, index int, siblings map[string][]json
 	if items, _ := checklist.Parse(fieldRaw(parsed, "checklist")); len(items) > 0 {
 		pairs = append(pairs, jsonArray(jsonString("checklist"), checklist.Encode(items)))
 	}
-	for _, key := range []string{"flow", "flow_origin", "weather_hold"} {
+	for _, key := range []string{"recur_anchor", "flow", "flow_origin", "weather_hold"} {
 		if parsed.Has(key) {
 			pairs = append(pairs, jsonArray(jsonString(key), fieldRaw(parsed, key)))
 		}
@@ -221,7 +221,7 @@ func lifecycleFingerprint(records []record.Record, index int) (string, error) {
 		fields, err := canonicalAll(
 			fieldRaw(child, "id"), fieldRaw(child, "parent"), fieldRaw(child, "state"),
 			fieldRaw(child, "closed"), fieldRaw(child, "scheduled"), fieldRaw(child, "scheduled_time"),
-			fieldRaw(child, "deadline"), fieldRaw(child, "deadline_time"), fieldRaw(child, "recur"),
+			fieldRaw(child, "deadline"), fieldRaw(child, "deadline_time"), fieldRaw(child, "recur"), fieldRaw(child, "recur_anchor"),
 		)
 		if err != nil {
 			return "", err

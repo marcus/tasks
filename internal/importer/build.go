@@ -501,6 +501,9 @@ func (p *Plan) record(current *entry, id, parentID string) record.Record {
 	writeWhen(&row, "deadline", item.due)
 	if item.recur != nil {
 		row.SetString("recur", item.recur.cookie)
+		if item.recur.anchor != "" {
+			row.SetString("recur_anchor", item.recur.anchor)
+		}
 	}
 	if item.completed || item.cancelled {
 		row.SetString("closed", p.closed(item))
@@ -662,12 +665,15 @@ func (p *Plan) fillTask(current *entry, existing record.Record) *fill {
 		switch held := existing.String("recur"); {
 		case held == "" && !ownDates:
 			row.SetString("recur", item.recur.cookie)
+			if item.recur.anchor != "" {
+				row.SetString("recur_anchor", item.recur.anchor)
+			}
 			out.set("recurrence")
 		case held == "":
 			out.keep("recurrence", item.recur.source,
 				"the task was given a date of its own after it was brought along, and a repeat is counted from the task's dates; the file's repeat is not applied")
-		case held != item.recur.cookie:
-			out.keep("recurrence", item.recur.source, "the task was given a repeat of its own ("+held+") "+sinceBroughtAlong)
+		case held != item.recur.cookie || existing.String("recur_anchor") != item.recur.anchor:
+			out.keep("recurrence", item.recur.source, "the task was given a repeat or anchor of its own ("+held+") "+sinceBroughtAlong)
 		}
 	}
 	if len(item.links) > 0 {

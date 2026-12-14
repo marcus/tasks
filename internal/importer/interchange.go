@@ -49,13 +49,14 @@ type xItem struct {
 	Cancelled bool
 	Someday   bool
 	// Unfiled puts a top-level task at the library root rather than Inbox.
-	Unfiled    bool
-	CreatedAt  string
-	ModifiedAt string
-	Location   string
-	Recurrence []xRule
-	Alarms     []xAlarm
-	Checklist  []xCheck
+	Unfiled     bool
+	CreatedAt   string
+	ModifiedAt  string
+	Location    string
+	RecurAnchor string
+	Recurrence  []xRule
+	Alarms      []xAlarm
+	Checklist   []xCheck
 }
 
 type xLink struct {
@@ -433,6 +434,11 @@ func (x *xReader) item(path string, top bool, depth int) (*node, string, *Refusa
 				raw.Alarms = append(raw.Alarms, xAlarm{})
 				return x.value(what, &raw.Alarms[len(raw.Alarms)-1])
 			})
+		case "recur_anchor":
+			refusal = x.value(what, &raw.RecurAnchor)
+			if refusal == nil && raw.RecurAnchor != "scheduled" {
+				return fail("recur_anchor must be scheduled")
+			}
 		case "recurrence":
 			refusal = x.list(what, func(index int) *Refusal {
 				// A rule holds lists of its own, so its size is checked
@@ -522,7 +528,13 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 	for _, entry := range raw.Checklist {
 		empty = empty && strings.TrimSpace(entry.Title) == "" && strings.TrimSpace(entry.Heading) == ""
 	}
+	if raw.RecurAnchor != "" && len(raw.Recurrence) == 0 {
+		return fail("recur_anchor requires recurrence")
+	}
 	item := p.node(0)
+	if raw.RecurAnchor == "scheduled" {
+		item.repeatsFrom = "start"
+	}
 	item.nativeID = strings.TrimSpace(raw.ID)
 	if !empty {
 		item.setTitle(raw.Title)
