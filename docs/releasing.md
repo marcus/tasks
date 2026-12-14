@@ -79,8 +79,7 @@ test "$("$proof_bin/tasks-tui" --version)" = "tasks-tui $RELEASE_VERSION"
 
 make verify-homebrew
 
-# Restore this development machine to the canonical main build afterward.
-make install-local
+# Leave the released formula active: Marcus runs only released Tasks.
 make install-status
 ```
 
