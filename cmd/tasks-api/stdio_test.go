@@ -218,6 +218,23 @@ func TestStdio(t *testing.T) {
 		}
 	}
 
+	// Approve and delegate is the same batch frame with a `delegate` member:
+	// both proposals land in TODO reserved for clara, in one undo step.
+	delegated := send(fmt.Sprintf(`{"method":"POST","path":%q,"body":{"action":"approve","delegate":{"mode":"research","agent":"clara"},"items":[{"id":%q,"revision":%q},{"id":%q,"revision":%q}]}}`,
+		decisions, firstID, firstRevision, secondID, secondRevision), 200)
+	if !bytes.Contains(delegated.Body, []byte(`"state":"TODO"`)) || !bytes.Contains(delegated.Body, []byte(`"agent":"clara"`)) {
+		t.Fatalf("approve and delegate over stdio: %s", delegated.Body)
+	}
+	var after struct {
+		Meta struct {
+			Revision string `json:"store_revision"`
+		}
+	}
+	_ = json.Unmarshal(delegated.Body, &after)
+	if undone := send(fmt.Sprintf(`{"method":"POST","path":"/api/v1/history/undo","body":{"store_revision":%q}}`, after.Meta.Revision), 200); !bytes.Contains(undone.Body, []byte(`approve and delegate 2 proposals`)) {
+		t.Fatalf("undo of approve and delegate over stdio: %s", undone.Body)
+	}
+
 	// Frames carry the two-step import: a part of a small file, whose parent
 	// comes along as a container, and then the whole of it, which fills the
 	// container in and says so in both answers. It runs while the library is

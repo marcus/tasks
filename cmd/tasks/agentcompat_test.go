@@ -1,0 +1,53 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/marcus/tasks/internal/determinism"
+)
+
+// A file a 1.26 writer reserved for a named agent, rewritten by the released
+// v1.25.0 binary, must be the same bytes this build writes for the same
+// commands. v1.25 keeps `agent` as an unknown delegation member and emits it
+// after the known keys, which is exactly where 1.26 declares it, so old and new
+// writers cannot churn the line between them.
+func TestNamedAgentRoundTripsByteForByteWithV125(t *testing.T) {
+	fixture := filepath.Join("..", "..", "testdata", "fixtures", "compat", "delegation-agent-v1.25")
+	before, err := os.ReadFile(filepath.Join(fixture, "before.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile(filepath.Join(fixture, "after-v1.25.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := seedStore(t, string(before))
+	previous := env
+	env = determinism.Env{
+		"TASKS_FILE":      filepath.Join(dir, "tasks.jsonl"),
+		"TASKS_ARCHIVE":   filepath.Join(dir, "archive.jsonl"),
+		"XDG_STATE_HOME":  filepath.Join(dir, "state"),
+		"XDG_CONFIG_HOME": filepath.Join(dir, "cfg"),
+		"TASKS_PIN_NOW":   "2026-12-14T18:00:00Z",
+		"TASKS_DEVICE":    "fixture",
+		"TZ":              "UTC",
+	}
+	defer func() { env = previous }()
+	for _, argv := range [][]string{
+		{"priority", "ccee0002", "A"},
+		{"delegate", "ccee0002", "--note", "Find the renewal form"},
+		{"claim", "ccee0002", "--worker", "clara"},
+		{"workref", "ccee0002", "https://example.com/x"},
+		{"release", "ccee0002", "--worker", "clara"},
+	} {
+		_, stderr := captureOutput(t, func() int { return run(argv) })
+		if stderr.status != 0 && stderr.text != "" {
+			t.Fatalf("%v: %s", argv, stderr.text)
+		}
+	}
+	if got := storeBytes(t, dir); got != string(want) {
+		t.Fatalf("this build and v1.25 wrote different bytes:\n got: %s\nwant: %s", got, want)
+	}
+}

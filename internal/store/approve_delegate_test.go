@@ -225,3 +225,17 @@ func TestNamedAgentReservationLifecycle(t *testing.T) {
 		}
 	}
 }
+
+// The reservation is standing intent, like the mode: a recurring task's next
+// occurrence waits for the same named agent.
+func TestRecurrenceRollCarriesTheNamedAgent(t *testing.T) {
+	store, _ := writerFixture(t, `{"type":"meta","version":2}
+{"type":"section","id":"aa000001","title":"Inbox"}
+{"type":"task","id":"aa000010","parent":"aa000001","state":"TODO","title":"Agent work","scheduled":"2026-06-08","recur":".+1w","delegation":{"kind":"agent","mode":"research","status":"claimed","assignee":"clara","at":"2026-06-01T10:00:00Z","agent":"clara"}}
+`)
+	mustOK(t, patch(t, store, "aa000010", FieldState, TextValue("DONE")))
+	stored := line(t, store, "aa000010")
+	if !strings.Contains(stored, `"status":"ready","at":"2026-03-14T15:09:26Z","agent":"clara"}`) {
+		t.Fatalf("the roll lost the reservation: %s", stored)
+	}
+}
