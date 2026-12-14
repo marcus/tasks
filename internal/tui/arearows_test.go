@@ -83,3 +83,20 @@ func TestAnAreaFollowsItsProjectsLiveness(t *testing.T) {
 		t.Errorf("Home kept a row with nothing open under it:\n%s", strings.Join(rowTextsOf(harness.model.Rows()), "\n"))
 	}
 }
+
+// An area's row is a leaf: its projects live in PROJECTS, so there is nothing
+// under it to fold. Complete and drop are never offered on an area, which the
+// shared core refuses; a project still offers them.
+func TestAnAreaRowIsALeafAndCannotBeCompleted(t *testing.T) {
+	harness := newModelHarness(t, harnessOptions{live: areaRowsFixture})
+	harness.model.SwitchView(ViewProjects)
+	if home, _ := projectRowFor(harness.model.Rows(), "Home"); home.HasMarker() {
+		t.Errorf("Home's row offers a fold with nothing under it: %q", home.Text)
+	}
+	for id, want := range map[string]bool{"dddd0005": false, "dddd0008": false, "dddd0006": true} {
+		harness.selectRowByID(id)
+		if got := harness.model.availability("project_open_selected?"); got != want {
+			t.Errorf("complete/drop offered on %s = %v, want %v", id, got, want)
+		}
+	}
+}

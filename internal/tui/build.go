@@ -998,6 +998,12 @@ func buildProjects(request BuildRequest) []Row {
 			if folded {
 				marker = MarkCollapsed
 			}
+			// An area live only through its projects has no body here (they
+			// sit in PROJECTS), so its row is a leaf with nothing to fold.
+			leaf := len(anchors) == 0 && !project.HasClosed
+			if leaf {
+				marker, folded = MarkLeaf, false
+			}
 			text, slot := projectMeta(request, project)
 			if project.Kind == "area" && len(anchors) == 0 && project.OpenCount == 0 {
 				// No task ratio for tasks it does not have: what it holds is
@@ -1009,8 +1015,10 @@ func buildProjects(request BuildRequest) []Row {
 				Project: &project,
 				Node:    projectNode(request, project),
 			}
-			row.MarkerBegin = BandField
-			row.MarkerEnd = row.MarkerBegin + 2
+			if !leaf {
+				row.MarkerBegin = BandField
+				row.MarkerEnd = row.MarkerBegin + 2
+			}
 			rows = append(rows, withMeta(request, row, text, slot))
 			if folded {
 				continue
