@@ -79,3 +79,43 @@ func TestDeletingTheProjectMarkerLosesToKeepingIt(t *testing.T) {
 		t.Fatalf("merged %v", got)
 	}
 }
+
+// Review of area-projects, P1: each side is valid, but together one places a
+// project into Home and the other renames Home to a saved list. The merge
+// would leave a marked project under a saved list, so it stops for review.
+func TestAMergeThatMisplacesAProjectNeedsReview(t *testing.T) {
+	base := doc{
+		{"type": "meta", "version": 2},
+		{"type": "section", "id": "20000001", "title": "Projects"},
+		{"type": "section", "id": "20000003", "parent": "20000001", "title": "Garden"},
+		{"type": "section", "id": "20000002", "title": "Home"},
+	}
+	ours := doc{
+		{"type": "meta", "version": 2},
+		{"type": "section", "id": "20000001", "title": "Projects"},
+		{"type": "section", "id": "20000002", "title": "Home"},
+		{"type": "section", "id": "20000003", "parent": "20000002", "title": "Garden", "role": "project", "updated": homeStamp},
+	}
+	theirs := base.change("20000002", map[string]any{"title": "Next Actions", "updated": workStamp})
+	result := Merge(base.text(t), ours.text(t), theirs.text(t))
+	if result.OK() || !strings.Contains(result.Error, `"Garden" is no longer in an area or under Projects`) {
+		t.Fatalf("result = %+v", result)
+	}
+}
+
+// A merge may not add a colliding title pair: each side creates its own// "Garden" project.
+func TestAMergeThatAddsATitleCollisionNeedsReview(t *testing.T) {
+	base := areaBase()
+	ours := append(base.copy(), map[string]any{"type": "section", "id": "20000005", "title": "Shed"})
+	theirs := append(base.copy(), map[string]any{"type": "section", "id": "20000006", "title": "shed"})
+	result := Merge(base.text(t), ours.text(t), theirs.text(t))
+	if result.OK() || !strings.Contains(result.Error, "two projects or areas are named") {
+		t.Fatalf("result = %+v", result)
+	}
+	// A duplicate both sides already had is left alone.
+	both := append(base.copy(), map[string]any{"type": "section", "id": "20000005", "title": "Shed"},
+		map[string]any{"type": "section", "id": "20000006", "title": "shed"})
+	if result := Merge(base.text(t), both.text(t), both.copy().change("20000004", map[string]any{"title": "Desk"}).text(t)); !result.OK() {
+		t.Fatalf("existing duplicate blocked the merge: %s", result.Error)
+	}
+}

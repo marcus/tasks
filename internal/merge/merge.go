@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/marcus/tasks/internal/check"
+	"github.com/marcus/tasks/internal/outline"
 	"github.com/marcus/tasks/internal/record"
 	"github.com/marcus/tasks/internal/updatestamp"
 )
@@ -118,6 +119,12 @@ func Merge(baseText, oursText, theirsText string) Result {
 	}
 	if validation := check.CheckText([]byte(text)); !validation.OK() {
 		return Result{Error: "merged output is invalid: " + describe(validation.Errors)}
+	}
+	// Each side may be valid and the result still break the section model:
+	// one side places a project into Home while the other renames Home to a
+	// saved list. Such a merge is for a person, never written.
+	if problems := outline.NewProblems(dumpable, recordsOf(base), recordsOf(ours), recordsOf(theirs)); len(problems) > 0 {
+		return Result{Error: "the merged sections need review: " + strings.Join(problems, "; ")}
 	}
 	return Result{Text: text, Events: events.entries}
 }
@@ -786,4 +793,12 @@ func competingSectionMoves(ids []string, base, ours, theirs *index) []string {
 		}
 	}
 	return moved
+}
+
+func recordsOf(entries []*entry) []record.Record {
+	records := make([]record.Record, 0, len(entries))
+	for _, entry := range entries {
+		records = append(records, entry.toRecord())
+	}
+	return records
 }

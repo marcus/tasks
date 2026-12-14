@@ -435,3 +435,29 @@ func TestRestoreKeepsTheTitleNamespace(t *testing.T) {
 		t.Fatalf("preview = %+v", preview)
 	}
 }
+
+// Review of area-projects, P1: a sync fast-forward adopts the remote bytes,
+// but not a tree with a colliding title pair this device and the base never
+// had; that is a conflict for review and nothing is written.
+func TestSyncFastForwardRefusesANewTitleCollision(t *testing.T) {
+	const head = `{"type":"meta","version":2}
+{"type":"section","id":"aaaa0001","title":"Inbox"}
+{"type":"section","id":"aaaa0002","title":"Projects"}
+{"type":"section","id":"aaaa0003","parent":"aaaa0002","title":"Launch"}
+`
+	target, _ := writerFixture(t, head)
+	start := target.SyncLibrary(nil)
+	base := start.Pair
+	remote := syncTestPair(head + `{"type":"section","id":"aaaa0004","title":"launch"}
+`)
+	result := target.SyncLibrary(&SyncMerge{ExpectedRevision: start.Pair.Revision, Base: &base, Remote: remote})
+	if result.Status != MutationConflict || readStore(t, target) != head {
+		t.Fatalf("sync = %+v", result)
+	}
+	// An ordinary fast-forward still lands.
+	fine := syncTestPair(head + `{"type":"section","id":"aaaa0004","title":"Home"}
+`)
+	if result := target.SyncLibrary(&SyncMerge{ExpectedRevision: start.Pair.Revision, Base: &base, Remote: fine}); result.Status != MutationOK {
+		t.Fatalf("fast-forward = %+v", result)
+	}
+}

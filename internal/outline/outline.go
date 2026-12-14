@@ -4,6 +4,7 @@
 package outline
 
 import (
+	"sort"
 	"strings"
 
 	"github.com/marcus/tasks/internal/record"
@@ -113,3 +114,65 @@ func Kinds(records []record.Record) map[string]string {
 	}
 	return kinds
 }
+
+// Problems names what a live tree breaks in the section model, keyed so two
+// trees can be compared: "placement:<id>" for a marked project that is not
+// directly under an area or the Projects heading, and "title:<title>" for a
+// title two projects or areas share. An archive file (any archived stamp) has
+// no placement rules and is never judged.
+func Problems(records []record.Record) map[string]string {
+	problems := map[string]string{}
+	for _, parsed := range records {
+		if parsed.Has("archived") {
+			return problems
+		}
+	}
+	kinds := Kinds(records)
+	rootID := RootID(records)
+	byTitle := map[string][]string{}
+	for _, parsed := range records {
+		if parsed.String("type") != "section" {
+			continue
+		}
+		id, title := parsed.String("id"), parsed.String("title")
+		if Marked(parsed) {
+			parentKind := ""
+			if parsed.Truthy("parent") {
+				parentKind = kinds[parsed.String("parent")]
+			}
+			if parentKind != Area && parentKind != ProjectsRoot {
+				problems["placement:"+id] = "the project " + quote(title) + " is no longer in an area or under Projects"
+			}
+		}
+		if id != rootID && (!parsed.Truthy("parent") || kinds[id] == Project) {
+			byTitle[norm(title)] = append(byTitle[norm(title)], title)
+		}
+	}
+	for key, titles := range byTitle {
+		if len(titles) > 1 {
+			problems["title:"+key] = "two projects or areas are named " + quote(titles[0])
+		}
+	}
+	return problems
+}
+
+// NewProblems is what a merged tree breaks that its common ancestor did not
+// and the two sides did not already agree on: a merge must not introduce a
+// misplaced project or a colliding title pair. Existing ones stay (tasks
+// check reports them).
+func NewProblems(merged, base, ours, theirs []record.Record) []string {
+	before, left, right := Problems(base), Problems(ours), Problems(theirs)
+	messages := []string{}
+	for key, message := range Problems(merged) {
+		_, inBase := before[key]
+		_, inLeft := left[key]
+		_, inRight := right[key]
+		if !inBase && !(inLeft && inRight) {
+			messages = append(messages, message)
+		}
+	}
+	sort.Strings(messages)
+	return messages
+}
+
+func quote(title string) string { return `"` + strings.TrimSpace(title) + `"` }

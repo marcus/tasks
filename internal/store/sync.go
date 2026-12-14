@@ -5,6 +5,7 @@ import (
 
 	"github.com/marcus/tasks/internal/check"
 	"github.com/marcus/tasks/internal/journal"
+	"github.com/marcus/tasks/internal/outline"
 	"github.com/marcus/tasks/internal/record"
 )
 
@@ -187,6 +188,15 @@ func (s *Store) SyncLibrary(request *SyncMerge) SyncResult {
 		if _, valid := s.syncInput(pair); !valid {
 			answer.Status = MutationConflict
 			return nil
+		}
+		// A fast-forward adopts the remote bytes as they are; neither it nor a
+		// merge may bring in a misplaced project or a colliding title pair
+		// this device and the base did not already have.
+		if after.Org != nil {
+			if len(outline.NewProblems(record.Parse([]byte(*after.Org)).Records, base.live, local.live, remote.live)) > 0 {
+				answer.Status = MutationConflict
+				return nil
+			}
 		}
 		if pair.Revision == current.Revision {
 			answer = SyncResult{MutationNoChange, current}
