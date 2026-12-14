@@ -20,3 +20,8 @@ workref) are refused (`delegation.mode "open" must be one of ...`), because it
 checks the marker it writes against its vocabulary; `undelegate` works.
 `cmd/tasks` replays the same commands through this build and requires the same
 bytes.
+
+`TestV125BinaryLoadsAnOpenModeLibrary` runs the real binary when
+`TASKS_COMPAT_V125_BIN` names one (on aerie, `/opt/homebrew/bin/tasks` while it
+is v1.25.x): `check` on `before.jsonl` warns and does not error, a write
+succeeds, and the same file with the mode removed is refused.

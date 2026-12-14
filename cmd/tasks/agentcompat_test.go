@@ -2,7 +2,9 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/marcus/tasks/internal/determinism"
@@ -66,5 +68,56 @@ func replayV125Fixture(t *testing.T, name string, commands [][]string) {
 	}
 	if got := storeBytes(t, dir); got != string(want) {
 		t.Fatalf("this build and v1.25 wrote different bytes:\n got: %s\nwant: %s", got, want)
+	}
+}
+
+// The real released binary, when one is named: TASKS_COMPAT_V125_BIN points at
+// a Tasks v1.25.x executable (on aerie, the Homebrew `tasks` before 1.26). It
+// loads a library holding `"mode":"open"` with a warning, not an error, and
+// keeps writing it. A missing mode, which is what "agent decides" would have
+// been without the reserved word, is the contrast: v1.25 refuses that file.
+// Skipped when no binary is named, so CI stays hermetic; the recorded fixtures
+// above carry the same facts for every run.
+func TestV125BinaryLoadsAnOpenModeLibrary(t *testing.T) {
+	binary := os.Getenv("TASKS_COMPAT_V125_BIN")
+	if binary == "" {
+		t.Skip("TASKS_COMPAT_V125_BIN not set")
+	}
+	version, err := exec.Command(binary, "version", "--json").Output()
+	if err != nil || !strings.Contains(strings.Replace(string(version), `"version":"v`, `"version":"`, 1), `"version":"1.25.`) {
+		t.Fatalf("%s is not Tasks v1.25: %s %v", binary, version, err)
+	}
+	fixture := filepath.Join("..", "..", "testdata", "fixtures", "compat", "delegation-agent-open-v1.25", "before.jsonl")
+	open, err := os.ReadFile(fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runV125 := func(contents string, argv ...string) (string, error) {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "tasks.jsonl"), []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		command := exec.Command(binary, argv...)
+		command.Env = []string{"HOME=" + dir, "TASKS_DIR=" + dir, "XDG_CONFIG_HOME=" + filepath.Join(dir, "cfg"),
+			"XDG_STATE_HOME=" + filepath.Join(dir, "state"), "TZ=UTC", "PATH=/usr/bin:/bin"}
+		output, err := command.CombinedOutput()
+		return string(output), err
+	}
+
+	checked, err := runV125(string(open), "check")
+	if err != nil || !strings.Contains(checked, `warn`) || !strings.Contains(checked, `delegation.mode "open"`) ||
+		strings.Contains(checked, "error  ") || !strings.Contains(checked, "no structural errors") {
+		t.Fatalf("v1.25 check of an open library: %v\n%s", err, checked)
+	}
+	if written, err := runV125(string(open), "priority", "ccee0003", "A"); err != nil {
+		t.Fatalf("v1.25 refused a write to an open library: %v\n%s", err, written)
+	}
+
+	missing := strings.Replace(string(open), `"mode":"open",`, "", 1)
+	if missing == string(open) {
+		t.Fatal("fixture has no open mode to remove")
+	}
+	if refused, err := runV125(missing, "check"); err == nil || !strings.Contains(refused, `delegation.mode nil`) {
+		t.Fatalf("v1.25 accepted a missing mode, so the reserved word would not be needed: %v\n%s", err, refused)
 	}
 }
