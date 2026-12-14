@@ -11,6 +11,9 @@ info:
 
     Desktop hosts may call the same JSON routes over private pipes with
     tasks-api --stdio. See docs/api/stdio.md for framing and polling.
+    Private library sync (export, merge and the reviewed rejoin: review,
+    join, restore and recovery) is a frame on those pipes, never an HTTP
+    route. See docs/api/private-sync.md.
 
     Design rationale lives in ADR-0005 through ADR-0009. Manual anchor-relative
     placement is specified by ADR-0009.

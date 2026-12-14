@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Features
+
+- **Reconnect after disconnecting.** A device, browser or restored backup that rejoins a library it once shared no longer fails on every task edited on both sides. Private hosts can review the rejoin: every task is classified as identical, only here, only in the library, different or blocked, and the person picks the library's or this device's version of each different task, pre-set to the newer edit. The join builds the combined library from those whole versions, refuses a combination that would be invalid and says which tasks cause it, and keeps a recovery record of both original libraries before changing a file. Moves into and out of the archive in one rejoin install in two safe steps. Undo puts this device back as it was. The frames are `review`, `join`, `restore` and `recovery`; the existing `merge` request is unchanged. See [Private library reconciliation](docs/api/private-sync.md#reviewed-rejoin-after-disconnect).
+
 ## [1.22.0] - 2026-12-14
 
 ### Features

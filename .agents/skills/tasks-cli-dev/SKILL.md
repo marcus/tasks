@@ -17,6 +17,13 @@ description: Add or change Tasks Go CLI commands, shared application behavior, t
 - `internal/api` and `cmd/tasks-api` adapt the same application behavior to the
   OpenAPI contract.
 
+Private library sync (`export`, `merge`, and the reviewed rejoin frames
+`review`, `join`, `restore`, `recovery`) is served only as `sync` frames in
+`cmd/tasks-api/sync.go`, over `--stdio`, the embedded `DaymarkRequest` and the
+WASI build. It is deliberately not an HTTP route or a `tasks` command; its
+contract is `docs/api/private-sync.md`, and parity is proven by the frame,
+embedded (`-tags daymark_embed`) and `scripts/test-wasi.mjs` tests.
+
 Do not duplicate domain behavior in a command handler or HTTP route. Keep all
 tests on temporary stores or `testdata/fixtures`.
 

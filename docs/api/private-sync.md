@@ -1,9 +1,11 @@
 # Private library reconciliation
 
 The command line host uses `tasks-api --stdio`. The embedded host sends the
-same frame to `DaymarkRequest`. These two operations are intentionally absent
-from HTTP. They access only the live and archive files of the configured
-library. Neither operation accepts a path or server address.
+same frame to `DaymarkRequest`. The web worker runs the same command built for
+WASI. These operations are intentionally absent from HTTP and from the `tasks`
+command. They access only the live and archive files of the configured
+library and, for a rejoin, its recovery record in the local journal. No
+operation accepts a path or server address.
 
 ## Export
 
@@ -82,6 +84,125 @@ The remote side may still need updating after a local no-op.
 
 Private sync frames are limited to 32 MiB including framing. Ordinary API
 limits still apply to all other requests.
+
+## Reviewed rejoin after Disconnect
+
+Libraries that share history but no acknowledged base (a device that
+disconnected, a forgotten browser, a restored backup) cannot use the merge
+above: a shared ID with different content looks like two additions of one
+ID, so `merge` with a null base answers `sync_conflict`. That request is
+unchanged. A host offers a reviewed rejoin instead. The engine classifies
+every ID, the person picks a whole version of each differing record, and the
+engine builds the union directly. Four frames serve it. Like export and merge
+they are absent from HTTP.
+
+### Review
+
+```json
+{"sync":"review","body":{"remote":<pair>,"choices":{"<id>":"library"},"prefer":"device","detail":["<id>"]}}
+```
+
+Read-only under the shared lock, with no precondition. `remote` is required;
+`choices`, `prefer` (`library` or `device`) and `detail` are optional. Status
+200 returns `body.data`:
+
+| Member | Meaning |
+| --- | --- |
+| `counts` | `identical`, `differs`, `device_only` (added to the library), `library_only` (added here), `blocked`. |
+| `differs[]` | `id`, `kind` (`task` or `section`), `library` and `device` (each `title`, `project`, `source` `live` or `archive`, `updated`), `fields`, `suggested`, `choice`. |
+| `blocked[]` | `id`, `reason` (`kind` for a task on one side and a section on the other, `starter_heading` for Inbox or Projects headings that cannot be combined), `message`. |
+| `plan` | `ok`, `problems[]` (`id`, `reason`, `message`), `combined`, `will_upload`, `changes_device`, `target_revision`. |
+| `token` | Digest of the local revision, the remote revision and the resolved choice for every differing ID. |
+| `detail` | Only for IDs listed in `detail`: both values of each differing field, keyed by field. |
+
+`fields` lists record keys that differ, with `source` first when the record is
+live on one side and archived on the other. `updated` and `ranks` (manual
+order) alone are never a difference, and a checklist compares in canonical
+form. Equal records take the library's copy, including its `ranks`.
+`project` is the nearest project around the record, or the nearest section
+when it is in no project. `suggested` is the side with the newer `updated`
+stamp, the library on a tie. `choice` is the explicit choice, else `prefer`,
+else `suggested`.
+
+`plan.ok` is true only when the resolved choices form a library that commits.
+Problem reasons are `cycle` (a record would sit under itself),
+`parent_archived` (an active record under an archived parent),
+`parent_live` (an archived record under an active parent),
+`parent_missing`, `parent_unplaced` (an ancestor cannot be placed),
+`placement` (a project outside an area or Projects), `title` (two projects or
+areas share a title), `invalid` (a record check, with its message) and
+`install` (the moves cannot be installed safely). The section model is judged
+against both real libraries with no inherited exemption. Send a new review
+after every choice change and enable the commit action only while `plan.ok`
+holds.
+
+Within each parent, shared records follow the library's order, and records
+only this device has follow their nearest preceding shared sibling in this
+device's order, or lead the parent when none precedes them. The archive file
+follows the same rule. Records deleted on either side while disconnected come
+back, as on first link.
+
+### Join
+
+```json
+{"sync":"join","if_match":"<local revision>","body":{"remote":<pair>,"choices":{...},"prefer":"library","token":"<review token>"}}
+```
+
+Exclusive lock. `token` is required. The engine recomputes the plan and
+refuses, leaving both files untouched:
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| 412 | `stale_revision` | The local library changed since `if_match`. |
+| 422 | `validation_failed` | A choice names an ID that does not differ, or a side other than `library` or `device`; or the body is malformed. |
+| 409 | `sync_conflict` | A differing ID has neither a choice nor `prefer`. `error.details.differs` lists them all. |
+| 409 | `review_stale` | The libraries or the resolved choices differ from the review that issued `token`. |
+| 409 | `rejoin_blocked` | Blocked IDs or plan problems. `error.details` has `blocked` and `problems`. |
+
+A join does not fall back to `suggested`: send the choice shown for every
+row, or `prefer`. Before replacing any file the engine writes a recovery
+record (below). When the result moves records both ways between the live
+file and the archive it installs in two steps: first archive-to-live moves
+with live-to-archive moves withheld (those records stay live), then the
+result. Each step is a valid library and a protected `sync library`
+checkpoint, so ordinary undo cannot cross it and the legacy-undo guard is
+not tripped. An interruption between the steps leaves a valid library;
+keep the link's pending marker so the device reads as interrupted, and
+review again.
+
+Status 200 returns the resulting pair as `body.data`, like `merge`.
+`body.meta` carries `store_revision`, `changed` (false when this device keeps
+its library as it is) and `rejoin`, the recovery record ID. Upload the pair
+when its revision differs from the library's.
+
+### Recovery record and Undo
+
+```json
+{"sync":"recovery"}
+{"sync":"restore","if_match":"<joined revision>","body":{"rejoin":"<record id>"}}
+```
+
+The journal directory keeps `rejoin.json` for the latest rejoin only. It
+references three journal blobs: this device's library before the join, the
+library as downloaded and the result, plus the IDs settled for each side. It
+is written even when this device's library does not change, because the
+library's losing versions are in it. Journal pruning keeps those blobs while
+the record names them. Nothing in it leaves the device.
+
+`recovery` (shared lock, no body) returns `body.data` with `id`, `created`,
+`local_revision`, `library_revision`, `target_revision`, `device_chosen`,
+`library_chosen`, `restored` and `undo_available`, or `null` when there is no
+record. `undo_available` holds while the local revision equals
+`target_revision` and the record has not been restored, so it survives
+restarts.
+
+`restore` is Undo for this device only. It requires `if_match` equal to the
+record's `target_revision`, installs the pre-join library (in two steps when
+needed, each a protected checkpoint) and marks the record restored. A local
+edit since the join answers 412 `stale_revision`; an unknown or replaced
+record answers 404 `rejoin_missing`. The library keeps what the join sent.
+Write the link's pending marker before `restore` and disconnect after it.
+Success returns the restored pair with `meta.rejoin`.
 
 ## Host responsibilities
 

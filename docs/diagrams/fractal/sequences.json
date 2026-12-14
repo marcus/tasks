@@ -460,6 +460,33 @@
       ]
     },
     {
+      "id": "private-library-rejoin",
+      "title": "Rejoin a Library After Disconnecting",
+      "description": "A device with no shared base reviews every differing task, the person picks a whole version of each, and the engine installs the chosen union after a durable recovery record. Undo restores this device only.",
+      "provenance": "Authored 2026-12-14 from docs/api/private-sync.md, cmd/tasks-api/sync.go, internal/application/sync.go, internal/store/sync_rejoin.go, internal/journal/rejoin.go and internal/store/sync_rejoin_test.go. Authored scenario, not a captured trace.",
+      "status": "current",
+      "participants": [
+        { "id": "host", "element": "external.stdio_client", "title": "Host" },
+        { "id": "frame", "element": "api.stdio", "title": "Private Frame" },
+        { "id": "app", "element": "application.commands", "title": "Application" },
+        { "id": "store", "element": "store.core", "title": "Store Transaction" },
+        { "id": "journal", "element": "store.journal", "title": "Undo Journal" }
+      ],
+      "steps": [
+        { "type": "message", "id": "review", "from": "host", "to": "frame", "title": "review: the downloaded pair and current choices", "kind": "call" },
+        { "type": "message", "id": "plan", "from": "frame", "to": "store", "title": "Shared lock: classify every id and plan the chosen union", "kind": "call" },
+        { "type": "message", "id": "rows", "from": "store", "to": "host", "title": "Counts, differing rows, blocked ids, plan problems and token", "kind": "return" },
+        { "type": "message", "id": "join", "from": "host", "to": "frame", "title": "join: if_match, choices and the review token", "kind": "call" },
+        { "type": "message", "id": "private", "from": "frame", "to": "app", "title": "Validate the private operation and required fields", "kind": "call" },
+        { "type": "message", "id": "recompute", "from": "app", "to": "store", "title": "Exclusive lock: recompute the plan and compare the token", "kind": "call" },
+        { "type": "message", "id": "record", "from": "store", "to": "journal", "title": "Write the recovery record of both libraries and the result", "kind": "call" },
+        { "type": "message", "id": "install", "from": "store", "to": "store", "title": "Install in one or two one-direction steps", "kind": "call" },
+        { "type": "message", "id": "checkpoint", "from": "store", "to": "journal", "title": "Each step is a protected sync checkpoint", "kind": "call" },
+        { "type": "message", "id": "reply", "from": "app", "to": "host", "title": "Resulting pair and recovery record id", "kind": "return" },
+        { "type": "message", "id": "undo", "from": "host", "to": "frame", "title": "restore: Undo on this device only, then disconnect", "kind": "call" }
+      ]
+    },
+    {
       "id": "embedded-call",
       "title": "An iPhone App Reads Its Private Library",
       "description": "The app supplies a private directory, time zone and JSON frame. The embedded engine calls the standard snapshot route without a listener.",

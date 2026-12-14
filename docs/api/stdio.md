@@ -129,7 +129,7 @@ person the proposal, then apply with the token it carried and the same
 
 ## Private sync
 
-The [export and merge frames](private-sync.md) use a separate `sync` verb
+The [export, merge and rejoin frames](private-sync.md) use a separate `sync` verb
 and a 32 MiB limit. The helper handles them directly before HTTP dispatch.
 
 ## Refresh
