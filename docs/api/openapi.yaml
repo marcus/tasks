@@ -176,6 +176,7 @@ paths:
                       delegation_kinds: [human, agent]
                       delegation_modes: [refine, research, implement]
                       delegation_statuses: [delegated, ready, claimed]
+                      delegation_agents: [clara, wren]
                       max_depth: 4
                       urgent_days: 3
                       timezone: "America/Los_Angeles"
@@ -211,6 +212,8 @@ paths:
                         snapshot_closed: true
                         batch_decisions: true
                         project_filter: true
+                        approve_delegate: true
+                        named_agents: true
                     meta:
                       store_revision: "s1.6f2a9c0b"
         "503":
@@ -417,6 +420,17 @@ paths:
             delegation slice.
           required: false
           schema: { type: boolean }
+        - name: agent
+          in: query
+          description: |
+            With `scope=agent_ready` only (`422` otherwise): narrow the queue
+            to one reservation. A name lists the tasks reserved for that agent
+            (compared case-insensitively), `none` (or `off`, `pool`) the
+            unreserved pool only, and `any` everything, the same as omitting
+            it. A name outside the agent-name grammar is `422`. Mirrors
+            `tasks list --agent-ready --agent <name>`.
+          required: false
+          schema: { type: string }
         - name: link
           in: query
           description: |
@@ -1450,16 +1464,29 @@ paths:
       operationId: approveTaskProposal
       summary: Accept a proposed task into INBOX.
       description: |
-        Atomically transitions a live PROPOSED task to INBOX. The request has
-        no body and requires the proposal's current ETag in `If-Match`.
-        Proposed descendants must be decided first.
+        Atomically transitions a live PROPOSED task to INBOX. Requires the
+        proposal's current ETag in `If-Match`. Proposed descendants must be
+        decided first.
+
+        An optional body `{"delegate": {...}}` approves AND delegates the
+        accepted task in the same write, one journal entry and one undo step
+        (`undo` restores PROPOSED with no marker). The `delegate` object is the
+        body `POST /tasks/{id}/delegate` takes (`kind`, `mode`, `agent`,
+        `assignee`, `note`, `keep_state`; `kind` inferred from `assignee`) and is
+        held to the same rules. The task lands in `TODO`, or in `WAITING` when it
+        goes to a person without `keep_state`, never in INBOX: delegating is the
+        triage. Available when `capabilities.approve_delegate` is true. Any
+        other body member is `422`; servers before 1.26 answered any body with
+        `400`. CLI: `tasks approve <ref> --delegate <mode> [--agent <name>]` or
+        `--to <email>`.
 
         `complete=true` accepts the proposal AND completes the accepted task in
         the same write, one journal entry, so `undo` restores PROPOSED exactly.
         It is the answer for a proposal whose work is already done; rejecting
         would record a decline instead. The completion cascades to accepted open
         descendants, which `meta.effects.touched_ids` reports. Equivalent to the
-        CLI's `approve --done`.
+        CLI's `approve --done`. `complete=true` with a `delegate` body is `422`:
+        a completed task cannot be delegated.
       parameters:
         - $ref: "#/components/parameters/TaskId"
         - $ref: "#/components/parameters/IfMatch"
@@ -1468,6 +1495,25 @@ paths:
           required: false
           description: Also complete the accepted task, in the same write.
           schema: { type: boolean, default: false }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ApproveTaskRequest" }
+            examples:
+              named_agent:
+                summary: Approve and reserve the task for one named agent.
+                value:
+                  delegate:
+                    mode: "research"
+                    agent: "clara"
+                    note: "Link the official renewal form."
+              person:
+                summary: Approve and hand the task to a person; it waits in WAITING.
+                value:
+                  delegate:
+                    assignee: "pat@example.com"
+                    mode: "refine"
       responses:
         "200":
           description: Approved task resource.
@@ -1644,9 +1690,22 @@ paths:
         is refused (`422`), not collapsed, because its entries may carry
         different revisions. It is named once, beside any other item at fault.
 
+        `delegate` (with `action: approve` only, and not with `complete`)
+        approves AND delegates in the same write, one journal entry and one
+        undo step; it is the object `POST /tasks/{id}/delegate` takes. Every
+        decided task lands in `TODO`; the roots of the batch (decided tasks
+        with no decided ancestor) carry the marker, and a root handed to a
+        person lands in `WAITING` unless `keep_state`. A proposed child decided
+        with its parent is approved beneath it without a marker. A bad
+        delegation (mode, address, agent name, note) refuses the whole batch
+        with `422` before anything is read. The history label is `approve and
+        delegate 3 proposals → clara (research)`. Available when
+        `capabilities.approve_delegate` is true.
+
         A batch of one writes exactly what the single route writes, including
-        the history label. CLI equivalent: `tasks approve <ref>... [--done]`
-        and `tasks reject <ref>... [--note TEXT]`.
+        the history label. CLI equivalent: `tasks approve <ref>... [--done |
+        --delegate <mode> [--agent <name>] | --to <email>]` and `tasks reject
+        <ref>... [--note TEXT]`.
       requestBody:
         required: true
         content:
@@ -1666,6 +1725,14 @@ paths:
                 value:
                   action: "approve"
                   complete: true
+                  items:
+                    - { id: "3c4d5e6f", revision: "v1.opaque-own.opaque-location.opaque-lifecycle" }
+                    - { id: "4d5e6f7a", revision: "v1.opaque-own-2.opaque-location.opaque-lifecycle" }
+              approve_and_delegate:
+                summary: Accept two proposals and send them to one named agent.
+                value:
+                  action: "approve"
+                  delegate: { mode: "research", agent: "clara" }
                   items:
                     - { id: "3c4d5e6f", revision: "v1.opaque-own.opaque-location.opaque-lifecycle" }
                     - { id: "4d5e6f7a", revision: "v1.opaque-own-2.opaque-location.opaque-lifecycle" }
@@ -2091,6 +2158,10 @@ paths:
         rather than taking a task out from under a working agent. A work
         reference survives a replacement of the same kind and is dropped when
         the delegation changes kind.
+
+        `agent` reserves an agent delegation for one named agent (see
+        `DelegateTaskRequest.agent`); an omitted `agent` keeps an existing
+        reservation, and replacing the agent pool with a person drops it.
       parameters:
         - $ref: "#/components/parameters/TaskId"
         - $ref: "#/components/parameters/IfMatch"
@@ -2286,7 +2357,9 @@ paths:
         worker holds the task; `details.holder` and `details.at` name who and
         when. A claim is granted once and never re-granted, so re-claiming with
         the same worker id is also `409`. A task that is not delegated to the
-        agent pool is `422`.
+        agent pool is `422`. A task reserved for another named agent (its
+        `delegation.agent` does not match `worker`, case-insensitively) is
+        `409` with `details.reserved_for` naming that agent.
 
         `worker` has no server-side default. The CLI's `TASKS_WORKER_ID`
         convenience is a per-session shell setting for one harness; a shared
@@ -5267,6 +5340,15 @@ components:
                     holder: "claude-code/claude-opus-5/9a11d0c2"
                     at: "2026-07-27T18:04:11Z"
                   request_id: "req_7a8b"
+            reserved:
+              summary: The task is reserved for another named agent.
+              value:
+                error:
+                  code: "conflict"
+                  message: "reserved for clara"
+                  details:
+                    reserved_for: "clara"
+                  request_id: "req_7a8c"
     MissingPrecondition:
       description: |
         A required `If-Match` header was absent, or was `*`. The wildcard
@@ -6025,7 +6107,7 @@ components:
       description: Server capabilities and config-derived vocabularies. No paths.
       required: [api_version, server_mode, reads_since, states, proposed_states, open_states,
                  closed_states, priorities, delegation_kinds, delegation_modes,
-                 delegation_statuses, max_depth, urgent_days,
+                 delegation_statuses, delegation_agents, max_depth, urgent_days,
                  timezone, time_format, tzdb_version, temporal_precision,
                  date_order, link_shorthands, link_systems, doc_link_patterns,
                  capabilities]
@@ -6076,6 +6158,15 @@ components:
           type: array
           description: Delegation statuses across both kinds.
           items: { $ref: "#/components/schemas/DelegationStatus" }
+        delegation_agents:
+          type: array
+          description: |
+            The server's configured named agents (`delegation_agents` in its
+            config, or `TASKS_DELEGATION_AGENTS`), empty when none. Pickers
+            offer them; a write never checks membership, because config is per
+            device and does not sync. See `delegation_targets` in `/snapshot`
+            for agents seen in the data.
+          items: { type: string }
         max_depth:
           type: integer
           description: Maximum nesting depth (max_depth config / TASKS_MAX_DEPTH).
@@ -6207,6 +6298,15 @@ components:
             project_filter:
               type: boolean
               description: "`GET /tasks` accepts `project=<section id>`."
+            approve_delegate:
+              type: boolean
+              description: "`POST /tasks/{id}/approve` takes a `delegate` body and `POST /proposals/decisions` a `delegate` member."
+            named_agents:
+              type: boolean
+              description: |
+                `delegation.agent`: the delegate body's `agent`, the claim
+                reservation (`409` with `reserved_for`), and
+                `GET /tasks?scope=agent_ready&agent=`.
 
     ImportRequest:
       type: object
@@ -6934,7 +7034,7 @@ components:
     LibrarySnapshot:
       type: object
       additionalProperties: false
-      required: [today, timezone, time_format, delegation_modes, meta_etag, tasks, closed_counts, sections, projects, views]
+      required: [today, timezone, time_format, delegation_modes, delegation_agents, delegation_targets, meta_etag, tasks, closed_counts, sections, projects, views]
       dependentRequired:
         archive: [archive_sections]
         archive_sections: [archive]
@@ -6943,6 +7043,20 @@ components:
         timezone: { type: string }
         time_format: { type: integer, enum: [12, 24] }
         delegation_modes: { type: array, items: { type: string } }
+        delegation_agents:
+          type: array
+          description: The configured named agents, as `/meta` reports them.
+          items: { type: string }
+        delegation_targets:
+          type: array
+          maxItems: 12
+          description: |
+            Recent delegation targets, newest first: one entry per named agent,
+            the unreserved agent pool, or person (names and addresses compared
+            case-insensitively), with the mode it was last used with, read from
+            live and archived markers. Read from the data rather than config so
+            it syncs. CLI: `tasks delegation-targets --json`.
+          items: { $ref: "#/components/schemas/DelegationTarget" }
         meta_etag:
           type: string
           description: Opaque unquoted token for conditional GET /meta polls.
@@ -7862,11 +7976,31 @@ components:
         `delegated` for a human hand-off, `ready` for unclaimed agent work, and
         `claimed` while exactly one worker holds it.
 
+    DelegationTarget:
+      type: object
+      additionalProperties: false
+      required: [kind, agent, assignee, mode, at]
+      properties:
+        kind: { $ref: "#/components/schemas/DelegationKind" }
+        agent:
+          type: [string, "null"]
+          description: The named agent, or null for the unreserved pool and for a person.
+        assignee:
+          type: [string, "null"]
+          description: The person's address, or null for an agent target.
+        mode:
+          type: [string, "null"]
+          description: The mode last used with this target; null for a person given none.
+        at:
+          type: string
+          description: UTC stamp of the newest marker for this target.
+      example: { kind: "agent", agent: "clara", assignee: null, mode: "research", at: "2026-12-14T18:02:11Z" }
+
     Delegation:
       type: object
       description: |
         The task's delegation marker. Keys are emitted in the fixed order
-        `kind, mode, status, assignee, at, work_ref`, and keys that do not apply
+        `kind, mode, status, assignee, at, work_ref, note, agent`, and keys that do not apply
         are omitted entirely rather than sent as null — the same bytes the store
         writes and `tasks show --json` prints. `mode` applies to agent
         delegations only; `assignee` is the email address for a human hand-off
@@ -7906,6 +8040,17 @@ components:
             brief, or agent session): at most 500 characters, no line breaks,
             no control characters. Absent when unset. Other task references belong
             in `formal_links` or the task body.
+        agent:
+          type: string
+          maxLength: 64
+          description: |
+            Agent delegations only: the named agent the task is reserved for
+            (Tasks 1.26). Stored as written and compared case-insensitively.
+            While `ready` only a worker with a matching id may claim; a claim
+            keeps it beside `assignee` as provenance and a release keeps it.
+            Tasks releases before 1.26 keep the key on most rewrites, but their
+            delegate drops it and their claim ignores it, so a reservation is
+            enforced only when every writer runs 1.26 or later.
 
     DelegateTaskRequest:
       type: object
@@ -7932,7 +8077,8 @@ components:
             - { $ref: "#/components/schemas/DelegationMode" }
           description: |
             Required for `kind: agent`, which needs to know its authority before
-            it picks the task up, and OPTIONAL for `kind: human` — who holds the
+            it picks the task up (with a named `agent` it may be omitted, and
+            defaults to the mode last used with that agent), and OPTIONAL for `kind: human` — who holds the
             work and what kind of delegation it is are orthogonal facts, and
             `mode: refine` on a human delegation means the same thing it means
             on an agent one. It grants no permission and changes no lifecycle
@@ -7967,6 +8113,21 @@ components:
             This is not the `note` on `/release`, which is a blocker line
             appended to the task BODY. Same word, same user-typed text, the
             meaning each verb gives it.
+        agent:
+          type: [string, "null"]
+          maxLength: 64
+          pattern: "^[A-Za-z][A-Za-z0-9._-]{0,63}$"
+          description: |
+            Reserve an agent delegation for one named agent: only a worker whose
+            id matches it (case-insensitively) may claim it. Follows the note's
+            three cases: **absent** keeps any existing reservation, **`null`**
+            or one of the reserved words `any`, `none`, `off`, `pool` clears it
+            back to the pool, and a name reserves. No `@`; a name with one, or a
+            reserved word used as a name, is `422`. A name on a human delegation
+            is `422`. When `mode` is omitted with a name, the mode last used
+            with that agent is taken from the recent targets, and the request is
+            `422` when there is none. Available when
+            `capabilities.named_agents` is true.
         keep_state:
           type: boolean
           default: false
@@ -8089,6 +8250,32 @@ components:
             `null`, an empty string and an empty list are the same as omitting
             the member. On `approve` a list of empty strings is too; any
             non-empty note there is refused (`422`).
+        delegate:
+          oneOf:
+            - $ref: "#/components/schemas/DelegateTaskRequest"
+            - type: "null"
+          description: |
+            With `action: approve` only: also delegate, in the same write. The
+            roots of the batch carry the marker and every decided task lands in
+            `TODO` (a person's root in `WAITING` unless `keep_state`).
+            Refused (`422`) with `action: reject` or with `complete: true`.
+            `null` is the same as omitting it.
+
+    ApproveTaskRequest:
+      type: object
+      description: |
+        Optional body for `POST /tasks/{id}/approve`. Omitted (or `null`
+        `delegate`) is a plain approval into INBOX.
+      additionalProperties: false
+      properties:
+        delegate:
+          oneOf:
+            - $ref: "#/components/schemas/DelegateTaskRequest"
+            - type: "null"
+          description: |
+            Also delegate the accepted task in the same write and undo step.
+            The task lands in `TODO`, or `WAITING` for a person without
+            `keep_state`.
 
     ProposalDecisionsRefused:
       description: |

@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Features
+
+- **Approve and delegate in one step.** `tasks approve <ref>... --delegate research --agent clara` accepts a proposal and hands it on in the same change, and one undo puts it back as a proposal with no delegation. `--to pat@example.com [--delegate refine]` hands it to a person instead, and `--note` or `--note-file` adds the briefing. The task lands in To Do (a person's in Waiting, unless `--keep-state`) rather than the Inbox, because delegating is the triage. Several refs work as for a plain approve: one change, all or nothing; a proposed subtask decided with its parent is approved under it without a delegation of its own. `--done` cannot be combined with a delegation. The API takes the same as a `delegate` body on `POST /api/v1/tasks/{id}/approve` and a `delegate` member on `POST /api/v1/proposals/decisions`, over HTTP and `tasks-api --stdio`; `/meta` advertises `capabilities.approve_delegate`. An approve body with any other member is now `422` instead of `400`.
+- **Send work to a named agent.** `tasks delegate <ref> research --agent clara` reserves an agent task for one agent: only a worker whose id is `clara` (in any case) can claim it, and any other worker gets `conflict: reserved for clara`, with `reserved_for` under `--json` and in the API's 409. `--agent` without a mode uses the mode last used with that agent. Restating the mode keeps the reservation, `--agent any` (or `none`, `off`, `pool`) returns the task to the pool, and handing it to a person drops it. `tasks list --agent-ready --agent clara` lists what is waiting for clara and `--agent none` the unreserved pool; reserved rows read `agent-ready (research) for clara`. The API has `agent` on the delegate body and `GET /api/v1/tasks?scope=agent_ready&agent=clara`, and `/meta` advertises `capabilities.named_agents`. The name is stored as `delegation.agent`. Older Tasks releases keep it as an unknown key, but their `delegate` drops it and their `claim` ignores it, so a reservation holds only when every writer runs 1.26 or later.
+- **Configured agents and recent targets.** `delegation_agents = clara, wren` in the config file (or `TASKS_DELEGATION_AGENTS`) names agents for pickers to offer; `tasks config`, `/meta` and `/snapshot` report it, and a delegation is never checked against it. `tasks delegation-targets` lists where work was recently sent, newest first with the mode last used, from live and archived tasks; `/snapshot` carries the same as `delegation_targets`.
+
 ## [1.25.0] - 2026-12-14
 
 ### Features

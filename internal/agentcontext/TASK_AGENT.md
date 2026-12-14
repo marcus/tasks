@@ -140,6 +140,11 @@ task merely because it also contains task text.
   - decide several:   `tasks approve "<ref>" "<ref>" …` or `tasks reject "<ref>"
                       "<ref>" … [--note "why"]` — ONE write and ONE undo step,
                       all or nothing; do not run the command once per proposal
+  - approve and delegate: `tasks approve "<ref>"… --delegate <mode> [--agent
+                      <name>]` or `--to <email> [--delegate <mode>]`, with
+                      `--note`; ONE write and ONE undo step. The tasks land in
+                      TODO (a person's in WAITING), not INBOX. Only when the
+                      owner asks for both decisions.
   - nest a new task:  `tasks capture "<text>" --under "<ref>"`  (child of a task; ≤ max_depth)
   - delegate to a person: `tasks delegate "<ref>" --to <email>`  (a real
                       address: local@domain.tld; moves it to WAITING,
@@ -147,6 +152,11 @@ task merely because it also contains task text.
   - offer to agents:  `tasks delegate "<ref>" refine|research|implement`
     (the set is configurable — `tasks config --json` reports the live one)
                       (replacing a person returns the task to TODO)
+  - reserve for one agent: `tasks delegate "<ref>" <mode> --agent <name>`
+                      (only that worker id may claim it; without a mode it uses
+                      the mode last used with that agent; `--agent any` returns
+                      it to the pool; `tasks delegation-targets --json` lists
+                      recent targets)
   - brief the receiver: add `--note "<text>"`, `--note-file <path>`, or
                       `--note-file -` (stdin) to either delegate spelling. Who,
                       mode, and briefing are ONE write and ONE undo step; never
@@ -338,8 +348,10 @@ Keep the distinction crisp:
 ## Delegation: handing work to a person or an agent
 
 Approval asks "is this the owner's work?"; delegation asks "who holds the next
-action on work already accepted?" They are independent — a `PROPOSED` task
-cannot be delegated, and approving one does not delegate it.
+action on work already accepted?" They are independent: a `PROPOSED` task
+cannot be delegated, and a plain approve does not delegate it. When the owner
+asks for both, `tasks approve "<ref>" --delegate <mode> [--agent <name>]` (or
+`--to <email>`) makes the two decisions in one write and one undo step.
 
 An accepted live task may carry one `delegation` object: either a **person**
 (an email `assignee`, status `delegated`, which moves the task to `WAITING`) or
@@ -356,6 +368,10 @@ The marker has three orthogonal parts:
   and simply says what was asked for: `mode: refine` on a human delegation
   means "Pat, tighten the task, don't build it", exactly as it does for an
   agent.
+- **`agent`**: optional, on an agent delegation only: the named agent the
+  task is reserved for (`--agent clara`). Only a worker whose id matches it
+  (case-insensitively) may claim it; anyone else gets `conflict: reserved for
+  clara`. It adds no authority; the `mode` still does that.
 - **`note`** — the briefing the receiver reads: how to work on the task, where
   the work should land, what to avoid. At most 2000 characters, paragraphs
   allowed. **Read it before you start.** It is on the marker in `show`, in both
@@ -404,8 +420,9 @@ with a blocker note, never interpreted expansively.
 
 If you are a worker picking up delegated work rather than managing the list:
 
-1. `tasks list --agent-ready --json` for candidates — never parse display
-   text.
+1. `tasks list --agent-ready --json` for candidates (never parse display
+   text). A named agent lists its own queue with `--agent <your-id>`; a task
+   reserved for someone else is not yours to claim.
 2. Choose one task within your actual capabilities.
 3. `tasks claim "<ref>" --worker <id> --json`. The claim is a
    compare-and-set: exactly one worker can ever hold a task, and a lost race

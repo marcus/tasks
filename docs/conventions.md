@@ -341,6 +341,7 @@ holds the next action. Absent means not delegated; there is no neutral value.
 ```json
 {"type":"task","id":"e5f6a7b8","state":"WAITING","title":"Renew office lease","delegation":{"kind":"human","status":"delegated","assignee":"pat@example.com","at":"2026-07-27T18:04:11Z"}}
 {"type":"task","id":"f6a7b8c9","state":"TODO","title":"Compare CRDT libraries","delegation":{"kind":"agent","mode":"research","status":"claimed","assignee":"claude-code/claude-fable-5/313cf82e","at":"2026-07-27T18:04:11Z","work_ref":"https://example.com/brief","note":"Compare only Go libraries. Write the recommendation into the task body."}}
+{"type":"task","id":"a7b8c9d0","state":"TODO","title":"Find the passport renewal form","delegation":{"kind":"agent","mode":"research","status":"ready","at":"2026-12-14T18:02:11Z","note":"Link the official form.","agent":"clara"}}
 ```
 
 - **`kind`** — `human` (a person, identified by an email address) or `agent`
@@ -388,15 +389,38 @@ holds the next action. Absent means not delegated; there is no neutral value.
   body). Paragraphs are allowed — newlines are escaped by JSONL — but every
   other control character is refused at the schema boundary, because the note
   is rendered raw by the surfaces that show it. It is the **last** key in the
-  canonical order, appended after `work_ref`, so a record written before notes
-  existed re-emits byte for byte.
+  canonical order before `agent`, appended after `work_ref`, so a record
+  written before notes existed re-emits byte for byte.
+- **`agent`** (Tasks 1.26): optional, only on `kind: agent`: the named agent
+  the task is reserved for. Grammar `[A-Za-z][A-Za-z0-9._-]{0,63}` (no `@`;
+  `any`, `none`, `off` and `pool` are reserved), compared case-insensitively
+  and stored as written. A `ready` marker with `agent` may be claimed only by a
+  worker whose id matches it; a claim keeps it beside `assignee` as provenance,
+  a release keeps it, `undelegate` removes it. A `delegate` that does not name
+  an agent keeps it; naming `any` clears it; handing the task to a person drops
+  it. A recurring rollover carries it forward with the mode. It is a member of
+  the one atomic marker, so the multi-device merge treats it like every other
+  member and adds no rule. A claimed marker whose `assignee` differs from
+  `agent` is **not** an error: an older writer may have claimed it.
+
+  Canonical order is `kind, mode, status, assignee, at, work_ref, note, agent`.
+  `agent` is appended last, which is exactly where a Tasks before 1.26 emits it
+  as an unknown member it preserves, so an old and a new writer produce the
+  same bytes, and an older `check` reports it as a warning rather than an
+  error. An older writer is not a full participant, though: its `delegate`
+  rebuilds the marker from the fields it knows (dropping `agent`), and its
+  `claim` ignores the reservation. A reservation is enforced only when every
+  writer of the library runs 1.26 or later; the read floor does not move.
 
 Nested keys this binary does not know are round-tripped rather than dropped and
 reported by `check` as a warning, so a record written by a newer binary
 survives a claim or release here.
 
 `tasks delegate <ref> --to <email>` sets WAITING, because that is exactly what
-WAITING means. Agent delegation and claims never change state, with one
+WAITING means. `tasks approve <ref>... --delegate <mode>` (or `--to <email>`)
+approves and delegates in one write: every decided task lands in TODO, the
+roots of the decision carry the marker, and a root handed to a person lands in
+WAITING unless kept. Agent delegation and claims never change state, with one
 exception: replacing a *person* with the agent pool on a task that is WAITING
 *because* of that person returns it to TODO. `claim` is atomic, so exactly one
 worker ever holds a task. Completing or cancelling a task clears an unclaimed

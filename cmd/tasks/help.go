@@ -80,6 +80,8 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"                           --someday/--on-hold own indefinite holds · --recurring/-R repeating" + "\n" +
 	"                           --delegated any delegation · --agent-ready claimable" + "\n" +
 	"                           agent work, ranked by priority then date" + "\n" +
+	"                           --agent <name|none|any> with --agent-ready: only the" + "\n" +
+	"                           tasks reserved for that agent (none: unreserved pool)" + "\n" +
 	"                           --body/-b widens /text search into task notes" + "\n" +
 	"                           --project <ref> only the tasks inside one project" + "\n" +
 	"                           or area, at any depth; an area includes the" + "\n" +
@@ -145,6 +147,10 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"                           it in the same write/undo step (work already done)" + "\n" +
 	"  reject       <ref>... [--note] decline PROPOSED into CANCELLED; repeat --note" + "\n" +
 	"                           for withdrawal rationale (visible in `show`)" + "\n" +
+	"  approve <ref>... --delegate <mode> [--agent <name>] [--note <text>]" + "\n" +
+	"  approve <ref>... --to <email> [--delegate <mode>] [--keep-state]" + "\n" +
+	"                           approve AND delegate in one write/undo step; the" + "\n" +
+	"                           tasks land in TODO (a person's in WAITING), not INBOX" + "\n" +
 	"                           approve and reject take several refs: one write," + "\n" +
 	"                           one undo step, all or nothing (no --dry-run)" + "\n" +
 	"  unreject     <ref>       restore a rejected proposal to PROPOSED in place," + "\n" +
@@ -206,6 +212,11 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"" + "\n" +
 	"Delegation (hand a task to a person or to the agent pool):" + "\n" +
 	"  delegate <ref> " + modesPlaceholder + "   agent-ready at that authority" + "\n" +
+	"    --agent <name>                reserve it for one named agent; only a" + "\n" +
+	"                                  worker with that id may claim it. Without a" + "\n" +
+	"                                  mode it takes the mode last used with that" + "\n" +
+	"                                  agent. --agent any|none|off|pool clears it" + "\n" +
+	"                                  back to the pool; leaving it out keeps it" + "\n" +
 	"  delegate <ref> --to <email> [" + modesPlaceholder + "] [--keep-state]" + "\n" +
 	"                                  hand to a person; sets WAITING. A mode is" + "\n" +
 	"                                  optional here and says what was asked for" + "\n" +
@@ -225,9 +236,13 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"                                  --note \"blocker\" appends a note in the same" + "\n" +
 	"                                  undo step · --force is the owner override" + "\n" +
 	"  list --delegated · list --agent-ready    the two delegation read scopes" + "\n" +
+	"  delegation-targets              recent targets (agent, pool, person) with" + "\n" +
+	"                                  the mode last used, newest first" + "\n" +
 	"  --worker defaults from TASKS_WORKER_ID; the flag always wins." + "\n" +
 	"  A lost claim race exits 1 with `conflict: already claimed by <id> at <ts>`" + "\n" +
 	"  on stderr, <ts> in your zone and clock; --json keeps the stored UTC `at`." + "\n" +
+	"  A claim on a task reserved for another agent exits 1 with" + "\n" +
+	"  `conflict: reserved for <name>` (--json adds reserved_for)." + "\n" +
 	"" + "\n" +
 	"Projects (a project/area is a rolled-up section):" + "\n" +
 	"  projects  pj             list projects & areas (see Read above)" + "\n" +
@@ -306,6 +321,8 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"lets notes say jira:OPS-1234; system.gitlab = gitlab.acme.io names custom hosts." + "\n" +
 	"Host contexts: host_context.my-mac.local = @home adds that context to new tasks" + "\n" +
 	"(not to proposals)." + "\n" +
+	"Named agents: delegation_agents = clara, wren (or TASKS_DELEGATION_AGENTS) lists" + "\n" +
+	"agents pickers offer; a delegation is never checked against it." + "\n" +
 	"" + "\n" +
 	"Dates: 2026-07-15 · fri · tomorrow · two weeks · in two weeks · 2d · 2w · 2m · 2y" + "\n" +
 	"       two minutes · in two minutes · two minutes from now (timed; minute precision)" + "\n" +
@@ -363,6 +380,7 @@ var helpCommands = []helpCommand{
 	{name: "workref", aliases: []string{"work-ref"}, json: true, gate: true},
 	{name: "claim", json: true, gate: true},
 	{name: "release", json: true, gate: true},
+	{name: "delegation-targets", usage: "tasks delegation-targets [--json]", json: true, gate: true},
 	{name: "done", aliases: []string{"complete", "close", "d"}, json: true, gate: true},
 	{name: "due", aliases: []string{"deadline", "reschedule"}, json: true, gate: true},
 	{name: "schedule", json: true, gate: true},
