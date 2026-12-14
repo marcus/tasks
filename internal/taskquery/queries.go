@@ -83,6 +83,7 @@ type Queries struct {
 	sections           []record.Record
 	projectsRootRecord record.Record
 	projectsRootFound  bool
+	sectionKinds       map[string]string
 	projectsRootReady  bool
 }
 

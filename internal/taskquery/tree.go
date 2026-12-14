@@ -37,6 +37,8 @@ type Node struct {
 	State     string
 	Closed    string
 	HasClosed bool
+	// Marked is a section carrying the explicit project role.
+	Marked bool
 }
 
 // IsClosed reports whether this section node is closed.
@@ -54,7 +56,7 @@ func (n *Node) ProjectSection() *Node {
 	}
 	current := n.Parent
 	for current != nil {
-		if current.Section() && current.Parent != nil && isProjectsRoot(current.Parent) {
+		if current.Section() && current.Parent != nil && (isProjectsRoot(current.Parent) || current.Marked) {
 			return current
 		}
 		current = current.Parent
@@ -148,6 +150,7 @@ func BuildTree(records []record.Record, items []store.Item) Tree {
 			node.ID = id
 			byID[id] = node
 		}
+		node.Marked = item == nil && stringOf(parsed, "role") == "project"
 		if state := stringOf(parsed, "state"); state != "" {
 			node.State = state
 			if closed := stringOf(parsed, "closed"); closed != "" {

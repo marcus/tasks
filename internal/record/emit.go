@@ -15,7 +15,7 @@ import (
 // on a record but absent here is emitted after these, in the record's own
 // source order, so a field a newer writer added survives a write by this one.
 var KeyOrder = []string{
-	"type", "id", "parent", "state", "priority", "title", "tags", "scheduled", "scheduled_time",
+	"type", "id", "parent", "role", "state", "priority", "title", "tags", "scheduled", "scheduled_time",
 	"deadline", "deadline_time", "recur", "lead", "lead_skip", "delegation", "chain", "flow", "flow_origin", "weather_hold",
 	"closed", "rejected", "archived", "archived_parent", "links", "checklist", "body", "updated",
 }

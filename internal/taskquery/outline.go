@@ -1,6 +1,7 @@
 package taskquery
 
 import (
+	"github.com/marcus/tasks/internal/outline"
 	"github.com/marcus/tasks/internal/record"
 	"github.com/marcus/tasks/internal/store"
 )
@@ -85,23 +86,10 @@ func (q *Queries) sectionInfo(section record.Record) SectionInfo {
 }
 
 func (q *Queries) sectionKind(section record.Record) string {
-	root, hasRoot := q.projectsRoot()
-	rootID := stringOf(root, "id")
-	parent, title := stringOf(section, "parent"), stringOf(section, "title")
-	switch {
-	case hasRoot && stringOf(section, "id") == rootID:
-		return SectionProjectsRoot
-	case hasRoot && parent == rootID:
-		return SectionProject
-	case parent != "":
-		return SectionSubsection
-	case isInboxTitle(title):
-		return SectionInbox
-	case reservedList(title):
-		return SectionList
-	default:
-		return SectionArea
+	if q.sectionKinds == nil {
+		q.sectionKinds = outline.Kinds(q.liveSections())
 	}
+	return q.sectionKinds[stringOf(section, "id")]
 }
 
 // SectionActionRefusal is why a section cannot take a structural action, or ""

@@ -1,6 +1,7 @@
 package taskquery
 
 import (
+	"github.com/marcus/tasks/internal/outline"
 	"sort"
 	"strings"
 	"time"
@@ -76,7 +77,7 @@ func (q *Queries) ProjectsIncluding(includeClosed bool) []ProjectView {
 	root, hasRoot := q.projectsRoot()
 	views := []ProjectView{}
 	for _, section := range q.liveSections() {
-		if hasRoot && stringOf(section, "parent") == stringOf(root, "id") {
+		if q.sectionKind(section) == outline.Project {
 			view := q.buildProjectView(section, "project")
 			if !includeClosed && view.HasClosed {
 				continue
@@ -89,7 +90,7 @@ func (q *Queries) ProjectsIncluding(includeClosed bool) []ProjectView {
 			continue
 		}
 		view := q.buildProjectView(section, "area")
-		if view.OpenCount > 0 {
+		if view.OpenCount > 0 || q.HoldsOpenProject(view.ID) {
 			views = append(views, view)
 		}
 	}
@@ -105,7 +106,7 @@ func (q *Queries) ProjectsInFileOrder() []ProjectView {
 	projects, areas := []ProjectView{}, []ProjectView{}
 	for _, section := range q.liveSections() {
 		switch {
-		case hasRoot && stringOf(section, "parent") == stringOf(root, "id"):
+		case q.sectionKind(section) == outline.Project:
 			projects = append(projects, q.buildProjectView(section, "project"))
 		case q.areaCandidate(section, root, hasRoot):
 			areas = append(areas, q.buildProjectView(section, "area"))
@@ -150,7 +151,7 @@ func (q *Queries) ProjectView(id string) (ProjectView, bool) {
 		return ProjectView{}, false
 	}
 	root, hasRoot := q.projectsRoot()
-	if hasRoot && stringOf(section, "parent") == stringOf(root, "id") {
+	if q.sectionKind(section) == outline.Project {
 		return q.buildProjectView(section, "project"), true
 	}
 	// A reserved GTD list is excluded from the LISTING, not from resolution: it
@@ -170,7 +171,7 @@ func (q *Queries) ProjectView(id string) (ProjectView, bool) {
 	// only finished work, or closed itself, does not.
 	if q.areaCandidate(section, root, hasRoot) {
 		view := q.buildProjectView(section, "area")
-		if view.OpenCount > 0 || (!view.HasClosed && q.SectionEmpty(stringOf(section, "id"))) {
+		if view.OpenCount > 0 || q.HoldsOpenProject(view.ID) || (!view.HasClosed && q.SectionEmpty(stringOf(section, "id"))) {
 			return view, true
 		}
 	}
@@ -195,10 +196,9 @@ func (q *Queries) SectionView(id string) (ProjectView, bool) {
 		if stringOf(section, "id") != id {
 			continue
 		}
-		root, hasRoot := q.projectsRoot()
 		kind := "list"
 		switch {
-		case hasRoot && stringOf(section, "parent") == stringOf(root, "id"):
+		case q.sectionKind(section) == outline.Project:
 			kind = "project"
 		case stringOf(section, "parent") == "" && !reservedList(stringOf(section, "title")):
 			kind = "area"
@@ -294,13 +294,19 @@ func isInboxTitle(title string) bool {
 // (own or inherited hold), so a task under a deferred project drops out of the
 // rollup too; a future-scheduled task still counts as open work, because it is
 // committed, only not yet startable.
-func (q *Queries) projectDescendants(section record.Record) (open, held []store.Item) {
+//
+// An area's rollup stops at the projects inside it: their work belongs to the
+// project, never to both (review ownership is disjoint).
+func (q *Queries) projectDescendants(section record.Record, kind string) (open, held []store.Item) {
 	node := q.tree.NodesByLine[section.Line]
 	if node == nil {
 		return nil, nil
 	}
 	var walk func(*Node)
 	walk = func(current *Node) {
+		if kind == "area" && current != node && current.Section() && q.kindOfID(current.ID) == outline.Project {
+			return
+		}
 		if current.Item != nil && isOpen(current.Item.State) {
 			if q.projectDeferred(*current.Item) {
 				held = append(held, *current.Item)
@@ -322,7 +328,7 @@ func (q *Queries) projectDeferred(item store.Item) bool {
 }
 
 func (q *Queries) buildProjectView(section record.Record, kind string) ProjectView {
-	openItems, heldItems := q.projectDescendants(section)
+	openItems, heldItems := q.projectDescendants(section, kind)
 	nextCount := 0
 	for _, item := range openItems {
 		if item.State == "NEXT" {
@@ -465,4 +471,47 @@ func FilterClosed(views []ProjectView, closed string) []ProjectView {
 		}
 	}
 	return kept
+}
+
+// kindOfID is the classifier's kind for a live section id, or "".
+func (q *Queries) kindOfID(id string) string {
+	if q.sectionKinds == nil {
+		q.sectionKinds = outline.Kinds(q.liveSections())
+	}
+	return q.sectionKinds[id]
+}
+
+// HoldsOpenProject reports an area holding an open project.
+func (q *Queries) HoldsOpenProject(areaID string) bool {
+	for _, id := range q.ProjectIDsIn(areaID) {
+		for _, section := range q.liveSections() {
+			if stringOf(section, "id") == id && stringOf(section, "state") == "" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// ProjectIDsIn is every live project inside a section, at any depth, in file
+// order.
+func (q *Queries) ProjectIDsIn(sectionID string) []string {
+	parent := map[string]string{}
+	for _, section := range q.liveSections() {
+		parent[stringOf(section, "id")] = stringOf(section, "parent")
+	}
+	ids := []string{}
+	for _, section := range q.liveSections() {
+		id := stringOf(section, "id")
+		if id == sectionID || q.kindOfID(id) != outline.Project {
+			continue
+		}
+		for up, hops := parent[id], 0; up != "" && hops < 256; up, hops = parent[up], hops+1 {
+			if up == sectionID {
+				ids = append(ids, id)
+				break
+			}
+		}
+	}
+	return ids
 }
