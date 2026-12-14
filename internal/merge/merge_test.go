@@ -1170,3 +1170,113 @@ func TestChecklistTicksMergeItemWise(t *testing.T) {
 		t.Fatalf("conflicts = %v", result.Events[0].Conflicts)
 	}
 }
+
+// ADR 0019: ranks merge view by view. Two devices ordering different views
+// both keep their order; one view moved differently on each side takes the
+// newer side's rank and is not a conflict, since an order is display data a
+// person can redo.
+func TestRanksMergeViewByView(t *testing.T) {
+	base := baseRecords().change("10000002", map[string]any{"ranks": map[string]any{"today": "V"}})
+	ours := base.change("10000002", map[string]any{"ranks": map[string]any{"today": "V", "anytime": "F"}, "updated": homeStamp})
+	theirs := base.change("10000002", map[string]any{"ranks": map[string]any{"today": "k"}, "updated": workStamp})
+	merged, result := mergeDocs(t, base, ours, theirs)
+	if got := merged.find("10000002")["ranks"]; !reflect.DeepEqual(got, map[string]any{"anytime": "F", "today": "k"}) {
+		t.Fatalf("ranks = %#v", got)
+	}
+	if len(result.Events[0].Conflicts)+len(result.Events[0].LowConfidence) != 0 {
+		t.Fatalf("event = %+v", result.Events[0])
+	}
+
+	// A view one side cleared and the other left alone is cleared.
+	cleared := base.change("10000002", map[string]any{"ranks": nil, "updated": homeStamp})
+	merged, _ = mergeDocs(t, base, cleared, theirs)
+	if got := merged.find("10000002")["ranks"]; !reflect.DeepEqual(got, map[string]any{"today": "k"}) {
+		t.Fatalf("cleared against moved = %#v", got)
+	}
+
+	// The same view moved on both sides: the newer side's rank, on either
+	// side of the merge, and no conflict to review.
+	clash := base.change("10000002", map[string]any{"ranks": map[string]any{"today": "3", "anytime": "F"}, "updated": homeStamp})
+	for name, pair := range map[string][2]doc{"ours older": {clash, theirs}, "ours newer": {theirs, clash}} {
+		merged, result = mergeDocs(t, base, pair[0], pair[1])
+		if got := merged.find("10000002")["ranks"]; !reflect.DeepEqual(got, map[string]any{"anytime": "F", "today": "k"}) {
+			t.Fatalf("%s: the newer side should win the clashing view only: %#v", name, got)
+		}
+		if len(result.Events[0].Conflicts)+len(result.Events[0].LowConfidence) != 0 {
+			t.Fatalf("%s: event = %+v", name, result.Events[0])
+		}
+	}
+}
+
+func TestRanksSettledAcceptsEitherSideOfAClash(t *testing.T) {
+	const base, ours, theirs = `{"today":"V"}`, `{"anytime":"F","today":"3"}`, `{"today":"k"}`
+	for got, want := range map[string]bool{
+		`{"anytime":"F","today":"k"}`:             true,
+		`{"anytime":"F","today":"3"}`:             true,
+		`{"anytime":"F","today":"V"}`:             false, // neither side's rank
+		`{"today":"k"}`:                           false, // lost ours' new view
+		`{"anytime":"F","later":"q","today":"k"}`: false, // a view nobody wrote
+		`{"anytime":"F","today":7}`:               false,
+	} {
+		if RanksSettled(json.RawMessage(base), json.RawMessage(ours), json.RawMessage(theirs), json.RawMessage(got)) != want {
+			t.Errorf("RanksSettled(%s) != %v", got, want)
+		}
+	}
+	// One side removed the clashing view: its absence is that side's value.
+	removed := json.RawMessage(`{"anytime":"F"}`)
+	if !RanksSettled(json.RawMessage(base), removed, json.RawMessage(theirs), removed) ||
+		!RanksSettled(json.RawMessage(base), removed, json.RawMessage(theirs), json.RawMessage(`{"anytime":"F","today":"k"}`)) ||
+		RanksSettled(json.RawMessage(base), removed, json.RawMessage(theirs), nil) {
+		t.Fatal("a removal against a move should settle to either")
+	}
+}
+
+// ADR 0019: a delete (or an archive, which leaves the live file the same way)
+// on one side wins over a reorder on the other, in either direction, because
+// an order is display data. A reorder that came with a real edit still keeps
+// the task.
+func TestDeleteWinsOverAReorderButNotOverAnEdit(t *testing.T) {
+	base := baseRecords().change("10000003", map[string]any{"ranks": map[string]any{"today": "V"}})
+	deleted := base.without("10000003")
+	reranked := base.change("10000003", map[string]any{"ranks": map[string]any{"today": "k", "anytime": "F"}, "updated": workStamp})
+	unranked := base.change("10000003", map[string]any{"ranks": nil, "updated": workStamp})
+	for name, pair := range map[string]struct {
+		ours, theirs doc
+		decision     string
+	}{
+		"ours deletes":          {deleted, reranked, DecisionDeletedByOurs},
+		"theirs deletes":        {reranked, deleted, DecisionDeletedByTheirs},
+		"ours deletes, cleared": {deleted, unranked, DecisionDeletedByOurs},
+	} {
+		merged, result := mergeDocs(t, base, pair.ours, pair.theirs)
+		if merged.find("10000003") != nil {
+			t.Fatalf("%s: a reorder kept a deleted task", name)
+		}
+		if len(result.Events) != 1 || result.Events[0].Decision != pair.decision {
+			t.Fatalf("%s: events = %+v", name, result.Events)
+		}
+	}
+
+	edited := base.change("10000003", map[string]any{"title": "Call PSE today", "ranks": map[string]any{"today": "k"}, "updated": workStamp})
+	for name, pair := range map[string]struct {
+		ours, theirs doc
+		decision     string
+	}{
+		"ours deletes":   {deleted, edited, DecisionKeptTheirsEditOverOursDelete},
+		"theirs deletes": {edited, deleted, DecisionKeptOursEditOverTheirsDelete},
+	} {
+		merged, result := mergeDocs(t, base, pair.ours, pair.theirs)
+		if got := merged.find("10000003"); got == nil || got["title"] != "Call PSE today" {
+			t.Fatalf("%s: an edit with a reorder lost the task: %#v", name, got)
+		}
+		if result.Events[0].Decision != pair.decision {
+			t.Fatalf("%s: decision = %v", name, result.Events[0].Decision)
+		}
+	}
+	// A field only the reordering side dropped is an edit too.
+	notes := base.change("10000002", map[string]any{"body": nil, "ranks": map[string]any{"today": "k"}, "updated": workStamp})
+	merged, result := mergeDocs(t, base, base.without("10000002"), notes)
+	if merged.find("10000002") == nil || result.Events[0].Decision != DecisionKeptTheirsEditOverOursDelete {
+		t.Fatalf("dropping the notes was read as a reorder: %+v", result.Events)
+	}
+}

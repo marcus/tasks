@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/marcus/tasks/internal/checklist"
+	"github.com/marcus/tasks/internal/ranks"
 	"math"
 	"strconv"
 	"strings"
@@ -17,7 +18,7 @@ import (
 var KeyOrder = []string{
 	"type", "id", "parent", "role", "state", "priority", "title", "tags", "scheduled", "scheduled_time",
 	"deadline", "deadline_time", "recur", "recur_anchor", "lead", "lead_skip", "delegation", "chain", "flow", "flow_origin", "weather_hold",
-	"closed", "rejected", "archived", "archived_parent", "links", "checklist", "body", "updated",
+	"closed", "rejected", "archived", "archived_parent", "links", "checklist", "ranks", "body", "updated",
 }
 
 // LineKey is the physical line number the parser stamps onto a record. It is
@@ -102,6 +103,13 @@ func DumpRecord(record Record) (string, error) {
 		if key == "checklist" {
 			if items, problems := checklist.Parse(value); len(problems.Errors) == 0 {
 				value = checklist.Encode(items)
+			}
+		}
+		// Ranks are written sorted by view (ADR 0019); an invalid value is
+		// left for check to name.
+		if key == ranks.Field {
+			if values, problems := ranks.Parse(value); len(problems) == 0 {
+				value = ranks.Encode(values)
 			}
 		}
 		if omit(value) {

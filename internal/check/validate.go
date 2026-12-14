@@ -10,6 +10,7 @@ import (
 	"github.com/marcus/tasks/internal/lead"
 	"github.com/marcus/tasks/internal/links"
 	"github.com/marcus/tasks/internal/query"
+	"github.com/marcus/tasks/internal/ranks"
 	"github.com/marcus/tasks/internal/record"
 	"github.com/marcus/tasks/internal/recur"
 	"github.com/marcus/tasks/internal/temporal"
@@ -33,7 +34,7 @@ var (
 var sectionForbidden = []string{
 	"priority", "scheduled", "scheduled_time", "deadline", "deadline_time",
 	"recur", "recur_anchor", "lead", "lead_skip", "delegation", "rejected", "tags",
-	"links", "checklist",
+	"links", "checklist", "ranks",
 }
 
 // knownKeys is every key the schema knows, plus the two out-of-band ones: the
@@ -315,6 +316,20 @@ func checkTask(parsed record.Record, errors *[]Entry, warnings *[]Entry, options
 	checkDelegation(parsed, errors, warnings, options)
 	checkLinks(parsed, errors)
 	checkChecklist(parsed, errors, warnings)
+	checkRanks(parsed, errors)
+}
+
+// checkRanks validates a task's own order in views (ADR 0019). Every member
+// must be a valid view key and rank: nothing else may sit inside the field.
+func checkRanks(parsed record.Record, errors *[]Entry) {
+	raw := rawField(parsed, ranks.Field)
+	if raw == nil {
+		return
+	}
+	_, problems := ranks.Parse(raw)
+	for _, message := range problems {
+		*errors = append(*errors, Entry{Line: parsed.Line, Message: message})
+	}
 }
 
 // checkChecklist validates a task's structured checklist (ADR 0018). Unknown

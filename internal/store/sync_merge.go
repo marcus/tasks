@@ -9,6 +9,7 @@ import (
 
 	"github.com/marcus/tasks/internal/journal"
 	"github.com/marcus/tasks/internal/merge"
+	"github.com/marcus/tasks/internal/ranks"
 	"github.com/marcus/tasks/internal/record"
 )
 
@@ -177,6 +178,7 @@ func preservesSyncEdits(base, local, remote, merged []record.Record) bool {
 		// merged file is canonical even where a side's spelling wasn't.
 		for _, fields := range []map[string]string{before, left, right, got} {
 			canonicalChecklistField(fields)
+			canonicalRanksField(fields)
 		}
 		keys := maps.Clone(before)
 		maps.Copy(keys, left)
@@ -208,6 +210,14 @@ func preservesSyncEdits(base, local, remote, merged []record.Record) bool {
 					return false
 				}
 				want = string(form)
+			case key == ranks.Field:
+				// Orders merge view by view, and one view moved on both sides
+				// keeps either side's rank: the merge takes the newer one
+				// (ADR 0019).
+				if !merge.RanksSettled(json.RawMessage(before[key]), json.RawMessage(left[key]), json.RawMessage(right[key]), json.RawMessage(got[key])) {
+					return false
+				}
+				want = got[key]
 			default:
 				return false
 			}
@@ -406,5 +416,25 @@ func canonicalChecklistField(fields map[string]string) {
 		}
 	} else {
 		delete(fields, "checklist")
+	}
+}
+
+// canonicalRanksField compares valid ranks in their canonical form (ADR
+// 0019), sorted by view, as checklists are compared above.
+func canonicalRanksField(fields map[string]string) {
+	raw, present := fields[ranks.Field]
+	if !present {
+		return
+	}
+	values, problems := ranks.Parse(json.RawMessage(raw))
+	if len(problems) > 0 {
+		return
+	}
+	if encoded := ranks.Encode(values); encoded != nil {
+		if form, err := canonical(encoded); err == nil {
+			fields[ranks.Field] = string(form)
+		}
+	} else {
+		delete(fields, ranks.Field)
 	}
 }

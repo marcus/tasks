@@ -1390,6 +1390,30 @@ title. The two anchor fields are null for appends. The legacy positional
 section, `--under` and `--top` forms used alone retain their existing output
 without a placement summary.
 
+**A view's own order.** A list that mixes tasks from several projects, such
+as a client's Today, can keep its own order without moving anything in the
+file ([ADR 0019](adr/0019-list-order.md)):
+
+```text
+tasks order <view> <ref> [<ref>...] [--store-revision REV] [--json]
+tasks order <view> --clear [--store-revision REV] [--json]
+```
+
+`<view>` is the client's key for the list: 1 to 100 of `a-z`, `0-9`, `:` and
+`-`, starting with a letter or digit, such as `today` or `smart:<uuid>`. The
+refs name the tasks in the order the view should show them; any live task
+resolves, closed and proposed ones included. The tasks that already sort in
+that order keep their ranks and the others get new ones between them, so
+moving one task re-ranks only that task. Tasks not listed keep their ranks.
+`--clear` removes the view's rank from every live task. Either write is one
+undo step; a list already in that order, or a clear with nothing to clear,
+prints so, exits 0 and writes nothing. `--store-revision` pins the write as
+it does for `move`. A bad view, a repeated task, more than 5000 tasks and a
+stale pin exit 1 and write nothing. `--json` prints `{"view", "task_ids",
+"changed"}`, where `task_ids` are the re-ranked tasks in file order. The order
+is stored in each task's `ranks` field, which `show --json` and every task
+read include.
+
 Agenda, Next, Quadrants, Inbox, and Projects are not eligible for ordering:
 they filter, regroup, or sort away live siblings. The fifth **Outline** tab
 renders every live section and task in canonical DFS order, including
@@ -1625,6 +1649,7 @@ than what would be nicer.
 | `migrate checklists` | ✅ | `{migrated_ids, skipped_ids}` |
 | `migrate cancelled-checklist-items` | ✅ | `{migrated_ids, skipped_ids}` |
 | `move` | ✅ | `{touched: [task]}`; `--before`, `--root` or `--store-revision` adds `placement: {…}` |
+| `order` | ✅ | `{view, task_ids, changed}` |
 | `delete` | ✅ | `{deleted: [task]}` (pre-delete headlines) |
 | `recur` | ✅ | setting: `{touched: [task], next}`; reading: the preview payload; `--explain`: the engine payload |
 | `lead` | ✅ | setting: `{touched: [task]}`; reading: the window preview payload; `--explain`: the `/lead/explain` payload |
@@ -1986,13 +2011,14 @@ no fuzzy refs (a transport difference per design rule 7). See
 | `import apply <file> --token T` | | ✅ | Write a previewed proposal in one journal step, so one `undo` restores both files byte for byte. Refuses when the file, the options, the day or the library changed since the preview. `--select`, `--duplicates`, `--completed` and `--ancestors` choose what is written; a chosen item brings its unchosen parents as open containers unless `--ancestors flat`, and importing such a parent later fills its container in, keeping what was set on it since. After an `undo` the same token applies again. |
 | `repair [--dry-run] [--json]` | `fix` | ✅ | Converge a store `check` refuses, in **one pass, one write**. It is the only command that can: every mutation validates the whole file, so the per-record repairs the code already documents cannot land while a second instance of the same defect is present, and the store is readable but unwritable (see Converging a wedged store below). Repairs, across `tasks.jsonl` **and** `archive.jsonl`: a record with no `id` (one is minted, from a pool spanning both files); an unknown key inside `scheduled_time`/`deadline_time` (dropped, the repair `Format::NESTED_FORWARD_COMPAT` documents). Anything else is a **blocker**: the pass refuses with exit 1, reports every blocker with `check`'s own wording, and writes nothing — it never leaves a partially repaired file. A file with an unparseable line or invalid UTF-8 always refuses, since writing would delete the line this build could not read. `--dry-run` reports the same plan and writes nothing. Never touches `updated` (see below). Journaled as a **repair** step, so `undo` faithfully restores the malformed bytes. `--json`: `{action, ok, status, dry_run, written, fixes: [{file, line, kind, message, id?}], blockers: [{file, line, message}]}`; a refusal is the standard error envelope with `error` = `unrepairable` or `unsupported_schema_version`. |
 | `history [--json]` | | ✅ | Peek at the shared journal without moving it: the label the next `undo` would revert and the next `redo` would replay (`nothing to undo` / `null` when a direction is empty), plus the `store_revision` both were read at. `--json` → `{undo, redo, store_revision}`, the same document as `GET /api/v1/history`. A label is the journal's plan: a store edited out-of-band after the journal's tip still shows one, and the step itself then refuses. |
+| `order <view> <ref>... \| --clear [--store-revision REV] [--json]` | | ✅ | Set or clear a view's own task order, kept in each task's `ranks` without moving anything in the file. One undoable write that re-ranks as few tasks as it can. See A view's own order. HTTP: `POST`/`DELETE /api/v1/views/{view}/order`. |
 | `undo [--store-revision REV] [--json]` | | ✅ | Revert the last mutation via the on-disk journal (`internal/journal`, under `$XDG_STATE_HOME/tasks/journal/`), shared with the TUI and across CLI runs. Refuses (exit 1) if `tasks.jsonl` changed out-of-band since that edit — resolve with `git diff` / `git checkout -- tasks.jsonl`. `--store-revision REV` pins the step to the revision `tasks history` reported, refusing (`reason: stale_store_revision`, nothing written) when any write landed since — the precondition `POST /api/v1/history/undo` requires; an empty value is a usage error. `--json` emits `{action: "undo", label, store_revision}` naming the mutation it reverted and the revision it left, or an `empty`/`conflict` error object. |
 | `redo [--store-revision REV] [--json]` | | ✅ | Replay the last undone mutation; same shared journal, conflict guard, and `--store-revision` pin as `undo`, including the `{action: "redo", label, store_revision}` result and its `empty`/`conflict` error objects. |
 | `-p [--provider N] [--model N] "prompt"` | | ✅ | Natural-language request via a headless LLM agent (Claude CLI by default, or any configured harness). Leading `--provider`/`--model` override the config default for one run; see [LLM agent settings](#llm-agent-settings). Deliberately has no `--json` — see the opt-out in Structured output (`--json`) coverage. |
 | `config [--json]` | | ✅ | Print resolved file paths, `urgent_days`, `max_depth`, theme/colors, effective `timezone`, `time_format`, `delegation_modes`, tzdb version, fallback warning, prompt facts, and each setting's source. |
 | `install-merge-driver [DATA_REPO] [--json]` | | ✅ | Verify both JSONL paths select `merge=tasksjsonl`, then idempotently configure Git with the absolute installed executable. Defaults to the configured task-data repository, else the current Git repository. |
 | `version [--json]` | `--version` | ✅ | Print the executable version and optional commit metadata without resolving task data. `--json`: `{name, version, commit, reads_since}`, where `reads_since` is the oldest Tasks release that reads everything this engine writes (ADR 0020; the API's `/meta` carries the same value). |
-| `help [--json]` | `-h`, `--help` | ✅ | Grouped command reference. Also printed (to stderr, exit 1) on an unknown/absent command. `--json` emits the dispatch registry with command names, aliases, JSON and schema gate support, reasons for exceptions, and optional `usage` (currently on `move`). |
+| `help [--json]` | `-h`, `--help` | ✅ | Grouped command reference. Also printed (to stderr, exit 1) on an unknown/absent command. `--json` emits the dispatch registry with command names, aliases, JSON and schema gate support, reasons for exceptions, and optional `usage` (currently on `move` and `order`). |
 
 Ideas beyond this spec live in `docs/ideas.md`.
 

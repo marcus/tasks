@@ -43,7 +43,7 @@ One record per line. Records serialize with a fixed key order (nil/empty fields
 are omitted), so a single field change is a one-line diff:
 
 ```
-type id parent role state priority title tags scheduled scheduled_time deadline deadline_time recur recur_anchor lead lead_skip delegation chain flow flow_origin weather_hold closed rejected archived archived_parent links checklist body
+type id parent role state priority title tags scheduled scheduled_time deadline deadline_time recur recur_anchor lead lead_skip delegation chain flow flow_origin weather_hold closed rejected archived archived_parent links checklist ranks body
 ```
 
 ```json
@@ -143,6 +143,15 @@ type id parent role state priority title tags scheduled scheduled_time deadline 
   warnings and kept on write. `tasks migrate checklists` moves legacy
   `- [ ]`/`- [x]` body lines here (clients run it once per device); after
   that the body is only prose.
+- **`ranks`** — optional object giving the task its own place in views that
+  are ordered apart from the file ([ADR 0019](adr/0019-list-order.md)), such
+  as a client's Today or a saved list: a view key (1–100 of `a-z0-9:-`, e.g.
+  `"today"` or `"smart:<uuid>"`) maps to a rank of 1–64 base-62 digits
+  (`0-9A-Za-z`, not ending in `0`) that sorts bytewise. Written sorted by
+  view, absent when empty, never on a section. Set it with `tasks order` or
+  `POST /api/v1/views/{view}/order`, never by hand; file order is unchanged.
+  Merges and sync combine it view by view, and a view two devices both moved
+  takes the newer side's rank without a conflict.
 - **`body`** — free-text notes as a single `\n`-joined string; omitted when
   empty. Notes, links, and context live here. A task brought in by `tasks
   import` starts with `Imported [YYYY-MM-DD] from <format> (source <id>).`,

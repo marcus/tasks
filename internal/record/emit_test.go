@@ -401,3 +401,20 @@ func parseOne(t *testing.T, line string) Record {
 	}
 	return result.Records[0]
 }
+
+// ADR 0019: ranks sit between checklist and body, sorted by view; an empty
+// object is absent, and an invalid value is kept as it was for check to name.
+func TestDumpRecordCanonicalizesRanks(t *testing.T) {
+	cases := []struct{ input, want string }{
+		{`{"body":"b","ranks":{"today":"V","anytime":"F"},"checklist":[{"title":"x"}],"type":"task","title":"T"}`,
+			`{"type":"task","title":"T","checklist":[{"title":"x"}],"ranks":{"anytime":"F","today":"V"},"body":"b"}`},
+		{`{"type":"task","title":"T","ranks":{}}`, `{"type":"task","title":"T"}`},
+		{`{"type":"task","title":"T","ranks":{"Today":"V","a":"b"}}`, `{"type":"task","title":"T","ranks":{"Today":"V","a":"b"}}`},
+	}
+	for _, testCase := range cases {
+		got, err := DumpRecord(parseOne(t, testCase.input))
+		if err != nil || got != testCase.want {
+			t.Fatalf("DumpRecord(%s) = %q, %v; want %q", testCase.input, got, err, testCase.want)
+		}
+	}
+}

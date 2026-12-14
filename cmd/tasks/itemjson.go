@@ -7,6 +7,7 @@ import (
 
 	"github.com/marcus/tasks/internal/jsonout"
 	"github.com/marcus/tasks/internal/lead"
+	"github.com/marcus/tasks/internal/ranks"
 	"github.com/marcus/tasks/internal/record"
 	"github.com/marcus/tasks/internal/recur"
 	"github.com/marcus/tasks/internal/store"
@@ -135,6 +136,12 @@ func writeItemJSONWith(w *jsonout.Writer, queries *taskquery.Queries, item store
 		w.EndArray()
 	} else {
 		w.Raw(item.Checklist)
+	}
+	// The task's own place in views ordered apart from the file (ADR 0019),
+	// present only when it has one.
+	if encoded := ranks.Encode(item.Ranks); encoded != nil {
+		w.Key(ranks.Field)
+		w.Raw(encoded)
 	}
 	if extra != nil {
 		extra(w)

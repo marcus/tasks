@@ -139,6 +139,16 @@ func TestStdio(t *testing.T) {
 	if stale.ETag != updated.ETag || !bytes.Contains(stale.Body, []byte(`"code":"stale_revision"`)) {
 		t.Fatalf("lost conflict detail: %s", stale.Body)
 	}
+	// A view's own order (ADR 0019) travels over frames like any write, and a
+	// cleared order leaves the task's revision as it was.
+	const order = "/api/v1/views/smart:00000000-0000-4000-8000-000000000000/order"
+	ordered := send(`{"method":"POST","path":"`+order+`","body":{"task_ids":["00000001"]}}`, 200)
+	if !bytes.Contains(ordered.Body, []byte(`"changed":true`)) || !bytes.Contains(ordered.Body, []byte(`"task_ids":["00000001"]`)) {
+		t.Fatalf("view order over stdio: %s", ordered.Body)
+	}
+	if cleared := send(`{"method":"DELETE","path":"`+order+`"}`, 200); !bytes.Contains(cleared.Body, []byte(`"changed":true`)) {
+		t.Fatalf("view order clear over stdio: %s", cleared.Body)
+	}
 	send(poll, 200)
 	deleted := send(fmt.Sprintf(`{"method":"DELETE","path":"%s","if_match":%q}`, task, updated.ETag), 204)
 	if string(deleted.Body) != "null" {
