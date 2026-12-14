@@ -456,6 +456,14 @@ func (s *Server) dispatch(request *http.Request, requestID string) (response, er
 			if method == http.MethodPost {
 				return s.moveProject(request, id, requestID)
 			}
+		case "/place":
+			if method == http.MethodPost {
+				return s.placeProject(request, id, requestID)
+			}
+		case "/place_all":
+			if method == http.MethodPost {
+				return s.placeAllInArea(request, id, requestID)
+			}
 		case "/complete":
 			if method == http.MethodPost {
 				return s.completeProject(request, id, requestID)
@@ -495,7 +503,7 @@ var (
 	// The briefing has its own route for the same reason work_ref does: an
 	// owner correcting instructions should not have to restate the delegation.
 	delegationNotePath = regexp.MustCompile(`^/api/v1/tasks/([^/]+)/delegation_note$`)
-	projectPath        = regexp.MustCompile(`^/api/v1/projects/([^/]+?)(/complete|/drop|/reopen|/archive|/move)?$`)
+	projectPath        = regexp.MustCompile(`^/api/v1/projects/([^/]+?)(/complete|/drop|/reopen|/archive|/move|/place|/place_all)?$`)
 )
 
 func validTaskID(value string) (string, error) {
@@ -556,6 +564,12 @@ func routeName(path string) string {
 	if moveRoute.MatchString(path) {
 		return "/api/v1/projects/{id}/move"
 	}
+	if placeRoute.MatchString(path) {
+		return "/api/v1/projects/{id}/place"
+	}
+	if placeAllRoute.MatchString(path) {
+		return "/api/v1/projects/{id}/place_all"
+	}
 	if projectRoute.MatchString(path) {
 		return "/api/v1/projects/{id}"
 	}
@@ -572,6 +586,8 @@ var (
 	reopenRoute   = regexp.MustCompile(`^/api/v1/projects/[^/]+/reopen$`)
 	archiveRoute  = regexp.MustCompile(`^/api/v1/projects/[^/]+/archive$`)
 	moveRoute     = regexp.MustCompile(`^/api/v1/projects/[^/]+/move$`)
+	placeRoute    = regexp.MustCompile(`^/api/v1/projects/[^/]+/place$`)
+	placeAllRoute = regexp.MustCompile(`^/api/v1/projects/[^/]+/place_all$`)
 	projectRoute  = regexp.MustCompile(`^/api/v1/projects/[^/]+$`)
 )
 

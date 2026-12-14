@@ -13,7 +13,7 @@ import (
 	"github.com/marcus/tasks/internal/temporal"
 )
 
-const projectUsage = "usage: tasks project <create|show|complete|drop|reopen|archive|rename|move|remove> <title|ref> [...]"
+const projectUsage = "usage: tasks project <create|show|complete|drop|reopen|archive|rename|move|place|remove> <title|ref> [...]"
 
 // projectSubcommands is CliCommands.subcommands_of("project"): every accepted
 // sub-verb spelling mapped to its canonical command.
@@ -30,6 +30,7 @@ var projectSubcommands = map[string]string{
 	"archive": "project archive",
 	"rename":  "project rename",
 	"move":    "project move",
+	"place":   "project place",
 	"remove":  "project remove", "rm": "project remove",
 }
 
@@ -62,6 +63,8 @@ func (s *surfaceContext) project(args []string) int {
 		return s.projectReopen(rest)
 	case "project move":
 		return s.projectMove(rest)
+	case "project place":
+		return s.projectPlace(rest)
 	case "project remove":
 		return s.projectRemove(rest)
 	default:
@@ -72,13 +75,20 @@ func (s *surfaceContext) project(args []string) int {
 // projectCreate creates a new empty project section under the top-level
 // "Projects" root, bootstrapping that root when it is absent.
 func (s *surfaceContext) projectCreate(args []string) int {
-	flags, rest, err := takeFlags(args, "--dry-run", "--json", "--area")
+	areaRef, remaining, inArea, status := takeFlagValue(args, "--in-area")
+	if status != 0 {
+		return status
+	}
+	flags, rest, err := takeFlags(remaining, "--dry-run", "--json", "--area")
 	if err != nil {
 		return abort(err.Error())
 	}
 	title := joinPositional(rest)
 	if title == "" {
-		return abort("usage: tasks project create <title> [--area]")
+		return abort("usage: tasks project create <title> [--area | --in-area <area>]")
+	}
+	if inArea && flags["--area"] {
+		return abort("--area creates a new area and --in-area creates a project inside one; give one of them")
 	}
 	if status := s.refuseUnsupportedSchema(args, "project create"); status != 0 {
 		return status
@@ -87,24 +97,38 @@ func (s *surfaceContext) projectCreate(args []string) int {
 	if flags["--area"] {
 		kind = "area"
 	}
+	area := taskquery.ProjectView{}
+	if inArea {
+		area, status = s.resolveArea(args, "project create", areaRef)
+		if status != 0 {
+			return status
+		}
+	}
 	if flags["--dry-run"] {
+		if inArea {
+			out(`would create project "` + title + `" in area "` + area.Title + `"`)
+			return 0
+		}
 		out(`would create ` + kind + ` "` + title + `"`)
 		return 0
 	}
 
-	// Both kinds go through the application, which checks the title against
+	// Every kind goes through the application, which checks the title against
 	// every project and area, as HTTP does.
 	app, _, status := s.projectApplication()
 	if status != 0 {
 		return status
 	}
 	var result store.MutationResult
-	if flags["--area"] {
+	switch {
+	case inArea:
+		result = app.CreateProjectInArea(title, area.ID, nil).MutationResult
+	case flags["--area"]:
 		result = app.CreateArea(title, nil).MutationResult
-	} else {
+	default:
 		result = app.CreateProject(title, nil).MutationResult
 	}
-	if result.Status == store.MutationInvalid {
+	if result.Status == store.MutationInvalid || result.Status == store.MutationConflict {
 		fmt.Fprintln(os.Stderr, defaultText(result.FirstError(), "invalid project title"))
 		return result.ExitCode()
 	}
@@ -114,6 +138,20 @@ func (s *surfaceContext) projectCreate(args []string) int {
 	}
 	return s.emitProject(args, result.Summary.CreatedID, flags["--json"],
 		`created "`+title+`"`)
+}
+
+// resolveArea resolves an area <ref> among the projects and areas, and refuses
+// anything that is not an area.
+func (s *surfaceContext) resolveArea(args []string, action, ref string) (taskquery.ProjectView, int) {
+	view, status := s.resolveProject(args, action, ref)
+	if status != 0 {
+		return view, status
+	}
+	if view.Kind != "area" {
+		return taskquery.ProjectView{}, projectRefFailed(args, action, "not_an_area",
+			`"`+view.Title+`" is a `+view.Kind+`, not an area`, nil)
+	}
+	return view, 0
 }
 
 // projectShow renders one project's rollup.
@@ -170,17 +208,16 @@ func (s *surfaceContext) projectRename(args []string) int {
 		return 0
 	}
 
-	writer := s.writeStore()
-	touched, found := writer.RenameSection(view.ID, title)
-	result := store.MutationResult{Status: store.MutationOK, TouchedIDs: []string{touched}}
-	if !found {
-		result = rollbackResult(writer, store.MutationNotFound)
-	}
-	if status := mutationResultFailed(result, args, "project rename",
-		"failed to rename project"); status != 0 {
+	app, _, status := s.projectApplication()
+	if status != 0 {
 		return status
 	}
-	return s.emitProject(args, touched, flags["--json"],
+	outcome := app.RenameProject(view.ID, title, nil)
+	if status := mutationResultFailed(outcome.MutationResult, args, "project rename",
+		defaultText(outcome.FirstError(), "failed to rename project")); status != 0 {
+		return status
+	}
+	return s.emitProject(args, view.ID, flags["--json"],
 		`renamed "`+view.Title+`" → "`+title+`"`)
 }
 
@@ -360,6 +397,13 @@ func (s *surfaceContext) projectArchive(args []string) int {
 		return status
 	}
 
+	app, _, status := s.projectApplication()
+	if status != 0 {
+		return status
+	}
+	if refusal := app.ArchiveBlocked(view.ID, nil); refusal != "" {
+		return abort(refusal)
+	}
 	blocking := view.OpenCount + view.HeldCount
 	if blocking > 0 && !flags["--force"] {
 		held := ""
@@ -376,23 +420,17 @@ func (s *surfaceContext) projectArchive(args []string) int {
 		return 0
 	}
 
-	today, status := s.today()
-	if status != 0 {
+	outcome := app.ArchiveProject(view.ID, nil)
+	if outcome.Status == store.MutationConflict {
+		// An undecided proposal, or an area still holding projects: refused
+		// with --force too.
+		return abort(defaultText(outcome.FirstError(), "the project can't be archived"))
+	}
+	if status := mutationResultFailed(outcome.MutationResult, args, "project archive",
+		defaultText(outcome.FirstError(), "failed to archive project")); status != 0 {
 		return status
 	}
-	writer := s.writeStore()
-	moved, proposed, found := writer.ArchiveProject(view.ID, today)
-	if proposed {
-		return abort("decide proposed tasks before archiving the project")
-	}
-	result := store.MutationResult{Status: store.MutationOK, TouchedIDs: moved}
-	if !found {
-		result = rollbackResult(writer, store.MutationNotFound)
-	}
-	if status := mutationResultFailed(result, args, "project archive",
-		"failed to archive project"); status != 0 {
-		return status
-	}
+	moved := outcome.TouchedIDs
 
 	if flags["--json"] {
 		w := jsonWriter()
@@ -521,6 +559,13 @@ func (s *surfaceContext) resolveProject(args []string, action, ref string) (task
 // Projects heading resolve too, so a move or removal naming one is refused
 // for what it is instead of matching a longer title such as "Projects for fall".
 func (s *surfaceContext) resolveProjectRef(args []string, action, ref string, structural bool) (taskquery.ProjectView, int) {
+	return s.resolveProjectAmong(args, action, ref, structural, nil)
+}
+
+// resolveProjectAmong is resolveProjectRef with extra candidates beyond the
+// projects, areas and saved lists.
+func (s *surfaceContext) resolveProjectAmong(args []string, action, ref string, structural bool,
+	extra func(*taskquery.Queries) []taskquery.ProjectView) (taskquery.ProjectView, int) {
 	if strings.TrimSpace(ref) == "" {
 		return taskquery.ProjectView{}, abort("missing <ref>")
 	}
@@ -543,6 +588,17 @@ func (s *surfaceContext) resolveProjectRef(args []string, action, ref string, st
 		}
 	}
 
+	if extra != nil {
+		seen := map[string]bool{}
+		for _, view := range views {
+			seen[view.ID] = true
+		}
+		for _, view := range extra(queries) {
+			if !seen[view.ID] {
+				views = append(views, view)
+			}
+		}
+	}
 	if match := projectLineRef.FindStringSubmatch(strings.TrimSpace(ref)); match != nil {
 		line, _ := strconv.Atoi(match[1])
 		for _, view := range views {
@@ -767,4 +823,154 @@ func (s *surfaceContext) sectionRefusalText(args []string, action, id, verb stri
 		return ""
 	}
 	return taskquery.SectionActionRefusal(role, verb)
+}
+
+// projectPlace puts a project inside an area or back under the Projects
+// heading, marking it as a project. A plain list directly inside an area may
+// be named too, which turns it into a project in one step; --all-in does that
+// for every plain list of one area.
+func (s *surfaceContext) projectPlace(args []string) int {
+	usage := "usage: tasks project place <ref> --area <area> | --no-area\n       tasks project place --all-in <area> [--dry-run]"
+	areaRef, remaining, toArea, status := takeFlagValue(args, "--area")
+	if status != 0 {
+		return status
+	}
+	allRef, remaining, allIn, status := takeFlagValue(remaining, "--all-in")
+	if status != 0 {
+		return status
+	}
+	flags, rest, err := takeFlags(remaining, "--dry-run", "--json", "--no-area")
+	if err != nil {
+		return abort(err.Error())
+	}
+	if status := s.refuseUnsupportedSchema(args, "project place"); status != 0 {
+		return status
+	}
+	if allIn {
+		if len(rest) != 0 || toArea || flags["--no-area"] {
+			return abort(usage)
+		}
+		return s.projectPlaceAll(args, allRef, flags["--dry-run"], flags["--json"])
+	}
+	if len(rest) != 1 || toArea == flags["--no-area"] {
+		return abort(usage)
+	}
+	view, status := s.resolveProjectAmong(args, "project place", rest[0], false, plainAreaLists)
+	if status != 0 {
+		return status
+	}
+	destination, where := "", "under Projects"
+	if toArea {
+		area, status := s.resolveArea(args, "project place", areaRef)
+		if status != 0 {
+			return status
+		}
+		destination, where = area.ID, `in area "`+area.Title+`"`
+	}
+	if flags["--dry-run"] {
+		out(`would place "` + view.Title + `" ` + where)
+		return 0
+	}
+	app, _, status := s.projectApplication()
+	if status != 0 {
+		return status
+	}
+	outcome := app.PlaceProject(view.ID, destination, nil)
+	if outcome.Status == store.MutationNoChange {
+		return s.emitProject(args, view.ID, flags["--json"], `"`+view.Title+`" is already a project `+where)
+	}
+	if outcome.Status == store.MutationInvalid || outcome.Status == store.MutationConflict {
+		fmt.Fprintln(os.Stderr, defaultText(outcome.FirstError(), "the project can't be placed there"))
+		return outcome.ExitCode()
+	}
+	if status := mutationResultFailed(outcome.MutationResult, args, "project place",
+		defaultText(outcome.FirstError(), "failed to place project")); status != 0 {
+		return status
+	}
+	return s.emitProject(args, view.ID, flags["--json"], `placed "`+view.Title+`" `+where)
+}
+
+// projectPlaceAll marks every plain list directly inside one area as a project.
+func (s *surfaceContext) projectPlaceAll(args []string, areaRef string, dryRun, asJSON bool) int {
+	area, status := s.resolveArea(args, "project place", areaRef)
+	if status != 0 {
+		return status
+	}
+	app, _, status := s.projectApplication()
+	if status != 0 {
+		return status
+	}
+	outcome := app.PlaceAllInArea(area.ID, dryRun, nil)
+	if outcome.Status == store.MutationInvalid || outcome.Status == store.MutationConflict {
+		fmt.Fprintln(os.Stderr, defaultText(outcome.FirstError(), "the lists can't be placed"))
+		return outcome.ExitCode()
+	}
+	if outcome.Status != store.MutationNoChange {
+		if status := mutationResultFailed(outcome.MutationResult, args, "project place",
+			defaultText(outcome.FirstError(), "failed to place the lists")); status != 0 {
+			return status
+		}
+	}
+	ids := outcome.TouchedIDs
+	if ids == nil {
+		ids = []string{}
+	}
+	queries, status := s.readQueries(args, "project place")
+	if status != 0 {
+		return status
+	}
+	if asJSON {
+		w := jsonWriter()
+		w.BeginObject()
+		w.KeyStr("area_id", area.ID)
+		w.KeyBool("dry_run", dryRun)
+		w.Key("placed")
+		w.BeginArray()
+		for _, id := range ids {
+			view, _ := queries.SectionView(id)
+			w.BeginObject()
+			w.KeyStr("id", id)
+			w.KeyStr("title", view.Title)
+			w.EndObject()
+		}
+		w.EndArray()
+		w.EndObject()
+		if err := w.Err(); err != nil {
+			return abort(err.Error())
+		}
+		out(w.String())
+		return 0
+	}
+	verb := "placed"
+	if dryRun {
+		verb = "would place"
+	}
+	if len(ids) == 0 {
+		out(`no plain lists in "` + area.Title + `" to place`)
+		return 0
+	}
+	out(fmt.Sprintf(`%s %s in "%s" as projects:`, verb, pluralize(len(ids), "list"), area.Title))
+	for _, id := range ids {
+		view, _ := queries.SectionView(id)
+		out("  " + view.Title)
+	}
+	return 0
+}
+
+// plainAreaLists is every plain list directly inside an area: what `project
+// place` may name besides projects.
+func plainAreaLists(queries *taskquery.Queries) []taskquery.ProjectView {
+	records := queries.Snapshot().LiveRecords()
+	views := []taskquery.ProjectView{}
+	for _, section := range queries.Sections() {
+		if kind, _ := queries.SectionKind(section.ID); kind != taskquery.SectionArea {
+			continue
+		}
+		for _, list := range store.PlainListsInArea(records, section.ID) {
+			if view, found := queries.SectionView(list.String("id")); found {
+				views = append(views, view)
+			}
+		}
+	}
+	return views
 }

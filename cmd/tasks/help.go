@@ -212,15 +212,22 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"Projects (a project/area is a rolled-up section):" + "\n" +
 	"  projects  pj             list projects & areas (see Read above)" + "\n" +
 	"  project create \"title\"   new empty project under the \"Projects\" root" + "\n" +
-	"                           (--area: a new top-level area instead)" + "\n" +
+	"                           (--area: a new top-level area instead;" + "\n" +
+	"                           --in-area <area>: a project inside that area)" + "\n" +
 	"  project show <ref>       one project/area in full" + "\n" +
 	"  project complete <ref>   close tasks + stamp project DONE (aka done)" + "\n" +
 	"  project drop <ref>       cancel tasks + stamp project CANCELLED (aka cancel)" + "\n" +
 	"  project reopen <ref>     clear project stamp; leave tasks closed" + "\n" +
 	"  project archive <ref>    sweep the project's subtree to archive.jsonl" + "\n" +
-	"                           (--force past remaining open tasks)" + "\n" +
+	"                           (--force past remaining open tasks; an area" + "\n" +
+	"                           holding projects is refused, --force too)" + "\n" +
 	"  project rename <ref> \"title\"   retitle the section" + "\n" +
 	"  project move <ref> --before|--after <ref>   reorder among its siblings" + "\n" +
+	"  project place <ref> --area <area> | --no-area" + "\n" +
+	"                           move a project into an area or back under Projects" + "\n" +
+	"                           (a plain list inside an area becomes a project)" + "\n" +
+	"  project place --all-in <area> [--dry-run]" + "\n" +
+	"                           make every plain list of the area a project" + "\n" +
 	"  project remove <ref>     delete an EMPTY project or area (aka rm)" + "\n" +
 	"                           (refs: id · L<line> · title substring · --json/--dry-run)" + "\n" +
 	"" + "\n" +
@@ -316,6 +323,7 @@ var helpCommands = []helpCommand{
 	{name: "checklist", json: true, gate: true},
 	{name: "migrate", json: true, gate: true},
 	{name: "project move", json: true, gate: true},
+	{name: "project place", json: true, gate: true},
 	{name: "project remove", aliases: []string{"project rm"}, json: true, gate: true},
 	{name: "capture", aliases: []string{"add", "c"}, json: true, gate: true},
 	{name: "propose", json: true, gate: true},

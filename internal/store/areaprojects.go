@@ -347,6 +347,17 @@ func archiveRefusal(records []record.Record, index int) string {
 		"); move them out or archive them first"
 }
 
+// SectionArchiveRefusal is archiveRefusal for a section id among records, or "" when
+// the id names no section. Adapters ask it before their open-work policy, so
+// an area holding projects is refused for that reason, never sent to --force.
+func SectionArchiveRefusal(records []record.Record, id string) string {
+	index := sectionIndex(records, id)
+	if index < 0 {
+		return ""
+	}
+	return archiveRefusal(records, index)
+}
+
 // renameRefusal is why a section may not take a title, or "": a title change
 // that would change what the section and its contents are. Only a top-level
 // section's title decides its kind.

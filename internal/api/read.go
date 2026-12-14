@@ -173,7 +173,7 @@ var metaCapabilities = []string{
 	"projects", "undo", "redo", "archive_sweep", "events", "views",
 	"activate", "patch_deltas", "date_parse", "lead_explain", "outline",
 	"link_filter", "archive_fallback", "chains", "flows", "archive_restore", "snapshot",
-	"import",
+	"import", "area_projects",
 }
 
 // metaDigest is the short digest of the /meta document and the build that

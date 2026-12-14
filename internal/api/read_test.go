@@ -138,6 +138,9 @@ func TestAdvertisedCapabilitiesAreReallyRouted(t *testing.T) {
 	for _, path := range []string{importPreviewPath, importApplyPath} {
 		assertError(t, h.json("POST", path, "{}", origin), 422, "validation_failed")
 	}
+	// The area project routes reach their own body validation.
+	assertError(t, h.json("POST", "/api/v1/projects/dddd0001/place", "{}", origin), 400, "malformed_request")
+	assertError(t, h.json("POST", "/api/v1/projects/dddd0001/place_all", `{"dry_run":1}`, origin), 422, "validation_failed")
 
 	// Every flag the server publishes is one this test proves routed above; a
 	// new flag without a probe here fails rather than passing unexamined.
@@ -145,7 +148,7 @@ func TestAdvertisedCapabilitiesAreReallyRouted(t *testing.T) {
 		"undo": true, "redo": true, "archive_sweep": true, "events": true, "projects": true,
 		"views": true, "outline": true, "date_parse": true, "lead_explain": true,
 		"activate": true, "patch_deltas": true, "link_filter": true, "archive_fallback": true, "chains": true, "flows": true, "archive_restore": true, "snapshot": true,
-		"import": true,
+		"import": true, "area_projects": true,
 	}
 	for capability, value := range capabilities {
 		if value == true && !proven[capability] {

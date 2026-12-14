@@ -891,14 +891,30 @@ func (s *Server) createProject(request *http.Request, requestID string) (respons
 	if err != nil {
 		return response{}, err
 	}
+	areaID := ""
+	if body.has("area_id") && !body.isNull("area_id") {
+		text, isText := body.text("area_id")
+		if !isText {
+			return response{}, validationError(reason("area_id", "must be an area id or null"))
+		}
+		if areaID, err = validTaskID(text); err != nil {
+			return response{}, validationError(reason("area_id", "must be an area id or null"))
+		}
+		if kind == "area" {
+			return response{}, validationError(reason("area_id", "an area is top-level; area_id is for a project"))
+		}
+	}
 	operation, err := s.projectOperation(request, requestID)
 	if err != nil {
 		return response{}, err
 	}
 	var outcome application.Outcome
-	if kind == "area" {
+	switch {
+	case areaID != "":
+		outcome = s.options.App.CreateProjectInArea(title, areaID, operation)
+	case kind == "area":
 		outcome = s.options.App.CreateArea(title, operation)
-	} else {
+	default:
 		outcome = s.options.App.CreateProject(title, operation)
 	}
 	if err := s.projectMutationFailure(outcome, ""); err != nil {
@@ -1083,6 +1099,12 @@ func (s *Server) archiveProject(request *http.Request, id, requestID string) (re
 	if err != nil {
 		return response{}, err
 	}
+	if refusal := s.options.App.ArchiveBlocked(id, operation); refusal != "" {
+		return response{}, errorWith(409, "conflict", refusal).withDetails(pairDetails(
+			detailPair{Key: "id", Value: id},
+			detailPair{Key: "kind", Value: view.Kind},
+		))
+	}
 	openCount, heldCount := view.OpenCount, view.HeldCount
 	if openCount+heldCount > 0 && !*force {
 		return response{}, errorWith(409, "conflict",
@@ -1130,8 +1152,9 @@ func projectTitle(body *jsonObject) (string, error) {
 }
 
 // createProjectFields adds the kind a new section is: a project under the
-// Projects heading, or a top-level area.
-var createProjectFields = []string{"title", "kind"}
+// Projects heading, or a top-level area; and area_id, an open area a new
+// project is created inside.
+var createProjectFields = []string{"title", "kind", "area_id"}
 
 func projectTitleFrom(body *jsonObject, fields []string) (string, error) {
 	if err := rejectUnknownFields(body, fields); err != nil {
@@ -1602,4 +1625,113 @@ func (s *Server) moveProject(request *http.Request, id, requestID string) (respo
 	}
 	// An unchanged move wrote nothing, so a fresh read describes it exactly.
 	return s.projectAfterMutation(id, operation, func() taskquery.ProjectView { return taskquery.ProjectView{ID: id} })
+}
+
+// placeProject puts a project, or a plain list directly inside an area, at the
+// end of an area ({"area_id": id}) or under the Projects heading
+// ({"area_id": null}). The key is required: an omitted area_id would be a
+// guess between the two.
+func (s *Server) placeProject(request *http.Request, id, requestID string) (response, error) {
+	if _, err := queryParams(request); err != nil {
+		return response{}, err
+	}
+	body, err := jsonBody(request)
+	if err != nil {
+		return response{}, err
+	}
+	if err := rejectUnknownFields(body, []string{"area_id"}); err != nil {
+		return response{}, err
+	}
+	if !body.has("area_id") {
+		return response{}, errorWith(400, "malformed_request",
+			"area_id is required: an area id, or null for the Projects heading.")
+	}
+	areaID := ""
+	if !body.isNull("area_id") {
+		text, isText := body.text("area_id")
+		if !isText {
+			return response{}, validationError(reason("area_id", "must be an area id or null"))
+		}
+		if areaID, err = validTaskID(text); err != nil {
+			return response{}, validationError(reason("area_id", "must be an area id or null"))
+		}
+	}
+	operation, err := s.projectOperation(request, requestID)
+	if err != nil {
+		return response{}, err
+	}
+	if _, err := s.sectionTarget(id, "place", operation); err != nil {
+		return response{}, err
+	}
+	outcome := s.options.App.PlaceProject(id, areaID, operation)
+	if outcome.Status == store.MutationNoChange {
+		return s.projectAfterMutation(id, operation, func() taskquery.ProjectView { return taskquery.ProjectView{ID: id} })
+	}
+	if err := s.projectMutationFailure(outcome, id); err != nil {
+		return response{}, err
+	}
+	if view, revision, found := s.projectFromOutcome(outcome, id); found {
+		return projectResponse(view, revision), nil
+	}
+	return s.projectAfterMutation(id, operation, func() taskquery.ProjectView { return taskquery.ProjectView{ID: id} })
+}
+
+// placeAllInArea marks every plain list directly inside an area as a project
+// in one write. {"dry_run": true} reports the lists without writing. The
+// answer names the area and the placed lists' ids.
+func (s *Server) placeAllInArea(request *http.Request, id, requestID string) (response, error) {
+	if _, err := queryParams(request); err != nil {
+		return response{}, err
+	}
+	body, err := jsonBody(request)
+	if err != nil {
+		return response{}, err
+	}
+	if err := rejectUnknownFields(body, []string{"dry_run"}); err != nil {
+		return response{}, err
+	}
+	dryRun := false
+	if body.has("dry_run") {
+		value, isBool := body.boolean("dry_run")
+		if !isBool {
+			return response{}, validationError(reason("dry_run", "must be true or false"))
+		}
+		dryRun = value
+	}
+	operation, err := s.projectOperation(request, requestID)
+	if err != nil {
+		return response{}, err
+	}
+	outcome := s.options.App.PlaceAllInArea(id, dryRun, operation)
+	if outcome.Status != store.MutationNoChange {
+		if err := s.projectMutationFailure(outcome, id); err != nil {
+			return response{}, err
+		}
+	}
+	revision := outcome.StoreRevision
+	if revision == "" {
+		status := s.options.App.ReadStatusResult(operation)
+		if !status.OK() {
+			return response{}, projectReadFailure(status.Status, firstReadMessage(status.Errors))
+		}
+		revision = status.StoreRevision
+	}
+	placed := outcome.TouchedIDs
+	if placed == nil {
+		placed = []string{}
+	}
+	w := jsonout.New()
+	writeSuccess(w, func(w *jsonout.Writer) {
+		w.BeginObject()
+		w.KeyStr("area_id", id)
+		w.KeyBool("dry_run", dryRun)
+		w.Key("placed_ids")
+		w.Strings(placed)
+		w.EndObject()
+	}, revision)
+	return response{
+		status:  200,
+		headers: map[string]string{"etag": etag(revision)},
+		body:    w.Bytes(),
+	}, nil
 }

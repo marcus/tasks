@@ -83,3 +83,14 @@ func (a *Application) PlaceAllInArea(areaID string, preview bool, operation *Ope
 	}
 	return Outcome{MutationResult: store.MutationResult{Status: store.MutationOK, TouchedIDs: ids}}
 }
+
+// ArchiveBlocked is why a section's archive is refused whatever the force: an
+// area that still holds projects. The store decides it again under its write
+// lock; this read lets an adapter say so before its open-work policy.
+func (a *Application) ArchiveBlocked(id string, operation *OperationContext) string {
+	queries, err := a.Queries(false, operation)
+	if err != nil {
+		return ""
+	}
+	return store.SectionArchiveRefusal(queries.Snapshot().LiveRecords(), id)
+}
