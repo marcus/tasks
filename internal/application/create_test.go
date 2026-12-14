@@ -87,6 +87,30 @@ func TestApplicationAddsHostContextAlongsideExplicitContexts(t *testing.T) {
 	h.assertChecks()
 }
 
+// A proposal is usually someone else's suggestion, so the host context (where
+// the human captures) is not applied unless the caller asks (td-4db4b3).
+func TestApplicationProposalSkipsHostContextUnlessAsked(t *testing.T) {
+	h := newHarness(t, harnessOptions{hostContext: "@home"})
+
+	for _, command := range []CreateCommand{
+		{Title: "Agent idea", State: "PROPOSED", Tags: []string{"@computer"}},
+		{Title: "Asked idea", State: "PROPOSED", HostContext: HostContextApply},
+	} {
+		if result := h.app.CreateTask(command, nil); !result.OK() {
+			t.Fatalf("%s: status = %q errors = %v", command.Title, result.Status, result.Errors)
+		}
+	}
+	for title, want := range map[string][]string{
+		"Agent idea": {"@computer"}, "Asked idea": {"@home"},
+	} {
+		parsed, _ := h.recordFor(title)
+		if !equalStrings(tagsOf(parsed), want) {
+			t.Fatalf("%s: tags = %v, want %v", title, tagsOf(parsed), want)
+		}
+	}
+	h.assertChecks()
+}
+
 // test_application_deduplicates_or_explicitly_suppresses_host_context
 func TestApplicationDeduplicatesOrExplicitlySuppressesHostContext(t *testing.T) {
 	h := newHarness(t, harnessOptions{hostContext: "@home"})
@@ -97,7 +121,7 @@ func TestApplicationDeduplicatesOrExplicitlySuppressesHostContext(t *testing.T) 
 		t.Fatalf("status = %q errors = %v", result.Status, result.Errors)
 	}
 	if result := h.app.CreateTask(CreateCommand{
-		Title: "Work only", Tags: []string{"@work"}, SkipHostContext: true,
+		Title: "Work only", Tags: []string{"@work"}, HostContext: HostContextSkip,
 	}, nil); !result.OK() {
 		t.Fatalf("status = %q errors = %v", result.Status, result.Errors)
 	}

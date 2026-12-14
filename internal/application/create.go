@@ -31,7 +31,7 @@ func (a *Application) PrepareCreateTask(command CreateCommand) CreateCommand {
 	prepared.prepared = true
 	prepared.Links = a.expandFormalLinks(prepared.Links)
 	prepared.Title, prepared.Links = links.LiftTitleURL(prepared.Title, prepared.Links)
-	if prepared.SkipHostContext || a.hostContext == "" {
+	if !prepared.appliesHostContext() || a.hostContext == "" {
 		return prepared
 	}
 	contexts, ordinary := prepared.partitionTags()
@@ -45,6 +45,18 @@ func (a *Application) PrepareCreateTask(command CreateCommand) CreateCommand {
 	}
 	prepared.Tags = append(effective, ordinary...)
 	return prepared
+}
+
+// appliesHostContext is the host-context rule: explicit choices win, and by
+// default a PROPOSED create skips it while every other create takes it.
+func (c CreateCommand) appliesHostContext() bool {
+	switch c.HostContext {
+	case HostContextApply:
+		return true
+	case HostContextSkip:
+		return false
+	}
+	return !strings.EqualFold(strings.TrimSpace(c.State), "PROPOSED")
 }
 
 // expandFormalLinks expands every shorthand entry in place of its token. An

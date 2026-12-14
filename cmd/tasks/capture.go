@@ -217,7 +217,7 @@ func parseCaptureArgs(args []string, proposed bool, context temporal.Context,
 			}
 			command.Links[len(command.Links)-1].Label = value
 		case "--no-host-context":
-			command.SkipHostContext = true
+			command.HostContext = application.HostContextSkip
 		case "--json":
 			flags.json = true
 		case "--due", "--deadline":

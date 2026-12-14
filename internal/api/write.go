@@ -120,13 +120,18 @@ func (s *Server) createCommand(body *jsonObject) (application.CreateCommand, err
 	if value, ok := body.boolean("deferred"); ok {
 		deferred = value
 	}
-	applyHost := true
+	// Absent leaves the shared default (accepted creates take the host
+	// context, proposals do not); a boolean is an explicit choice either way.
+	hostContext := application.HostContextDefault
 	if value, ok := body.boolean("apply_host_context"); ok {
-		applyHost = value
+		hostContext = application.HostContextSkip
+		if value {
+			hostContext = application.HostContextApply
+		}
 	}
 	command := application.CreateCommand{
 		Title: title, Priority: priority, Tags: tags, Deferred: deferred,
-		SkipHostContext: !applyHost,
+		HostContext: hostContext,
 	}
 	if body.has("state") {
 		command.State, _ = body.text("state")

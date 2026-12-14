@@ -433,7 +433,8 @@ than the request asks.
   different context named in the request, overrides a saved default for that one
   request without changing the rule.
 - A configured host context is enforced by `capture` and is additive with
-  explicit contexts. When the user explicitly wants to omit the current
+  explicit contexts. `propose` does not add it: name a context with
+  `--context` when the suggestion has one. When the user explicitly wants to omit the current
   machine's context, pass `--no-host-context`; merely adding another context
   does not suppress it.
 - A more specific saved rule refines a general one when they don't conflict.

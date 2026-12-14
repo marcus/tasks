@@ -8071,11 +8071,12 @@ components:
           items: { type: string }
         apply_host_context:
           type: boolean
-          default: true
           description: |
-            When true or omitted, add the context configured for the API
-            server's host. The host context is additive with `contexts`.
-            Set false to suppress it for this create only.
+            Whether to add the context configured for the API server's host.
+            Omitted means the shared default: an accepted create gets it and a
+            `PROPOSED` create does not, because the host context says where
+            the owner captures. True adds it whatever the state; false
+            suppresses it. The host context is additive with `contexts`.
         deferred:
           type: boolean
           description: Create with an own indefinite On Hold marker. Default false.

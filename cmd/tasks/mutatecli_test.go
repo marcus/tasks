@@ -1241,7 +1241,10 @@ func TestCLICaptureDeduplicatesHostContextBeforeExplicitContextsAndTags(t *testi
 	}
 }
 
-func TestCLIProposeAppliesConfiguredHostContext(t *testing.T) {
+// The host context says where the human captures, not where someone else's
+// suggestion should happen, so a proposal skips it by default (td-4db4b3). An
+// explicit --context still tags, including the host's own.
+func TestCLIProposeSkipsConfiguredHostContext(t *testing.T) {
 	dir := seedStore(t, mutationFixture)
 	result := runCLIWithHostContext(t, dir, "propose", "Host proposal", "--context", "computer", "--tag", "idea")
 	if result.status != 0 || result.stderr != "" {
@@ -1250,7 +1253,26 @@ func TestCLIProposeAppliesConfiguredHostContext(t *testing.T) {
 	if !strings.HasPrefix(result.stdout, "proposed: Host proposal [") || !strings.HasSuffix(result.stdout, "]\n") {
 		t.Fatalf("stdout = %q", result.stdout)
 	}
-	if got, want := recordForTitle(t, dir, "Host proposal")["tags"], []any{"@home", "@computer", "idea"}; !reflect.DeepEqual(got, want) {
+	if got, want := recordForTitle(t, dir, "Host proposal")["tags"], []any{"@computer", "idea"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("tags = %#v, want %#v", got, want)
+	}
+
+	for _, args := range [][]string{
+		{"propose", "Bare proposal"},
+		{"capture", "Captured proposal", "--state", "PROPOSED"},
+	} {
+		if result := runCLIWithHostContext(t, dir, args...); result.status != 0 {
+			t.Fatalf("%v: exit %d, stderr %q", args, result.status, result.stderr)
+		}
+		if tags, ok := recordForTitle(t, dir, args[1])["tags"]; ok {
+			t.Fatalf("%v: tags = %#v, want none", args, tags)
+		}
+	}
+
+	if result := runCLIWithHostContext(t, dir, "propose", "Explicit home", "--context", "home"); result.status != 0 {
+		t.Fatalf("exit %d, stderr %q", result.status, result.stderr)
+	}
+	if got, want := recordForTitle(t, dir, "Explicit home")["tags"], []any{"@home"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("tags = %#v, want %#v", got, want)
 	}
 }

@@ -283,7 +283,8 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"honored) — see docs/cli-spec.md (TUI colors)." + "\n" +
 	"Link shorthands: link.jira = https://acme.atlassian.net/browse/%s in the config" + "\n" +
 	"lets notes say jira:OPS-1234; system.gitlab = gitlab.acme.io names custom hosts." + "\n" +
-	"Host contexts: host_context.my-mac.local = @home adds that context to new tasks." + "\n" +
+	"Host contexts: host_context.my-mac.local = @home adds that context to new tasks" + "\n" +
+	"(not to proposals)." + "\n" +
 	"" + "\n" +
 	"Dates: 2026-07-15 · fri · tomorrow · two weeks · in two weeks · 2d · 2w · 2m · 2y" + "\n" +
 	"       two minutes · in two minutes · two minutes from now (timed; minute precision)" + "\n" +

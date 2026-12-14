@@ -37,6 +37,19 @@ import (
 // `Body` and `Notes` are the two spellings of the initial note: one string with
 // embedded newlines, or an ordered list. Supplying both is refused, so the
 // persisted order is never implicit.
+// HostContextMode is a create's host-context choice. Three values, because
+// "nobody asked" and "explicitly on" mean different things for a proposal.
+type HostContextMode int
+
+const (
+	// HostContextDefault applies the host context to accepted creates only.
+	HostContextDefault HostContextMode = iota
+	// HostContextApply applies it whatever the state.
+	HostContextApply
+	// HostContextSkip never applies it.
+	HostContextSkip
+)
+
 type CreateCommand struct {
 	Title       string
 	Priority    string
@@ -81,12 +94,13 @@ type CreateCommand struct {
 	ScheduledValue *temporal.Value
 	DeadlineValue  *temporal.Value
 
-	// SkipHostContext opts out of the configured host context. Ruby spells this
-	// `apply_host_context: true`, whose default is the interesting value; the
-	// polarity is flipped here so the ZERO VALUE is the default behavior and a
-	// caller building a command with a struct literal gets the host context
-	// without having to know it must ask for it.
-	SkipHostContext bool
+	// HostContext says whether the configured host context joins the task's
+	// contexts. The zero value is the default rule, which depends on the
+	// state: an accepted create gets it, and a PROPOSED one does not, because
+	// the host context names where the HUMAN is capturing and a proposal is
+	// usually someone else's suggestion (td-4db4b3). A caller that knows better
+	// says so with HostContextApply or HostContextSkip.
+	HostContext HostContextMode
 
 	// prepared marks a command PrepareCreateTask already returned, so a second
 	// preparation — a dry-run preview followed by the create — cannot lift a

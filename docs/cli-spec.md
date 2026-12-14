@@ -98,9 +98,12 @@ host_context.work-mbp = @work
 
 Matching against the OS hostname is case-insensitive and tries the full
 hostname before its first DNS label. Values without `@` are normalized. A
-matched context is added to every task created through the CLI, TUI, or API,
-alongside any explicit contexts. `capture --no-host-context` suppresses it for
-one creation. `tasks config` reports the detected hostname, resolved context,
+matched context is added to every accepted task created through the CLI, TUI,
+or API, alongside any explicit contexts. `capture --no-host-context` suppresses
+it for one creation. A PROPOSED task does not get it: the host context says
+where the owner captures, and a proposal is usually someone else's suggestion.
+An explicit `--context` still tags a proposal, and an HTTP create can ask for
+the host context with `apply_host_context: true`. `tasks config` reports the detected hostname, resolved context,
 and matching config key.
 
 Two dotted namespaces configure links (see `links`/`open`):
@@ -1812,7 +1815,7 @@ display text to parse.
 | Command | Alias | Status | Description |
 |---|---|---|---|
 | `capture "text"` | `add`, `c` | ✅ | New accepted INBOX item. `--due` and `--scheduled` accept complete date/time expressions. Each has independent `--due-timezone`/`--scheduled-timezone`, `--due-floating`/`--scheduled-floating`, and `--due-fold`/`--scheduled-fold` modifiers; a modifier without its matching value is rejected. Other flags remain `--priority`, repeatable tags/contexts/notes, `--no-host-context`, state, project/under, recurrence, dry-run, and JSON. `--lead <span>` sets a lead-time window on the new task and needs one of the two dates (`off` is rejected here — a new task has no window to clear); a lead beside BOTH dates is refused. `propose` accepts `--lead` on the same terms. `--recur` takes every input form `recur` does (intervals, natural calendar phrases, canonical grammar — see Recurrence) and stores the canonical value; `off` is rejected here since a new task has no schedule to clear, and a recurring capture with no date is scheduled today so it has something to repeat from. A configured host context is additive with explicit contexts unless suppressed. A capture with either temporal value lands as TODO unless state is explicit. `--link URL` is repeatable and may be followed immediately by `--label TEXT` to label that one link; the links are stored in the order given, validated exactly as `link add` validates them (shorthands expand and become the default label; a non-web or duplicate URL refuses the whole capture before anything is written), and installed in the SAME write and the same undo step as the task. A title whose LAST whitespace-separated word is already a valid `http`/`https` URL lifts that URL into a formal link and keeps the remaining words as the title; trailing sentence punctuation is peeled off the URL by the same rule link extraction uses and stays on the title; a title that is only a URL keeps its title and still gains the link, and a URL already named by `--link` is not lifted twice. Both conveniences — shorthand expansion and title-URL lifting — live in the application layer, so `POST /api/v1/tasks` (`links`, `title`) and TUI captures apply them identically. |
-| `propose "text"` | | ✅ | New inert PROPOSED task for owner review. Shares capture's dates, priority, repeatable tags/contexts/notes, repeatable `--link`/`--label` (same write, same undo, same title-URL lifting), host-context, project/under, dry-run, and JSON behavior, but rejects explicit state and recurrence. Agent-authored proposals should use `--note` for concise rationale/evidence. |
+| `propose "text"` | | ✅ | New inert PROPOSED task for owner review. Shares capture's dates, priority, repeatable tags/contexts/notes, repeatable `--link`/`--label` (same write, same undo, same title-URL lifting), project/under, dry-run, and JSON behavior, but rejects explicit state and recurrence. Unlike `capture`, it does not add the configured host context; an explicit `--context` still tags (`--no-host-context` is accepted and has nothing left to suppress). Agent-authored proposals should use `--note` for concise rationale/evidence. |
 
 ## Update (all take `<ref>`, all support `--dry-run` and `--json`)
 

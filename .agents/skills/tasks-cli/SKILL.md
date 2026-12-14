@@ -404,7 +404,8 @@ a bare URL, capture lifts it into a formal link and keeps the remaining words as
 the title (trailing sentence punctuation stays on the title, not in the URL).
 
 When `tasks config` reports a `host_context`, every capture adds it alongside
-explicit contexts. Use `--no-host-context` only when the user explicitly wants
+explicit contexts. `propose` does not: the host context says where the owner
+captures, so pass `--context` when a proposal needs one. Use `--no-host-context` only when the user explicitly wants
 that one task to omit the current machine's context.
 
 Nesting is capped at `max_depth` (default 4; `tasks config` shows it). `capture

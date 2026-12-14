@@ -108,6 +108,22 @@ func TestCreateAddsConfiguredHostContextAndSupportsExplicitOptOut(t *testing.T) 
 	assertError(t, invalid, 422, "validation_failed")
 }
 
+// A proposal skips the host context unless the request asks for it (td-4db4b3),
+// the same default the CLI applies, because both reach one application rule.
+func TestCreateProposalSkipsHostContextUnlessAsked(t *testing.T) {
+	h := newHarnessWith(t, fixtureOrg, fixtureArchive, "@home")
+
+	plain := h.json("POST", "/api/v1/tasks",
+		`{"title":"API suggestion","state":"PROPOSED","contexts":["@desk"]}`, nil)
+	assertStatus(t, plain, 201)
+	assertStrings(t, stringsOf(plain.data()["contexts"]), []string{"@desk"}, "contexts")
+
+	asked := h.json("POST", "/api/v1/tasks",
+		`{"title":"API suggestion at home","state":"PROPOSED","apply_host_context":true}`, nil)
+	assertStatus(t, asked, 201)
+	assertStrings(t, stringsOf(asked.data()["contexts"]), []string{"@home"}, "contexts")
+}
+
 func TestCreateRefusesAnUnresolvableParent(t *testing.T) {
 	h := newHarness(t)
 	answered := h.json("POST", "/api/v1/tasks", `{"title":"Orphan","parent_id":"deadbeef"}`, nil)
