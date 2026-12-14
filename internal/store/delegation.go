@@ -497,7 +497,18 @@ func (s *Store) planDelegate(target *record.Record, request DelegationRequest) d
 	kind := request.Kind
 	mode := strings.TrimSpace(request.Mode)
 	assignee := strings.TrimSpace(request.Assignee)
-	if message := delegateInputErrorWith(kind, mode, assignee, s.Modes()); message != "" {
+	agent := strings.TrimSpace(request.Agent)
+	// The agent this delegation WILL name: the one stated, or, when none was,
+	// the reservation a same-kind restatement keeps. Whether a mode may be
+	// left out depends on it.
+	effectiveAgent := agent
+	if !request.SetAgent {
+		effectiveAgent = ""
+		if current := delegationMarker(*target); current != nil && current["kind"] == kind {
+			effectiveAgent = current["agent"]
+		}
+	}
+	if message := delegateInputErrorWith(kind, mode, assignee, effectiveAgent, s.Modes()); message != "" {
 		return delegationPlan{status: MutationInvalid, errors: []string{message}}
 	}
 	// The note is validated BEFORE eligibility and before the marker is built, so
@@ -509,7 +520,6 @@ func (s *Store) planDelegate(target *record.Record, request DelegationRequest) d
 			return delegationPlan{status: MutationInvalid, errors: problems[:1]}
 		}
 	}
-	agent := strings.TrimSpace(request.Agent)
 	if request.SetAgent && agent != "" {
 		if kind != "agent" {
 			return delegationPlan{status: MutationInvalid,
@@ -579,7 +589,8 @@ func (s *Store) planDelegate(target *record.Record, request DelegationRequest) d
 	target.Set(DelegationField, orderedDelegation(candidate, nil))
 	label := "delegate " + mode + ": " + target.String("title")
 	if retainedAgent != "" {
-		label = "delegate " + mode + " → " + retainedAgent + ": " + target.String("title")
+		label = strings.Join(strings.Fields("delegate "+mode), " ") + " → " + retainedAgent + ": " +
+			target.String("title")
 	}
 	if kind == "human" {
 		label = "delegate → " + assignee + ": " + target.String("title")
@@ -650,7 +661,10 @@ func delegationIneligible(target *record.Record, verb string) *delegationPlan {
 // delegateInputErrorWith validates the caller's input against the vocabulary
 // the store was given. There is no vocabulary-free spelling on purpose: a
 // refusal has to quote the set that was actually enforced.
-func delegateInputErrorWith(kind, mode, assignee string, modes record.ModeVocabulary) string {
+//
+// agent is the named agent the delegation will carry. A mode is optional for a
+// named agent, which then decides how far to go, and required for the pool.
+func delegateInputErrorWith(kind, mode, assignee, agent string, modes record.ModeVocabulary) string {
 	modes = record.Modes(modes)
 	if !contains(DelegationKinds, kind) {
 		return "delegation kind " + rubyInspectText(kind) + " must be " + strings.Join(DelegationKinds, " or ")
@@ -668,7 +682,13 @@ func delegateInputErrorWith(kind, mode, assignee string, modes record.ModeVocabu
 		}
 		return ""
 	}
-	if !modes.Valid(mode) {
+	switch {
+	case mode == "" && agent != "":
+		// Left to the named agent.
+	case mode == "":
+		return "an agent-pool delegation needs a mode, one of " + modes.Quoted() +
+			"; name an agent (--agent) to leave the mode to it"
+	case !modes.Valid(mode):
 		return "mode " + rubyInspectText(mode) + " must be one of " + modes.Quoted()
 	}
 	if assignee != "" {

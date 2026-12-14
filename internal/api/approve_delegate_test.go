@@ -93,3 +93,24 @@ func TestNamedAgentOverHTTP(t *testing.T) {
 		t.Fatalf("target = %v", first)
 	}
 }
+
+// Over HTTP a named agent needs no mode, on the delegate route and inside an
+// approval; the pool still does.
+func TestModelessNamedAgentOverHTTP(t *testing.T) {
+	h := newBatchHarness(t)
+	delegated := h.json("POST", "/api/v1/tasks/"+batchAccepted+"/delegate", `{"agent":"clara"}`,
+		h.withIfMatch(h.etagOf(batchAccepted)))
+	assertStatus(t, delegated, 200)
+	if marker, _ := delegated.data()["delegation"].(map[string]any); marker["agent"] != "clara" || marker["mode"] != nil {
+		t.Fatalf("delegation = %v", marker)
+	}
+	approved := h.json("POST", "/api/v1/tasks/"+batchDentist+"/approve", `{"delegate":{"agent":"clara"}}`,
+		h.withIfMatch(h.etagOf(batchDentist)))
+	assertStatus(t, approved, 200)
+	pool := h.json("POST", "/api/v1/tasks/"+batchInk+"/approve", `{"delegate":{}}`,
+		h.withIfMatch(h.etagOf(batchInk)))
+	assertError(t, pool, 422, "validation_failed")
+	if !strings.Contains(pool.message(), "an agent-pool delegation needs a mode") {
+		t.Fatalf("message = %q", pool.message())
+	}
+}

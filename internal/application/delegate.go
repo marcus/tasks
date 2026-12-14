@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/marcus/tasks/internal/record"
 	"github.com/marcus/tasks/internal/store"
 )
 
@@ -90,11 +91,7 @@ func (a *Application) runDelegation(command DelegationCommand, operation *Operat
 		if marker := a.markerOf(command.ID); marker != nil && marker["kind"] == "agent" {
 			current = marker["mode"]
 		}
-		mode, refusal := a.agentModeFor(command.Kind, command.Mode, command.normalizedAgent(), command.SetAgent, current)
-		if refusal != nil {
-			return a.refuse(command, *refusal)
-		}
-		command.Mode = mode
+		command.Mode = PoolMode(command.Kind, command.Mode, command.normalizedAgent(), command.SetAgent, current)
 	}
 	// An optimistic-concurrency guard the store cannot enforce must not be
 	// accepted and dropped. Checking it HERE — read the revision, compare, then
@@ -254,7 +251,7 @@ func (a *Application) delegateStateFollowUp(command DelegationCommand, previous 
 			return Outcome{}
 		}
 		target = "TODO"
-		label = "agent-ready (" + command.Mode + "): " + item.Title
+		label = "agent-ready" + record.DelegationModeLabel(command.Mode) + ": " + item.Title
 	}
 	return a.patchField(command.ID, store.FieldState, target, label, coalesceKey, operation)
 }

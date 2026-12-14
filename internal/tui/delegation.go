@@ -495,9 +495,13 @@ func delegationLabel(marker map[string]string, state string) string {
 		}
 		return "delegated → " + marker["assignee"] + suffix
 	case store.DelegationReady:
-		return "agent-ready (" + marker["mode"] + ")"
+		label := "agent-ready" + record.DelegationModeLabel(marker["mode"])
+		if agent := marker["agent"]; agent != "" {
+			label += " for " + agent
+		}
+		return label
 	case store.DelegationClaimed:
-		return "claimed by " + marker["assignee"] + " (" + marker["mode"] + ")"
+		return "claimed by " + marker["assignee"] + record.DelegationModeLabel(marker["mode"])
 	}
 	return "delegated"
 }

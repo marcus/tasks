@@ -179,25 +179,15 @@ func (s *surfaceContext) delegate(args []string) int {
 	if to != "" {
 		kind, assignee = "human", to
 	}
-	// A named agent with no mode takes the mode last used with that agent.
-	// The application owns that default, so every surface defaults alike.
+	// A named agent may be sent no mode: it then decides how far to go. The
+	// pool needs one, so moving a reservation back to it with no mode keeps
+	// the task's current agent mode.
 	if hasAgent {
-		app, _, status := s.projectApplication()
-		if status != 0 {
-			return status
-		}
 		current := ""
 		if marker := delegationFields(item.Delegation); marker != nil && marker["kind"] == "agent" {
 			current = marker["mode"]
 		}
-		resolved, refusal := app.AgentMode(kind, mode, agent, current)
-		if refusal != nil {
-			if refusal.Status == store.MutationInvalid {
-				return abort(refusal.FirstError())
-			}
-			return mutationResultFailed(refusal.MutationResult, args, "delegate", "failed to delegate")
-		}
-		mode = resolved
+		mode = application.PoolMode(kind, mode, agent, true, current)
 	}
 
 	// The marker this write will REPLACE, read before the write. Whether an
@@ -287,7 +277,7 @@ func (s *surfaceContext) delegateStateFollowUp(writer *store.Store, item store.I
 			return false
 		}
 		target = "TODO"
-		label = "agent-ready (" + mode + "): " + current.Title
+		label = "agent-ready" + record.DelegationModeLabel(mode) + ": " + current.Title
 	}
 
 	today, status := s.today()
@@ -498,7 +488,8 @@ func (s *surfaceContext) printDelegationHeadlineChanged(result store.MutationRes
 	if stateChanged {
 		marker := delegationFields(item.Delegation)
 		if marker != nil && marker["status"] == "ready" {
-			headline = "agent-ready (" + marker["mode"] + ") → " + item.State + ": " + item.Title
+			headline = "agent-ready" + record.DelegationModeLabel(marker["mode"]) + agentSuffix(marker) +
+				" → " + item.State + ": " + item.Title
 		}
 	}
 	out(headline)
@@ -510,6 +501,14 @@ func (s *surfaceContext) printDelegationHeadlineChanged(result store.MutationRes
 // neighbouring edit.
 func (s *surfaceContext) delegationCoalesceKey(action string) string {
 	return "delegation-" + action + "-" + s.mintDelegationKey()
+}
+
+// agentSuffix names the agent a ready delegation is reserved for: " for clara".
+func agentSuffix(marker map[string]string) string {
+	if agent := marker["agent"]; agent != "" {
+		return " for " + agent
+	}
+	return ""
 }
 
 func defaultText(value, fallback string) string {

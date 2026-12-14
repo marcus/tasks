@@ -10,6 +10,7 @@ import (
 	"github.com/marcus/tasks/internal/determinism"
 	"github.com/marcus/tasks/internal/lead"
 	"github.com/marcus/tasks/internal/query"
+	"github.com/marcus/tasks/internal/record"
 	"github.com/marcus/tasks/internal/recur"
 	"github.com/marcus/tasks/internal/store"
 	"github.com/marcus/tasks/internal/taskquery"
@@ -650,10 +651,9 @@ func delegationHeadline(queries *taskquery.Queries, item store.Item) string {
 		}
 		return fmt.Sprintf("delegated → %s (%s): %s", marker["assignee"], item.State, item.Title)
 	case "ready":
-		if agent := marker["agent"]; agent != "" {
-			return fmt.Sprintf("agent-ready (%s) for %s: %s", marker["mode"], agent, item.Title)
-		}
-		return fmt.Sprintf("agent-ready (%s): %s", marker["mode"], item.Title)
+		// A named agent sent no mode decides how far to go, so the row says
+		// only whom it waits for: `agent-ready for clara: …`.
+		return "agent-ready" + record.DelegationModeLabel(marker["mode"]) + agentSuffix(marker) + ": " + item.Title
 	case "claimed":
 		return fmt.Sprintf("claimed by %s: %s", marker["assignee"], item.Title)
 	default:

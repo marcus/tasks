@@ -118,7 +118,7 @@ func (s *Store) delegationIntentError(d *ProposalDelegation, action string, comp
 		return refuse("a completed task cannot be delegated")
 	}
 	request := d.request("")
-	if message := delegateInputErrorWith(request.Kind, request.Mode, request.Assignee, s.Modes()); message != "" {
+	if message := delegateInputErrorWith(request.Kind, request.Mode, request.Assignee, request.Agent, s.Modes()); message != "" {
 		return refuse(message)
 	}
 	if request.Note != "" {
@@ -211,7 +211,7 @@ func delegationTargetLabel(d *ProposalDelegation) string {
 	if name == "" {
 		name = "agent pool"
 	}
-	return name + " (" + mode + ")"
+	return name + record.DelegationModeLabel(mode)
 }
 
 func (s *Store) decideProposal(id, action string, notes []string,

@@ -186,10 +186,7 @@ func (a *Application) DecideProposal(decision ProposalDecision, operation *Opera
 		if len(decision.Notes) > 0 {
 			return invalid("notes are only allowed when rejecting a proposal")
 		}
-		delegation, refusal := a.proposalDelegation(*decision.Delegate)
-		if refusal != nil {
-			return *refusal
-		}
+		delegation := a.proposalDelegation(*decision.Delegate)
 		writer, ok := a.store().(ProposalApproveDelegator)
 		if !ok {
 			return unsupported("approve and delegate a proposal")
@@ -208,9 +205,9 @@ func (a *Application) DecideProposal(decision ProposalDecision, operation *Opera
 
 // proposalDelegation normalizes an approval's delegation the way the delegate
 // verb normalizes its own inputs: the kind inferred from an assignee, the
-// clearing words for note and agent, and a named agent's mode defaulted. The
-// store then holds it to the delegate verb's rules.
-func (a *Application) proposalDelegation(intent DelegationIntent) (store.ProposalDelegation, *Outcome) {
+// clearing words for note and agent. The store then holds it to the delegate
+// verb's rules, including that only a named agent may be left without a mode.
+func (a *Application) proposalDelegation(intent DelegationIntent) store.ProposalDelegation {
 	kind := strings.TrimSpace(intent.Kind)
 	if kind == "" {
 		kind = "agent"
@@ -220,14 +217,10 @@ func (a *Application) proposalDelegation(intent DelegationIntent) (store.Proposa
 	}
 	note := DelegationCommand{Note: intent.Note}.normalizedNote()
 	agent := normalizeAgentName(intent.Agent)
-	mode, refusal := a.agentMode(kind, intent.Mode, agent, agent != "")
-	if refusal != nil {
-		return store.ProposalDelegation{}, refusal
-	}
 	return store.ProposalDelegation{
-		Kind: kind, Mode: mode, Agent: agent, Assignee: intent.Assignee,
+		Kind: kind, Mode: strings.TrimSpace(intent.Mode), Agent: agent, Assignee: intent.Assignee,
 		Note: note, KeepState: intent.KeepState,
-	}, nil
+	}
 }
 
 // DecideProposals makes one decision about several proposals in a single
@@ -257,10 +250,7 @@ func (a *Application) DecideProposals(batch ProposalBatch, operation *OperationC
 		Items: items, Notes: copyOf(batch.Notes),
 	}
 	if batch.Delegate != nil {
-		delegation, refusal := a.proposalDelegation(*batch.Delegate)
-		if refusal != nil {
-			return *refusal
-		}
+		delegation := a.proposalDelegation(*batch.Delegate)
 		request.Delegate = &delegation
 	}
 	return Outcome{MutationResult: writer.DecideProposals(request, a.today(operation))}

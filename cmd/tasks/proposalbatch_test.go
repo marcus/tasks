@@ -448,6 +448,8 @@ func TestSeveralRefsWriteWhatTheHTTPBatchWrites(t *testing.T) {
 			"--delegate", "refine", "--keep-state"},
 			"approve", map[string]any{"delegate": map[string]any{"assignee": "pat@example.com", "mode": "refine", "keep_state": true}},
 			[]string{"ccee0003", "ccee0004"}},
+		{"approve --agent with no mode", []string{"approve", "ccee0003", "ccee0004", "--agent", "clara"},
+			"approve", map[string]any{"delegate": map[string]any{"agent": "clara"}}, []string{"ccee0003", "ccee0004"}},
 		{"single approve --delegate", []string{"approve", "ccee0002", "--delegate", "implement"},
 			"approve-single", map[string]any{"delegate": map[string]any{"mode": "implement"}}, []string{"ccee0002"}},
 		{"single approve --to", []string{"approve", "ccee0003", "--to", "pat@example.com", "--note", "Call first."},

@@ -7,6 +7,7 @@ import (
 
 	"github.com/marcus/tasks/internal/jsonout"
 	"github.com/marcus/tasks/internal/lead"
+	"github.com/marcus/tasks/internal/record"
 	"github.com/marcus/tasks/internal/recur"
 	"github.com/marcus/tasks/internal/store"
 	"github.com/marcus/tasks/internal/taskquery"
@@ -227,9 +228,9 @@ func delegationSummary(marker map[string]string) string {
 		}
 		return "→ " + marker["assignee"]
 	case "ready":
-		return fmt.Sprintf("agent-ready (%s)", marker["mode"])
+		return "agent-ready" + record.DelegationModeLabel(marker["mode"]) + agentSuffix(marker)
 	case "claimed":
-		return fmt.Sprintf("claimed by %s (%s)", marker["assignee"], marker["mode"])
+		return "claimed by " + marker["assignee"] + record.DelegationModeLabel(marker["mode"])
 	default:
 		return marker["status"]
 	}

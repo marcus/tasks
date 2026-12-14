@@ -72,3 +72,27 @@ func TestStoredAgentRules(t *testing.T) {
 		t.Fatalf("claim by another worker through an old writer: %#v", got)
 	}
 }
+
+// A mode is optional only when a named agent holds the authority: the pool
+// still needs one, and a stated mode is still held to the vocabulary.
+func TestModeIsOptionalOnlyForANamedAgent(t *testing.T) {
+	named := map[string]any{"kind": "agent", "status": "ready", "at": "2026-12-14T18:02:11Z", "agent": "clara"}
+	if got := DelegationErrors(named); len(got) != 0 {
+		t.Fatalf("modeless named agent: %#v", got)
+	}
+	pool := map[string]any{"kind": "agent", "status": "ready", "at": "2026-12-14T18:02:11Z"}
+	if got := DelegationErrors(pool); len(got) != 1 || !strings.HasPrefix(got[0], "delegation.mode") {
+		t.Fatalf("modeless pool: %#v", got)
+	}
+	blank := map[string]any{"kind": "agent", "status": "ready", "at": "2026-12-14T18:02:11Z", "agent": ""}
+	if got := DelegationErrors(blank); len(got) == 0 {
+		t.Fatal("an empty agent must not stand in for a mode")
+	}
+	named["mode"] = "vibes"
+	if got := DelegationErrors(named); len(got) != 1 || !strings.HasPrefix(got[0], "delegation.mode") {
+		t.Fatalf("bad stated mode: %#v", got)
+	}
+	if DelegationModeLabel("") != "" || DelegationModeLabel("refine") != " (refine)" {
+		t.Fatal("mode label")
+	}
+}

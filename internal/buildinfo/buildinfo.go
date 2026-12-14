@@ -16,8 +16,11 @@ var (
 // tolerate), naming the release that will ship the change. Clients such as
 // Daymark show it to say which Tasks a shared library needs. 1.22.0 is the
 // first release that keeps a newer value in a known field (ADR 0020) and reads
-// a yearly repeat on several dates.
-const ReadsSince = "1.22.0"
+// a yearly repeat on several dates. 1.26.0 is the first release that reads an
+// agent delegation with no mode, which a task reserved for a named agent may
+// carry: an older `check` refuses that marker, and with it every write to the
+// library.
+const ReadsSince = "1.26.0"
 
 func init() {
 	info, _ := debug.ReadBuildInfo()

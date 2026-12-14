@@ -112,6 +112,22 @@ func delegationAgentErrors(object map[string]any, value any) []string {
 	return nil
 }
 
+// namedAgent reports a marker reserved for a named agent (a non-empty string;
+// whether it is a valid name is the agent check's question).
+func namedAgent(object map[string]any) bool {
+	name, ok := object["agent"].(string)
+	return ok && name != ""
+}
+
+// DelegationModeLabel is how every surface prints an agent delegation's mode:
+// " (research)", or nothing for a named agent left to decide for itself.
+func DelegationModeLabel(mode string) string {
+	if mode == "" {
+		return ""
+	}
+	return " (" + mode + ")"
+}
+
 // AgentNameLimit bounds a named agent.
 const AgentNameLimit = 64
 
@@ -290,7 +306,12 @@ func delegationKindErrors(object map[string]any, modes ModeVocabulary) []string 
 		return messages
 	case "agent":
 		messages := []string{}
-		messages = append(messages, delegationModeErrors(object, modes)...)
+		// A mode is OPTIONAL when the task is reserved for a named agent: with
+		// none, that agent decides how far to go. The pool always needs one,
+		// because nobody in particular holds the authority otherwise.
+		if _, present := object["mode"]; present || !namedAgent(object) {
+			messages = append(messages, delegationModeErrors(object, modes)...)
+		}
 		switch object["status"] {
 		case "ready":
 			if _, present := object["assignee"]; present {

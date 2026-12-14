@@ -12,9 +12,9 @@ func TestApproveAndDelegateFromTheCLI(t *testing.T) {
 	dir := seedStore(t, batchFixture)
 	before := storeBytes(t, dir)
 
-	refused := runPinned(t, dir, "approve", "ccee0002", "--agent", "clara")
-	if refused.status != 1 || !strings.Contains(refused.stderr, "a mode is required to delegate to clara") {
-		t.Fatalf("no mode, no history: exit %d %q", refused.status, refused.stderr)
+	pool := runPinned(t, dir, "approve", "ccee0002", "--agent", "any")
+	if pool.status != 1 || !strings.Contains(pool.stderr, "an agent-pool delegation needs a mode") {
+		t.Fatalf("pool with no mode: exit %d %q", pool.status, pool.stderr)
 	}
 	if done := runPinned(t, dir, "approve", "ccee0002", "--delegate", "research", "--done"); done.status != 1 ||
 		!strings.Contains(done.stderr, "a completed task cannot be delegated") {
@@ -28,9 +28,10 @@ func TestApproveAndDelegateFromTheCLI(t *testing.T) {
 	if single.status != 0 || single.stdout != "approved → agent-ready (research) for clara: Renew the passport\n" {
 		t.Fatalf("single: exit %d %q %q", single.status, single.stdout, single.stderr)
 	}
-	// clara now has a history, so her mode defaults.
+	// No mode: Clara decides how far to go, and the rows say only whom the
+	// work waits for.
 	batch := runPinned(t, dir, "approve", "ccee0003", "ccee0004", "--agent", "Clara")
-	if batch.status != 0 || batch.stdout != "approved 2 proposals → agent-ready (research) for Clara\n" {
+	if batch.status != 0 || batch.stdout != "approved 2 proposals → agent-ready for Clara\n" {
 		t.Fatalf("batch: exit %d %q %q", batch.status, batch.stdout, batch.stderr)
 	}
 	person := runPinned(t, dir, "approve", "ccee0005", "ccee0006", "--to", "pat@example.com")
@@ -40,7 +41,7 @@ func TestApproveAndDelegateFromTheCLI(t *testing.T) {
 
 	listed := runPinned(t, dir, "list", "--agent-ready", "--agent", "clara")
 	for _, want := range []string{"agent-ready (research) for clara: Renew the passport",
-		"agent-ready (research) for Clara: Book the dentist", "agent-ready (research) for Clara: Order printer ink"} {
+		"agent-ready for Clara: Book the dentist", "agent-ready for Clara: Order printer ink"} {
 		if !strings.Contains(listed.stdout, want) {
 			t.Errorf("list --agent clara missing %q:\n%s", want, listed.stdout)
 		}
@@ -67,7 +68,8 @@ func TestApproveAndDelegateFromTheCLI(t *testing.T) {
 		t.Fatalf("delegation-targets: %q %q", targets.stdout, targets.stderr)
 	}
 
-	// delegate --agent any puts a reservation back in the pool.
+	// delegate --agent any puts a reservation back in the pool; a modeless
+	// one needs a mode stated for that.
 	back := runPinned(t, dir, "delegate", "ccee0004", "research", "--agent", "any")
 	if back.status != 0 || back.stdout != "agent-ready (research): Order printer ink\n" {
 		t.Fatalf("delegate --agent any: exit %d %q %q", back.status, back.stdout, back.stderr)

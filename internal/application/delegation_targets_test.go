@@ -3,7 +3,6 @@ package application
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 
@@ -50,32 +49,34 @@ func TestDelegationTargetsDedupeAndOrder(t *testing.T) {
 	}
 }
 
-// A named agent with no mode takes the mode last used with that agent, even
-// one that dropped out of the twelve shown; with no history it is refused.
-func TestNamedAgentModeDefaultsToTheLastOneUsed(t *testing.T) {
+// A named agent may be sent no mode, and then decides how far to go. The pool
+// still needs one. Moving a reservation back to the pool with no mode keeps
+// the task's current agent mode, since the pool cannot do without one.
+func TestNamedAgentMayHaveNoMode(t *testing.T) {
 	h := newHarness(t, harnessOptions{})
 	outcome := h.app.DelegateTask(DelegationCommand{
 		ID: fixGarden, Kind: "agent", AgentName: "clara", SetAgent: true,
 	}, nil)
-	if outcome.OK() || !strings.Contains(outcome.FirstError(), "a mode is required to delegate to clara") {
-		t.Fatalf("no history = %q %v", outcome.Status, outcome.Errors)
+	if !outcome.OK() || outcome.Delegation.Delegation["mode"] != "" || outcome.Delegation.Delegation["agent"] != "clara" {
+		t.Fatalf("modeless named agent = %q %v %+v", outcome.Status, outcome.Errors, outcome.Delegation)
+	}
+	pool := h.app.DelegateTask(DelegationCommand{ID: fixPR, Kind: "agent", AgentName: "any", SetAgent: true}, nil)
+	if pool.OK() || !strings.Contains(pool.FirstError(), "an agent-pool delegation needs a mode") {
+		t.Fatalf("modeless pool = %q %v", pool.Status, pool.Errors)
+	}
+	// The garden task has no mode, so it cannot go back to the pool without one.
+	back := h.app.DelegateTask(DelegationCommand{ID: fixGarden, Kind: "agent", AgentName: "none", SetAgent: true}, nil)
+	if back.OK() {
+		t.Fatal("a modeless reservation went back to the pool with no mode")
 	}
 	if outcome := h.app.DelegateTask(DelegationCommand{
-		ID: fixGarden, Kind: "agent", Mode: "refine", AgentName: "clara", SetAgent: true,
+		ID: fixPlants, Kind: "agent", Mode: "refine", AgentName: "wren", SetAgent: true,
 	}, nil); !outcome.OK() {
 		t.Fatalf("delegate = %q %v", outcome.Status, outcome.Errors)
 	}
-	outcome = h.app.DelegateTask(DelegationCommand{
-		ID: fixPlants, Kind: "agent", AgentName: "Clara", SetAgent: true,
-	}, nil)
-	if !outcome.OK() || outcome.Delegation.Delegation["mode"] != "refine" {
-		t.Fatalf("defaulted = %q %v %+v", outcome.Status, outcome.Errors, outcome.Delegation)
-	}
-	// The pool spelling is not a named agent, so nothing is defaulted.
-	if outcome := h.app.DelegateTask(DelegationCommand{
-		ID: fixPR, Kind: "agent", AgentName: "any", SetAgent: true,
-	}, nil); outcome.OK() {
-		t.Fatal("a pool delegation with no mode must be refused")
+	back = h.app.DelegateTask(DelegationCommand{ID: fixPlants, Kind: "agent", AgentName: "any", SetAgent: true}, nil)
+	if !back.OK() || back.Delegation.Delegation["mode"] != "refine" || back.Delegation.Delegation["agent"] != "" {
+		t.Fatalf("back to the pool = %q %v %+v", back.Status, back.Errors, back.Delegation)
 	}
 	h.assertChecks()
 }
@@ -118,23 +119,5 @@ func TestApproveAndDelegateRefusesNotes(t *testing.T) {
 	}
 	if h.read() != before {
 		t.Fatal("a refusal wrote")
-	}
-}
-
-// A history that cannot be read is the store being unavailable, not an agent
-// with no history.
-func TestAgentModeReportsAnUnreadableStore(t *testing.T) {
-	h := newHarness(t, harnessOptions{})
-	if err := os.Remove(h.org); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(h.org, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	outcome := h.app.DelegateTask(DelegationCommand{
-		ID: fixGarden, Kind: "agent", AgentName: "clara", SetAgent: true,
-	}, nil)
-	if outcome.Status == store.MutationInvalid || strings.Contains(outcome.FirstError(), "a mode is required") {
-		t.Fatalf("unreadable store read as no history: %q %v", outcome.Status, outcome.Errors)
 	}
 }

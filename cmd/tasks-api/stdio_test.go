@@ -219,8 +219,9 @@ func TestStdio(t *testing.T) {
 	}
 
 	// Approve and delegate is the same batch frame with a `delegate` member:
-	// both proposals land in TODO reserved for clara, in one undo step.
-	delegated := send(fmt.Sprintf(`{"method":"POST","path":%q,"body":{"action":"approve","delegate":{"mode":"research","agent":"clara"},"items":[{"id":%q,"revision":%q},{"id":%q,"revision":%q}]}}`,
+	// both proposals land in TODO reserved for clara, with no mode (clara
+	// decides how far to go), in one undo step.
+	delegated := send(fmt.Sprintf(`{"method":"POST","path":%q,"body":{"action":"approve","delegate":{"agent":"clara"},"items":[{"id":%q,"revision":%q},{"id":%q,"revision":%q}]}}`,
 		decisions, firstID, firstRevision, secondID, secondRevision), 200)
 	if !bytes.Contains(delegated.Body, []byte(`"state":"TODO"`)) || !bytes.Contains(delegated.Body, []byte(`"agent":"clara"`)) {
 		t.Fatalf("approve and delegate over stdio: %s", delegated.Body)

@@ -239,3 +239,47 @@ func TestRecurrenceRollCarriesTheNamedAgent(t *testing.T) {
 		t.Fatalf("the roll lost the reservation: %s", stored)
 	}
 }
+
+// A named agent may be sent no mode; it then decides how far to go. The pool
+// may not, and the refusal says how to leave the mode to an agent.
+func TestNamedAgentMayBeSentNoMode(t *testing.T) {
+	store, _ := writerFixture(t, proposalBatchFixture)
+	result := store.DecideProposals(ProposalBatch{Action: ProposalApprove, Items: batchItems("ccee0002", "ccee0003"),
+		Delegate: &ProposalDelegation{Kind: "agent", Agent: "clara"}}, sweepDay)
+	if result.Status != MutationOK {
+		t.Fatalf("modeless approve = %q %v", result.Status, result.Errors)
+	}
+	if line := delegatedLine(t, store, "ccee0002"); !strings.Contains(line,
+		`"delegation":{"kind":"agent","status":"ready","at":"2026-03-14T15:09:26Z","agent":"clara"}`) {
+		t.Fatalf("line = %s", line)
+	}
+	if peek := store.PeekHistory(); *peek.Undo != "approve and delegate 2 proposals → clara" {
+		t.Fatalf("label = %q", *peek.Undo)
+	}
+	if claim := store.Claim("ccee0002", "clara", ""); claim.Status != MutationOK {
+		t.Fatalf("claim of a modeless reservation = %q %v", claim.Status, claim.Errors)
+	}
+
+	pool := store.WriteDelegation(DelegationRequest{ID: "ccee0008", Verb: VerbDelegate, Kind: "agent"})
+	if pool.Status != MutationInvalid || !strings.Contains(pool.FirstError(), "an agent-pool delegation needs a mode") {
+		t.Fatalf("modeless pool = %q %v", pool.Status, pool.Errors)
+	}
+	named := store.WriteDelegation(DelegationRequest{ID: "ccee0008", Verb: VerbDelegate, Kind: "agent",
+		Agent: "wren", SetAgent: true})
+	if named.Status != MutationOK {
+		t.Fatalf("modeless delegate = %q %v", named.Status, named.Errors)
+	}
+	if peek := store.PeekHistory(); *peek.Undo != "delegate → wren: Accepted work" {
+		t.Fatalf("label = %q", *peek.Undo)
+	}
+	// Restating with no agent keeps wren, so the mode may still be left out.
+	if kept := store.WriteDelegation(DelegationRequest{ID: "ccee0008", Verb: VerbDelegate, Kind: "agent",
+		Note: "Take your time.", SetNote: true}); kept.Status != MutationOK {
+		t.Fatalf("restated modeless reservation = %q %v", kept.Status, kept.Errors)
+	}
+	// Clearing the agent with no mode would leave a modeless pool task.
+	if cleared := store.WriteDelegation(DelegationRequest{ID: "ccee0008", Verb: VerbDelegate, Kind: "agent",
+		SetAgent: true}); cleared.Status != MutationInvalid {
+		t.Fatalf("modeless pool by clearing = %q", cleared.Status)
+	}
+}
