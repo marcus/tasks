@@ -7935,9 +7935,10 @@ components:
             Withdrawal rationale, with `action: reject` only. Appended to the
             body of every rejected task, as `POST /tasks/{id}/reject` appends
             it to one. A string may contain newlines; an array is joined with
-            newlines in order. `null`, an empty string, an empty list and a
-            list of empty strings are the same as omitting the member, on
-            either action.
+            newlines in order, exactly as the single route joins them.
+            `null`, an empty string and an empty list are the same as omitting
+            the member. On `approve` a list of empty strings is too; any
+            non-empty note there is refused (`422`).
 
     ProposalDecisionsRefused:
       description: |

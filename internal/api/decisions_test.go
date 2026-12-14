@@ -470,6 +470,17 @@ func TestBatchOfOneMatchesTheSingleRoutes(t *testing.T) {
 				return h.decide(h.batchBody("reject", map[string]any{"notes": []string{"No.", "Not now."}}, batchDentist))
 			},
 			"reject proposal: Book the dentist"},
+		// Empty notes are passed on as sent: the single route joins them into
+		// a blank body line, and so must a batch of one.
+		{"reject with empty notes",
+			func(h *harness) answer {
+				return h.json("POST", "/api/v1/tasks/"+batchDentist+"/reject", `{"notes":["",""]}`,
+					h.withIfMatch(h.etagOf(batchDentist)))
+			},
+			func(h *harness) answer {
+				return h.decide(h.batchBody("reject", map[string]any{"notes": []string{"", ""}}, batchDentist))
+			},
+			"reject proposal: Book the dentist"},
 	}
 	for _, test := range cases {
 		alone, batched := newBatchHarness(t), newBatchHarness(t)
@@ -561,6 +572,10 @@ func TestBatchDecisionValidatesItsBody(t *testing.T) {
 		{"notes on an approval", `{"action":"approve","items":[` + item + `],"notes":"why"}`,
 			"notes", "are only allowed when action is reject"},
 		{"notes that are not text", `{"action":"reject","items":[` + item + `],"notes":[1,2]}`,
+			"notes", "must be text or an ordered list of text"},
+		{"a null note on a reject", `{"action":"reject","items":[` + item + `],"notes":["why",null]}`,
+			"notes", "must be text or an ordered list of text"},
+		{"a null note on an approval", `{"action":"approve","items":[` + item + `],"notes":[null]}`,
 			"notes", "must be text or an ordered list of text"},
 	}
 	for _, test := range cases {

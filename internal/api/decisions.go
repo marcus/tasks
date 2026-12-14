@@ -155,17 +155,16 @@ func proposalBatch(body *jsonObject) (application.ProposalBatch, error) {
 	if err != nil {
 		return none, err
 	}
-	// An empty note is no note, as null and an empty list are, so it is not a
-	// reason to refuse an approval; a reject records none for it either.
-	hasText := false
-	for _, note := range notes {
-		hasText = hasText || note != ""
-	}
-	if !hasText {
+	// An empty note is no note on an approval, as null and an empty list are,
+	// so it is not a reason to refuse one. A reject passes its notes on exactly
+	// as sent, so it writes what the single route and the CLI write for them.
+	if action != store.ProposalReject {
+		for _, note := range notes {
+			if note != "" {
+				return none, validationError(reason("notes", "are only allowed when action is reject"))
+			}
+		}
 		notes = nil
-	}
-	if len(notes) > 0 && action != store.ProposalReject {
-		return none, validationError(reason("notes", "are only allowed when action is reject"))
 	}
 	batch.Notes = notes
 	return batch, nil
