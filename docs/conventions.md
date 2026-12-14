@@ -43,7 +43,7 @@ One record per line. Records serialize with a fixed key order (nil/empty fields
 are omitted), so a single field change is a one-line diff:
 
 ```
-type id parent role state priority title tags scheduled scheduled_time deadline deadline_time recur recur_anchor lead lead_skip delegation chain flow flow_origin weather_hold closed rejected archived archived_parent links checklist ranks body
+type id parent role state priority title tags scheduled scheduled_time deadline deadline_time recur recur_anchor lead lead_skip delegation proposed_by chain flow flow_origin weather_hold closed rejected archived archived_parent links checklist ranks body
 ```
 
 ```json
@@ -135,6 +135,16 @@ type id parent role state priority title tags scheduled scheduled_time deadline 
   HTTP wire.
 - **`delegation`** — optional object naming who holds the next action; absent
   means not delegated. See [Delegation](#delegation).
+- **`proposed_by`**: optional object recording who proposed the task:
+  `{"name":"Wren","kind":"agent"}`. `name` is a display name (trimmed, one
+  line, no control characters, at most 200 characters); `kind` is `agent` or
+  `human`, the delegation vocabulary, and is omitted when unknown. It is set
+  only when a `PROPOSED` task is created (`tasks propose --by`, or
+  `proposed_by` on `POST /api/v1/tasks`) and never edited after. It is
+  provenance, so approve, reject, unreject, archive and restore keep it. Never
+  on a section. Unknown members are `check` warnings and kept on write. An
+  older Tasks treats the whole key as unknown: a warning, kept on write, so
+  `reads_since` does not move. Sync merges it by the ordinary field rule.
 - **`checklist`** — optional ordered array of checklist items
   ([ADR 0018](adr/0018-structured-checklists.md)): an entry
   `{"title": "...", "done": true, "note": "..."}` (`done`, `cancelled` and

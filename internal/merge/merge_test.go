@@ -1280,3 +1280,19 @@ func TestDeleteWinsOverAReorderButNotOverAnEdit(t *testing.T) {
 		t.Fatalf("dropping the notes was read as a reorder: %+v", result.Events)
 	}
 }
+
+// A proposer is write-once provenance, so the ordinary field rule carries it:
+// one side approving and the other retitling both keep it, in canonical order.
+func TestMergeKeepsTheProposerThroughADecisionAndAnEdit(t *testing.T) {
+	proposer := map[string]any{"kind": "agent", "name": "Wren"}
+	base := baseRecords().change("10000003", map[string]any{"state": "PROPOSED", "proposed_by": proposer})
+	ours := base.change("10000003", map[string]any{"state": "INBOX", "updated": homeStamp})
+	theirs := base.change("10000003", map[string]any{"title": "Call PSE today", "updated": workStamp})
+
+	_, result := mergeDocs(t, base, ours, theirs)
+
+	assertValid(t, result.Text)
+	if !strings.Contains(result.Text, `"state":"INBOX","title":"Call PSE today","proposed_by":{"name":"Wren","kind":"agent"}`) {
+		t.Fatalf("merged text lost or reordered the proposer:\n%s", result.Text)
+	}
+}

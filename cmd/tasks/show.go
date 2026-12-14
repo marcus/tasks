@@ -99,6 +99,9 @@ func (s *surfaceContext) show(args []string) int {
 	if hasProject {
 		out("  project:   " + project)
 	}
+	if item.ProposedBy != nil {
+		out("  proposed by: " + item.ProposedBy.Label())
+	}
 	if marker := delegationFields(item.Delegation); marker != nil {
 		// The transition stamp is stored UTC and READ locally: every other
 		// instant on this screen is already projected into the configured zone,

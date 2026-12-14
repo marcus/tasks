@@ -942,3 +942,44 @@ func TestPlacementPinProtectsDestinationOrderWithUnchangedSourceETag(t *testing.
 		}
 	}
 }
+
+// POST /tasks records who proposed a PROPOSED task, the same field the CLI's
+// --by writes, and every read publishes it; PATCH cannot change it.
+func TestCreateProposalRecordsWhoProposedIt(t *testing.T) {
+	h := newHarness(t)
+	created := h.json("POST", "/api/v1/tasks",
+		`{"title":"API idea","state":"PROPOSED","proposed_by":{"name":"Wren","kind":"agent"}}`, nil)
+	assertStatus(t, created, 201)
+	proposer, _ := created.data()["proposed_by"].(map[string]any)
+	if proposer["name"] != "Wren" || proposer["kind"] != "agent" {
+		t.Fatalf("proposed_by = %#v", created.data()["proposed_by"])
+	}
+
+	unknownKind := h.json("POST", "/api/v1/tasks",
+		`{"title":"Unknown kind","state":"PROPOSED","proposed_by":{"name":"Pat","kind":null}}`, nil)
+	assertStatus(t, unknownKind, 201)
+	if proposer, _ := unknownKind.data()["proposed_by"].(map[string]any); proposer["name"] != "Pat" || proposer["kind"] != nil {
+		t.Fatalf("proposed_by = %#v", unknownKind.data()["proposed_by"])
+	}
+
+	plain := h.json("POST", "/api/v1/tasks", `{"title":"No proposer","state":"PROPOSED"}`, nil)
+	assertStatus(t, plain, 201)
+	if value, ok := plain.data()["proposed_by"]; !ok || value != nil {
+		t.Fatalf("absent proposer must be null, got %#v", value)
+	}
+
+	for _, body := range []string{
+		`{"title":"Accepted","proposed_by":{"name":"Wren"}}`,
+		`{"title":"Bad kind","state":"PROPOSED","proposed_by":{"name":"Wren","kind":"robot"}}`,
+		`{"title":"Blank","state":"PROPOSED","proposed_by":{"name":""}}`,
+		`{"title":"Extra","state":"PROPOSED","proposed_by":{"name":"Wren","at":"now"}}`,
+		`{"title":"String","state":"PROPOSED","proposed_by":"Wren"}`,
+	} {
+		assertError(t, h.json("POST", "/api/v1/tasks", body, nil), 422, "validation_failed")
+	}
+
+	id, _ := created.data()["id"].(string)
+	refused := h.json("PATCH", "/api/v1/tasks/"+id, `{"proposed_by":{"name":"Someone else"}}`,
+		h.withIfMatch(created.etag()))
+	assertError(t, refused, 422, "validation_failed")
+}

@@ -548,6 +548,7 @@ paths:
                             label: "acme/app#12"
                             source: "body"
                         agent_ready: false
+                        proposed_by: null
                     meta:
                       store_revision: "s1.6f2a9c0b"
         "400":
@@ -667,6 +668,7 @@ paths:
                       formal_links: []
                       links: []
                       agent_ready: false
+                      proposed_by: null
                     meta:
                       store_revision: "s1.7a1b2c3d"
         "400":
@@ -794,6 +796,7 @@ paths:
                           label: "acme/app#12"
                           source: "body"
                       agent_ready: false
+                      proposed_by: null
                     meta:
                       store_revision: "s1.6f2a9c0b"
         "404":
@@ -1018,6 +1021,7 @@ paths:
                       formal_links: []
                       links: []
                       agent_ready: false
+                      proposed_by: null
                     meta:
                       store_revision: "s1.8b2c3d4e"
                 completed_parent_meta:
@@ -1067,6 +1071,7 @@ paths:
                       links: []
                       delegation: null
                       agent_ready: false
+                      proposed_by: null
                     meta:
                       store_revision: "s1.9c3d4e5f"
                       effects:
@@ -1118,6 +1123,7 @@ paths:
                       links: []
                       delegation: null
                       agent_ready: false
+                      proposed_by: null
                     meta:
                       store_revision: "s1.0d4e5f6a"
                       effects:
@@ -1670,6 +1676,7 @@ paths:
                           descendant_count: 0
                           delegation: null
                           agent_ready: false
+                          proposed_by: null
                           checklist: []
                           formal_links: []
                           links: []
@@ -1713,6 +1720,7 @@ paths:
                           descendant_count: 0
                           delegation: null
                           agent_ready: false
+                          proposed_by: null
                           checklist: []
                           formal_links: []
                           links: []
@@ -1827,6 +1835,7 @@ paths:
                               descendant_count: 0
                               delegation: null
                               agent_ready: false
+                              proposed_by: null
                               checklist: []
                               formal_links: []
                               links: []
@@ -2115,6 +2124,7 @@ paths:
                         status: "ready"
                         at: "2026-07-27T18:02:00Z"
                       agent_ready: true
+                      proposed_by: null
                     meta:
                       store_revision: "s1.6f2a9c0b"
         "400": { $ref: "#/components/responses/MalformedRequest" }
@@ -3816,6 +3826,7 @@ paths:
                           formal_links: []
                           links: []
                           agent_ready: false
+                          proposed_by: null
                       groups:
                         - { block: null, key: "overdue", label: "Overdue", task_ids: [] }
                         - { block: null, key: "today", label: "Today", task_ids: ["3c4d5e6f"] }
@@ -3979,6 +3990,7 @@ paths:
                             links: []
                             delegation: null
                             agent_ready: false
+                            proposed_by: null
                         - kind: "section"
                           id: "cccc0007"
                           parent_id: "cccc0004"
@@ -4045,6 +4057,7 @@ paths:
                             links: []
                             delegation: null
                             agent_ready: false
+                            proposed_by: null
                     meta:
                       store_revision: "s1.6f2a9c0b"
         "400":
@@ -7382,6 +7395,7 @@ components:
         - links
         - delegation
         - agent_ready
+        - proposed_by
       additionalProperties: false
       properties:
         id: { $ref: "#/components/schemas/TaskId" }
@@ -7681,6 +7695,52 @@ components:
             apply: an agent delegation with status `ready` (unclaimed), on a
             live task in an open state (INBOX, TODO, NEXT, WAITING) that is
             currently `available`.
+        proposed_by:
+          readOnly: true
+          description: |
+            Who proposed the task, recorded when a `PROPOSED` task is created
+            and kept through approve, reject, archive and restore. Null when
+            nothing was recorded. Read-only: only `POST /tasks` sets it.
+          oneOf:
+            - { $ref: "#/components/schemas/ProposedBy" }
+            - { type: "null" }
+
+    ProposedBy:
+      type: object
+      description: |
+        Provenance of a proposal. Stored as `proposed_by` in the task record;
+        see docs/conventions.md. `kind` uses the delegation vocabulary and is
+        null when unknown.
+      required: [name, kind]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: |
+            Display name, such as an agent's handle or a person's name. Trimmed,
+            one line, no control characters, at most 200 characters.
+        kind:
+          oneOf:
+            - { type: string, enum: [agent, human] }
+            - { type: "null" }
+
+    ProposedByInput:
+      type: object
+      description: |
+        The `proposed_by` member of a create. Unknown members are refused.
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        kind:
+          oneOf:
+            - { type: string, enum: [agent, human] }
+            - { type: "null" }
 
     DelegationKind:
       type: string
@@ -8081,6 +8141,14 @@ components:
           type: boolean
           description: Create with an own indefinite On Hold marker. Default false.
           default: false
+        proposed_by:
+          description: |
+            Who is proposing this task. Only valid with `state: PROPOSED`;
+            any other state is `422`. The CLI spells it
+            `tasks propose --by NAME --by-kind agent|human`.
+          oneOf:
+            - { $ref: "#/components/schemas/ProposedByInput" }
+            - { type: "null" }
         checklist:
           type: array
           description: The checklist the new task starts with (ADR 0018).

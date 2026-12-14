@@ -75,7 +75,7 @@ holds the store; retry. The leftover `.tasks.jsonl.lock` sidecar is not a lock.
 ```sh
 tasks capture "text"             # new INBOX item (see flags below)
 tasks capture "text" --link <url> --label "thread" # link filed in the same write
-tasks propose "text" --note "why" --link <url> # inert PROPOSED item + its context
+tasks propose "text" --by "<you>" --by-kind agent --note "why" --link <url> # inert PROPOSED item, who proposed it, its context
 tasks approve "<ref>"             # accept PROPOSED → INBOX
 tasks approve "<ref>" --done      # accept AND complete it (one undo step)
 tasks reject "<ref>" [--note "why"] # decline PROPOSED → CANCELLED (+ rationale)
@@ -176,7 +176,9 @@ with `R` and restores the selected one with `a`.
 Use `capture` when the user explicitly asks to add, remember, or track a task.
 You may use `propose` without asking when agent-initiated follow-up is plausibly
 valuable but was not requested. Add concise rationale/evidence with repeatable
-`--note`, do not perform the proposed work, and do not flood the queue. A
+`--note`, do not perform the proposed work, and do not flood the queue. Pass
+`--by "<your name>" --by-kind agent` (or set `TASKS_PROPOSER`) so the owner sees
+who suggested it; `TASKS_WORKER_ID` is the fallback. A
 proposal is not permission to create accepted work, contact anyone, or change
 external state. Never approve your own proposal unless the user explicitly
 asks you to approve that specific proposal.

@@ -108,6 +108,9 @@ func BuildTaskDetails(styler Styler, queries *taskquery.Queries, item store.Item
 		extra = append(extra, detailRow(styler, "available from",
 			temporalValue(styler, queries, value, "scheduled", today)))
 	}
+	if item.ProposedBy != nil {
+		extra = append(extra, detailRow(styler, "proposed by", item.ProposedBy.Label()))
+	}
 	availability := queries.AvailabilityFor(item)
 	if availability.Reason != taskquery.ReasonAvailable {
 		extra = append(extra, detailRow(styler, "availability",

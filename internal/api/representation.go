@@ -366,6 +366,8 @@ func (c *resourceContext) writeTask(w *jsonout.Writer, item store.Item) {
 	w.Key("delegation")
 	writeDelegation(w, item.Delegation)
 	w.KeyBool("agent_ready", c.queries.AgentReady(item))
+	w.Key("proposed_by")
+	w.Raw(record.ProposerJSON(item.ProposedBy))
 	w.EndObject()
 }
 

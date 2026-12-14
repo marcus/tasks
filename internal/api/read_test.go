@@ -308,7 +308,7 @@ func TestTaskRepresentationAndSourceExactLookup(t *testing.T) {
 		"available", "available_at", "body", "checklist", "child_count", "closed", "contexts", "created",
 		"deadline", "deadline_time", "deferred", "delegation", "depth", "descendant_count",
 		"formal_links", "id", "lead", "lead_human", "lead_opens", "lead_opens_at", "links",
-		"parent_id", "priority", "project", "quadrant", "recur_anchor", "recurrence", "recurrence_human", "rejected",
+		"parent_id", "priority", "project", "proposed_by", "quadrant", "recur_anchor", "recurrence", "recurrence_human", "rejected",
 		"revision", "scheduled", "scheduled_time", "section_id", "source", "state", "tags", "title",
 		"updated",
 	}

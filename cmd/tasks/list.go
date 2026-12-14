@@ -249,6 +249,13 @@ func availabilityLabel(queries *taskquery.Queries, item store.Item) string {
 		return dim("  (unavailable" + until + " via " + blockerName(blocker, hasBlocker, availability.BlockerID) + ")")
 	case taskquery.ReasonAncestorOnHold:
 		return dim("  (on hold via " + blockerName(blocker, hasBlocker, availability.BlockerID) + ")")
+	case taskquery.ReasonProposed:
+		// A proposal is unavailable because it awaits review, and who suggested
+		// it is what the reviewer wants to see next to it.
+		if item.ProposedBy != nil {
+			return dim("  (proposed by " + item.ProposedBy.Name + ")")
+		}
+		return dim("  (unavailable)")
 	default:
 		return dim("  (unavailable)")
 	}

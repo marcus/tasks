@@ -10,6 +10,7 @@ import (
 	"github.com/marcus/tasks/internal/application"
 	"github.com/marcus/tasks/internal/lead"
 	"github.com/marcus/tasks/internal/links"
+	"github.com/marcus/tasks/internal/record"
 	"github.com/marcus/tasks/internal/recur"
 	"github.com/marcus/tasks/internal/store"
 	"github.com/marcus/tasks/internal/temporal"
@@ -35,6 +36,13 @@ func (s *surfaceContext) capture(args []string, proposed bool) int {
 	command, flags, status := parseCaptureArgs(args, proposed, context, s.dateOrder(), s.expandFormalLink)
 	if status != 0 {
 		return status
+	}
+	if command.State == "PROPOSED" {
+		proposer, status := resolveProposer(flags, env.Get)
+		if status != 0 {
+			return status
+		}
+		command.ProposedBy = proposer
 	}
 
 	// --under nests below an existing task. The convenience ref is resolved
@@ -114,6 +122,10 @@ type captureFlags struct {
 	json   bool
 	dryRun bool
 	under  string
+	// by and byKind are --by and --by-kind as typed; resolveProposer turns them
+	// (or the environment) into the command's ProposedBy.
+	by, byKind string
+	byGiven    bool
 }
 
 // parseCaptureArgs is cmd_capture's argument scan.
@@ -216,6 +228,18 @@ func parseCaptureArgs(args []string, proposed bool, context temporal.Context,
 				return command, flags, abort("link label must be non-empty trimmed single-line text")
 			}
 			command.Links[len(command.Links)-1].Label = value
+		case "--by":
+			value, ok := need(arg)
+			if !ok {
+				return command, flags, abort("missing value for " + arg)
+			}
+			flags.by, flags.byGiven = value, true
+		case "--by-kind":
+			value, ok := need(arg)
+			if !ok {
+				return command, flags, abort("missing value for " + arg)
+			}
+			flags.byKind = value
 		case "--no-host-context":
 			command.HostContext = application.HostContextSkip
 		case "--json":
@@ -407,6 +431,12 @@ func parseCaptureArgs(args []string, proposed bool, context temporal.Context,
 		return command, flags, abort(fmt.Sprintf("unknown state: %s (want one of %s)",
 			command.State, strings.Join(allStates, ", ")))
 	}
+	if (flags.byGiven || flags.byKind != "") && command.State != "PROPOSED" {
+		return command, flags, abort("--by and --by-kind are only for proposals (use propose, or --state PROPOSED)")
+	}
+	if flags.byKind != "" && !flags.byGiven {
+		return command, flags, abort("--by-kind needs --by")
+	}
 	if command.Recurrence != "" &&
 		(command.State == "DONE" || command.State == "CANCELLED" || command.State == "PROPOSED") {
 		return command, flags, abort("can't set recurrence on a " + command.State + " task")
@@ -433,6 +463,31 @@ func parseCaptureArgs(args []string, proposed bool, context temporal.Context,
 	}
 	command.Tags = append(prefixed, command.Tags...)
 	return command, flags, 0
+}
+
+// resolveProposer picks who a proposal is from: --by/--by-kind, else
+// TASKS_PROPOSER/TASKS_PROPOSER_KIND, else TASKS_WORKER_ID (the agent identity
+// `claim` already reads) as an agent, else nobody. An invalid value from any of
+// them refuses the create: a typo in the environment should not quietly drop
+// the provenance.
+func resolveProposer(flags captureFlags, getenv func(string) string) (*record.Proposer, int) {
+	name, kind, source := flags.by, flags.byKind, "--by"
+	if !flags.byGiven {
+		name, kind, source = getenv("TASKS_PROPOSER"), getenv("TASKS_PROPOSER_KIND"), "TASKS_PROPOSER"
+		if strings.TrimSpace(name) == "" {
+			name, kind, source = getenv("TASKS_WORKER_ID"), record.ProposerAgent, "TASKS_WORKER_ID"
+			if strings.TrimSpace(name) == "" {
+				return nil, 0
+			}
+		}
+		name = strings.TrimSpace(name)
+	}
+	kind = strings.ToLower(strings.TrimSpace(kind))
+	proposer := record.Proposer{Name: name, Kind: kind}
+	if problems := record.ProposerErrors(proposer); len(problems) > 0 {
+		return nil, abort(source + ": " + problems[0])
+	}
+	return &proposer, 0
 }
 
 // leadGateConflictHint is Rule 3's CLI-side wording, shared with `tasks lead`.
@@ -616,9 +671,9 @@ func rubyInspectQuote(value string) string {
 
 // The two usage sentences, byte for byte as tasks spells them: they are
 // stderr contract, and a caller reads them back to correct its own invocation.
-const captureUsageText = `usage: tasks capture "text" [--due d] [--scheduled d] [--priority A|B|C] [--tag t] [--context @x] [--no-host-context] [--state STATE] [--project "Heading" | --under <ref>] [--note "text"] [--link URL [--label TEXT]]`
+const captureUsageText = `usage: tasks capture "text" [--due d] [--scheduled d] [--priority A|B|C] [--tag t] [--context @x] [--no-host-context] [--state STATE [--by NAME [--by-kind agent|human]]] [--project "Heading" | --under <ref>] [--note "text"] [--link URL [--label TEXT]]`
 
-const proposeUsage = `usage: tasks propose "text" [--due d] [--scheduled d] [--lead span] [--priority A|B|C] [--tag t] [--context @x] [--no-host-context] [--project "Heading" | --under <ref>] [--note "rationale"] [--link URL [--label TEXT]]`
+const proposeUsage = `usage: tasks propose "text" [--by NAME [--by-kind agent|human]] [--due d] [--scheduled d] [--lead span] [--priority A|B|C] [--tag t] [--context @x] [--project "Heading" | --under <ref>] [--note "rationale"] [--link URL [--label TEXT]]`
 
 func init() {
 	register("capture", func(s *surfaceContext, args []string) int {

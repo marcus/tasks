@@ -111,7 +111,10 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"                           occurrence, so the window opens before it rather" + "\n" +
 	"                           than in the past" + "\n" +
 	"  propose     \"text\"       inert PROPOSED item for owner review. Capture flags" + "\n" +
-	"                           except --state/--recur; repeat --note for rationale" + "\n" +
+	"                           except --state/--recur; repeat --note for rationale." + "\n" +
+	"                           --by NAME [--by-kind agent|human] records who" + "\n" +
+	"                           proposed it (default: TASKS_PROPOSER, then" + "\n" +
+	"                           TASKS_WORKER_ID as an agent). No host context" + "\n" +
 	"" + "\n" +
 	"Follow-up templates (--json, optional --if-match <task_revision> on writes)" + "\n" +
 	"  flow set <id> --file <path|->   spawn fresh tasks when this task is done" + "\n" +
@@ -333,7 +336,7 @@ var helpCommands = []helpCommand{
 	{name: "project place", json: true, gate: true},
 	{name: "project remove", aliases: []string{"project rm"}, json: true, gate: true},
 	{name: "capture", usage: "tasks capture <text> [--due <date>] [--scheduled <date>] [--recur <schedule>] [--recur-anchor scheduled] [--lead <span>] [--json]", aliases: []string{"add", "c"}, json: true, gate: true},
-	{name: "propose", json: true, gate: true},
+	{name: "propose", usage: "tasks propose <text> [--by <name> [--by-kind agent|human]] [--due <date>] [--scheduled <date>] [--lead <span>] [--note <text>] [--json]", json: true, gate: true},
 	{name: "approve", json: true, gate: true},
 	{name: "reject", json: true, gate: true},
 	{name: "unreject", json: true, gate: true},

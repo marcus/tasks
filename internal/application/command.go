@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/marcus/tasks/internal/links"
+	"github.com/marcus/tasks/internal/record"
 	"github.com/marcus/tasks/internal/store"
 	"github.com/marcus/tasks/internal/temporal"
 )
@@ -102,6 +103,10 @@ type CreateCommand struct {
 	// says so with HostContextApply or HostContextSkip.
 	HostContext HostContextMode
 
+	// ProposedBy records who proposed a PROPOSED create. The store refuses it
+	// on any other state. Nil leaves the field absent.
+	ProposedBy *record.Proposer
+
 	// prepared marks a command PrepareCreateTask already returned, so a second
 	// preparation — a dry-run preview followed by the create — cannot lift a
 	// second trailing URL out of a title the first pass already shortened.
@@ -117,6 +122,10 @@ func (c CreateCommand) clone() CreateCommand {
 	c.Links = append([]links.FormalLink(nil), c.Links...)
 	c.ScheduledValue = copyValue(c.ScheduledValue)
 	c.DeadlineValue = copyValue(c.DeadlineValue)
+	if c.ProposedBy != nil {
+		proposer := *c.ProposedBy
+		c.ProposedBy = &proposer
+	}
 	return c
 }
 

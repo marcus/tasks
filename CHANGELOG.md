@@ -5,6 +5,11 @@
 ### Features
 
 - **Decide several proposals at once.** (#39) `tasks approve` and `tasks reject` take several refs, up to 200. `tasks approve aaaaaaaa bbbbbbbb cccccccc` accepts all three in one change, and one undo puts all three back. Add `--done` to complete them as well, or `--note` to record a reason on every rejected task. If one of them cannot be decided, none is, and the command names each task that stopped it by id and title; with `--json` it prints those ids as data. The API offers the same as `POST /api/v1/proposals/decisions`: send the action and each proposal's revision, and get back every decided task with one store revision. A refusal names every item at fault. `/meta` advertises `capabilities.batch_decisions`, and `tasks-api --stdio` carries the same request.
+- **See who proposed a task.** `tasks propose --by Wren --by-kind agent` records the proposer as `proposed_by`, and `TASKS_PROPOSER` or `TASKS_WORKER_ID` supply it when `--by` is absent. `show` prints "proposed by: Wren (agent)", `list --proposed` rows say "(proposed by Wren)", the TUI details pane has a line for it, and every JSON row and the API task resource carry `proposed_by`. `POST /api/v1/tasks` takes it on a `PROPOSED` create. It stays on the task after approve or reject. Older Tasks releases keep the field and report it as an unknown key in `check`.
+
+### Fixes
+
+- **Proposals no longer take the host context.** An agent's proposal on a machine with `host_context` configured was tagged with that machine's context, such as `@home`, which says where the owner captures and nothing about the suggestion. `propose`, `capture --state PROPOSED` and a `PROPOSED` HTTP create now skip it; `--context` still tags, and HTTP `apply_host_context: true` asks for it.
 
 ## [1.23.0] - 2026-12-14
 

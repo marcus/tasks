@@ -115,6 +115,7 @@ func (a *Application) CreateTask(command CreateCommand, operation *OperationCont
 		Lead:         prepared.Lead,
 		Links:        append([]links.FormalLink(nil), prepared.Links...),
 		Checklist:    append([]checklist.Item(nil), prepared.Checklist...),
+		ProposedBy:   prepared.ProposedBy,
 	}, a.today(operation))}
 }
 

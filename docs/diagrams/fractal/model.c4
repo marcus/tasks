@@ -172,7 +172,7 @@ model {
       metadata { uid 'application' fractalColor '#739886' evidence ['internal/application/application.go', 'docs/adr/0005-application-boundary.md'] }
 
       commands = component 'Typed Commands' {
-        description 'CreateTask, typed patches, changesets, DeleteTask, decisions (one proposal, or a batch as one write and one undo step), delegation, chain and follow-up configuration, archive sweep, targeted restore, bulk import, private sync, projects, areas (create, reorder among siblings, remove when empty), projects inside areas (create in an area, place between areas and the Projects heading, mark the lists of an area), the one-time checklist migration (ADR 0018), and per-view task order (ADR 0019).'
+        description 'CreateTask (host context for accepted creates only; a PROPOSED create carries its proposer), typed patches, changesets, DeleteTask, decisions (one proposal, or a batch as one write and one undo step), delegation, chain and follow-up configuration, archive sweep, targeted restore, bulk import, private sync, projects, areas (create, reorder among siblings, remove when empty), projects inside areas (create in an area, place between areas and the Projects heading, mark the lists of an area), the one-time checklist migration (ADR 0018), and per-view task order (ADR 0019).'
         metadata { uid 'application.commands' fractalColor '#739886' evidence ['internal/application/command.go', 'internal/application/create.go', 'internal/application/mutate.go', 'internal/application/flow.go', 'internal/application/restore.go', 'internal/application/import.go', 'internal/application/sync.go', 'internal/application/delegate.go', 'internal/application/project.go', 'internal/application/areaprojects.go', 'internal/application/vieworder.go'] }
       }
 
@@ -273,13 +273,13 @@ model {
     }
 
     record = component 'Canonical Records' {
-      description 'Order-preserving JSONL parser and canonical emitter: fixed key order, empties omitted, Ruby-compatible escaping, unknown keys kept. Optional recur_anchor follows recur and requires it.'
-      metadata { uid 'store.record' fractalColor '#89A579' evidence ['internal/record/parse.go', 'internal/record/emit.go', 'internal/record/chain.go', 'internal/record/flow.go', 'internal/record/mutate.go', 'docs/conventions.md'] }
+      description 'Order-preserving JSONL parser and canonical emitter: fixed key order, empties omitted, Ruby-compatible escaping, unknown keys kept. Optional recur_anchor follows recur and requires it. proposed_by records who proposed a task, written once at a PROPOSED create and kept as provenance.'
+      metadata { uid 'store.record' fractalColor '#89A579' evidence ['internal/record/parse.go', 'internal/record/emit.go', 'internal/record/chain.go', 'internal/record/flow.go', 'internal/record/mutate.go', 'internal/record/proposedby.go', 'docs/conventions.md'] }
     }
 
     check = component 'Invariant Checker' {
-      description 'Schema-v2 header, 8-hex ids, parent integrity, DFS pre-order, vocabularies, chain membership, follow-up graphs and weather holds. A recur or lead value a newer Tasks wrote is a warning, and the commit path refuses any write that would change it (ADR 0020). Runs before and after every write, on check and in the merge driver.'
-      metadata { uid 'store.check' fractalColor '#89A579' evidence ['internal/check/check.go', 'internal/check/validate.go', 'internal/check/newer.go', 'internal/check/chain.go', 'internal/check/flow.go', 'internal/store/lint.go', 'internal/store/mutation.go'] }
+      description 'Schema-v2 header, 8-hex ids, parent integrity, DFS pre-order, vocabularies, chain membership, follow-up graphs, weather holds and the proposed_by shape. A recur or lead value a newer Tasks wrote is a warning, and the commit path refuses any write that would change it (ADR 0020). Runs before and after every write, on check and in the merge driver.'
+      metadata { uid 'store.check' fractalColor '#89A579' evidence ['internal/check/check.go', 'internal/check/validate.go', 'internal/check/newer.go', 'internal/check/chain.go', 'internal/check/flow.go', 'internal/check/proposedby_test.go', 'internal/store/lint.go', 'internal/store/mutation.go'] }
     }
 
     atomic = component 'Atomic Replace' {

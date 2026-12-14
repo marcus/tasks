@@ -17,7 +17,7 @@ import (
 // source order, so a field a newer writer added survives a write by this one.
 var KeyOrder = []string{
 	"type", "id", "parent", "role", "state", "priority", "title", "tags", "scheduled", "scheduled_time",
-	"deadline", "deadline_time", "recur", "recur_anchor", "lead", "lead_skip", "delegation", "chain", "flow", "flow_origin", "weather_hold",
+	"deadline", "deadline_time", "recur", "recur_anchor", "lead", "lead_skip", "delegation", "proposed_by", "chain", "flow", "flow_origin", "weather_hold",
 	"closed", "rejected", "archived", "archived_parent", "links", "checklist", "ranks", "body", "updated",
 }
 
@@ -212,10 +212,11 @@ var nestedKeyOrder = map[string][]string{
 	"deadline_time":  {"local", "timezone", "fold"},
 	DelegationField:  DelegationKeyOrder,
 	"chain":          {"next_id", "delay_days", "active", "repeating"},
+	ProposedByField:  proposerKnownKeys,
 }
 
 // nestedObject applies Ruby's one-level canonical nested-object rule. Temporal
-// objects discard unknown keys. Delegation and chain retain them after their declared
+// objects discard unknown keys. Delegation, chain and proposed_by retain them after their declared
 // fields in source order. Non-objects pass through for Check to diagnose.
 func nestedObject(key string, raw json.RawMessage) (json.RawMessage, error) {
 	order, recognized := nestedKeyOrder[key]
@@ -243,7 +244,7 @@ func nestedObject(key string, raw json.RawMessage) (json.RawMessage, error) {
 			ordered = append(ordered, fields[index])
 		}
 	}
-	if key == DelegationField || key == "chain" {
+	if key == DelegationField || key == "chain" || key == ProposedByField {
 		for index, field := range fields {
 			if first[field.Key] != index || known[field.Key] || omit(field.Value) {
 				continue

@@ -383,7 +383,7 @@ func TestQuadrantsJSONCarriesTheQuadrantOnTheStandardRow(t *testing.T) {
 `
 	dir := seedStore(t, fixture)
 	result := runCLI(t, dir, "quadrants", "--json")
-	if !strings.Contains(result.stdout, `"delegation":null,"checklist":[],"quadrant":"Q1"}`) {
+	if !strings.Contains(result.stdout, `"delegation":null,"proposed_by":null,"checklist":[],"quadrant":"Q1"}`) {
 		t.Fatalf("quadrant must be the LAST member of the standard row: %s", result.stdout)
 	}
 }

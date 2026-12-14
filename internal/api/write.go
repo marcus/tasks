@@ -8,6 +8,7 @@ import (
 
 	"github.com/marcus/tasks/internal/application"
 	"github.com/marcus/tasks/internal/jsonout"
+	"github.com/marcus/tasks/internal/record"
 	"github.com/marcus/tasks/internal/store"
 	"github.com/marcus/tasks/internal/taskquery"
 	"github.com/marcus/tasks/internal/temporal"
@@ -34,7 +35,7 @@ import (
 var createFields = []string{
 	"title", "priority", "tags", "contexts", "deferred", "scheduled", "scheduled_time",
 	"deadline", "deadline_time", "state", "project", "parent_id", "recurrence", "recur_anchor", "lead",
-	"body", "apply_host_context", "links", "checklist",
+	"body", "apply_host_context", "links", "checklist", "proposed_by",
 }
 
 // patchFields is App::PATCH_FIELDS.
@@ -213,6 +214,13 @@ func (s *Server) createCommand(body *jsonObject) (application.CreateCommand, err
 		}
 		command.Checklist = items
 	}
+	if body.has("proposed_by") && !body.isNull("proposed_by") {
+		proposer, err := proposerInput(body.raw("proposed_by"))
+		if err != nil {
+			return application.CreateCommand{}, err
+		}
+		command.ProposedBy = &proposer
+	}
 	if body.has("body") && !body.isNull("body") {
 		if lines, ok := body.stringList("body"); ok {
 			command.Notes = lines
@@ -222,6 +230,32 @@ func (s *Server) createCommand(body *jsonObject) (application.CreateCommand, err
 		}
 	}
 	return command, nil
+}
+
+// proposerInput reads a create's `proposed_by: {name, kind?}`. A writer names
+// only the members it knows; unknown ones are for a newer engine's records, not
+// for requests, so they are refused rather than stored silently.
+func proposerInput(raw json.RawMessage) (record.Proposer, error) {
+	var object map[string]any
+	if err := json.Unmarshal(raw, &object); err != nil || object == nil {
+		return record.Proposer{}, validationError(reason("proposed_by", "must be an object or null"))
+	}
+	for key := range object {
+		if key != "name" && key != "kind" {
+			return record.Proposer{}, validationError(reason("proposed_by", "has unknown member "+key))
+		}
+	}
+	if kind, present := object["kind"]; present && kind == nil {
+		delete(object, "kind")
+	}
+	if problems := record.ProposedByErrors(object); len(problems) > 0 {
+		return record.Proposer{}, validationError(reason("proposed_by", problems[0]))
+	}
+	proposer := record.Proposer{Name: object["name"].(string)}
+	if kind, ok := object["kind"].(string); ok {
+		proposer.Kind = kind
+	}
+	return proposer, nil
 }
 
 // createTemporalValue builds the complete value behind a create's

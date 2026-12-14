@@ -151,6 +151,10 @@ type CreateCommand struct {
 	Links []links.FormalLink
 	// Checklist is the structured checklist the task starts with (ADR 0018).
 	Checklist []checklist.Item
+	// ProposedBy records who proposed a PROPOSED task. It is refused on any
+	// other state: provenance of a suggestion, not an author field for every
+	// task. Nil leaves the field absent.
+	ProposedBy *record.Proposer
 }
 
 // CreateTask creates one task from a complete typed command in one checked
@@ -217,6 +221,7 @@ type createAttributes struct {
 	lead         string
 	links        []links.FormalLink
 	checklist    []checklist.Item
+	proposedBy   *record.Proposer
 }
 
 // normalizeCreate is Store#normalize_create_task. Every refusal here is one the
@@ -308,6 +313,15 @@ func normalizeCreate(command CreateCommand, today string) (createAttributes, []s
 	if span != "" {
 		errors = append(errors, createLeadErrors(span, scheduled, hasScheduled, deadline, hasDeadline)...)
 	}
+	var proposedBy *record.Proposer
+	if command.ProposedBy != nil {
+		value := *command.ProposedBy
+		proposedBy = &value
+		if !contains(check.ProposedStates, state) {
+			errors = append(errors, "proposed_by is only for a PROPOSED task")
+		}
+		errors = append(errors, record.ProposerErrors(value)...)
+	}
 
 	return createAttributes{
 		title: title, priority: command.Priority, tags: tags, state: state,
@@ -315,8 +329,9 @@ func normalizeCreate(command CreateCommand, today string) (createAttributes, []s
 		scheduled: scheduled, hasScheduled: hasScheduled,
 		deadline: deadline, hasDeadline: hasDeadline,
 		recurrence: recurrence, recurAnchor: command.RecurAnchor, lead: span,
-		links:     append([]links.FormalLink(nil), command.Links...),
-		checklist: append([]checklist.Item(nil), command.Checklist...),
+		links:      append([]links.FormalLink(nil), command.Links...),
+		checklist:  append([]checklist.Item(nil), command.Checklist...),
+		proposedBy: proposedBy,
 	}, errors
 }
 
@@ -465,6 +480,9 @@ func (s *Store) planCreateTask(records []record.Record, attributes createAttribu
 	}
 	if attributes.lead != "" {
 		fresh.SetString("lead", attributes.lead)
+	}
+	if attributes.proposedBy != nil {
+		fresh.Set(record.ProposedByField, record.ProposerRaw(*attributes.proposedBy))
 	}
 	if len(attributes.links) > 0 {
 		raw, err := json.Marshal(attributes.links)

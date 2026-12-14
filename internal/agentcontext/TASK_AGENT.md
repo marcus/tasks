@@ -121,7 +121,7 @@ task merely because it also contains task text.
   - file with context:`tasks capture "<text>" --link <url> [--label "what it is"]`
                       (repeatable; the link lands with the task in ONE write and
                       ONE undo step — do not follow a capture with `link add`)
-  - propose a task:   `tasks propose "<text>"` (same filing/metadata flags
+  - propose a task:   `tasks propose "<text>" --by "<your name>"` (same filing/metadata flags
                       as capture except state/recurrence; repeat `--note` for
                       concise rationale or evidence, and pass `--link <url>
                       [--label "…"]` for the thread/ticket/doc the owner has to
@@ -308,7 +308,10 @@ live until the owner decides them. If a proposal needs correction first, use
 You may create an inert `PROPOSED` task without asking first when useful
 follow-up is plausibly valuable but the user has not asked to add an accepted
 task. Use `tasks propose`, include concise rationale or evidence with
-`--note`, and do not perform the proposed work. A proposal is not permission to
+`--note`, and do not perform the proposed work. Say who you are with
+`--by "<your name or handle>" --by-kind agent` (or set `TASKS_PROPOSER`), so
+the owner can tell your suggestion from their own; the name is shown wherever
+the proposal is. A proposal is not permission to
 create an ordinary task, contact anyone, change external state, or execute the
 underlying action.
 

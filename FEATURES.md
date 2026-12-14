@@ -77,7 +77,9 @@ the human-readable tour of that contract.
 - `--no-host-context` skips the machine’s automatic `@home` / `@work`
   context for one capture.
 - `tasks propose "text"` for inert follow-up the owner has not asked
-  for. Same filing flags minus state and recurrence.
+  for. Same filing flags minus state and recurrence, and no host context.
+  `--by NAME --by-kind agent|human` records who proposed it, shown by
+  `show`, `list --proposed`, the TUI and every client.
 - Repeatable `--note` for rationale, evidence, or “why I cancelled this.”
 - Title substring refs, exact 8-hex ids, and `L<line>` file-line refs.
   Ambiguous titles exit 2 and list the candidates instead of guessing.

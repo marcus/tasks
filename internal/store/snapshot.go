@@ -48,6 +48,9 @@ type Item struct {
 	Chain                         *record.ChainLink
 	Flow, FlowOrigin, WeatherHold json.RawMessage
 	FormalLinks                   []links.FormalLink
+	// ProposedBy is who proposed the task, when that was recorded and the
+	// stored value is valid; nil otherwise.
+	ProposedBy *record.Proposer
 	// Checklist is the structured checklist (ADR 0018), canonical JSON, or
 	// nil when the task has none.
 	Checklist json.RawMessage
@@ -165,6 +168,10 @@ func cloneItem(item Item) Item {
 	item.Flow = cloneRaw(item.Flow)
 	item.FlowOrigin = cloneRaw(item.FlowOrigin)
 	item.WeatherHold = cloneRaw(item.WeatherHold)
+	if item.ProposedBy != nil {
+		proposer := *item.ProposedBy
+		item.ProposedBy = &proposer
+	}
 	if item.Ranks != nil {
 		item.Ranks = maps.Clone(item.Ranks)
 	}
@@ -264,6 +271,7 @@ func buildItem(parsed record.Record, source Source) Item {
 		FlowOrigin:    fieldRaw(parsed, "flow_origin"),
 		WeatherHold:   fieldRaw(parsed, "weather_hold"),
 		FormalLinks:   semanticLinks(parsed),
+		ProposedBy:    proposerOf(parsed),
 		Checklist:     canonicalChecklist(fieldRaw(parsed, "checklist")),
 		Ranks:         validRanks(fieldRaw(parsed, ranks.Field)),
 		Updated:       stringField(parsed, "updated"),
@@ -271,6 +279,16 @@ func buildItem(parsed record.Record, source Source) Item {
 		HasParent:     hasParent,
 		Source:        source,
 	}
+}
+
+// proposerOf is forgiving the same way semanticLinks is: an invalid stored value
+// reads as absent here, and check names it.
+func proposerOf(parsed record.Record) *record.Proposer {
+	proposer, ok := record.ProposerFromRaw(fieldRaw(parsed, record.ProposedByField))
+	if !ok {
+		return nil
+	}
+	return &proposer
 }
 
 // semanticLinks is deliberately forgiving: CheckedReadSnapshot rejects a bad

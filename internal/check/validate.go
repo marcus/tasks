@@ -33,7 +33,7 @@ var (
 // lifecycle pair (DONE/CANCELLED + YYYY-MM-DD); see checkSection.
 var sectionForbidden = []string{
 	"priority", "scheduled", "scheduled_time", "deadline", "deadline_time",
-	"recur", "recur_anchor", "lead", "lead_skip", "delegation", "rejected", "tags",
+	"recur", "recur_anchor", "lead", "lead_skip", "delegation", "proposed_by", "rejected", "tags",
 	"links", "checklist", "ranks",
 }
 
@@ -189,6 +189,12 @@ func checkKeys(parsed record.Record, warnings *[]Entry) {
 		*warnings = append(*warnings, Entry{Line: parsed.Line,
 			Message: fmt.Sprintf("unknown delegation key %s", rubyInspectString(key))})
 	}
+	if raw := rawField(parsed, record.ProposedByField); raw != nil {
+		for _, key := range record.ProposedByUnknownKeys(decodeAny(raw)) {
+			*warnings = append(*warnings, Entry{Line: parsed.Line,
+				Message: fmt.Sprintf("unknown proposed_by key %s", rubyInspectString(key))})
+		}
+	}
 }
 
 // delegationUnknownKeys reports unknown delegation members in SOURCE order.
@@ -314,6 +320,7 @@ func checkTask(parsed record.Record, errors *[]Entry, warnings *[]Entry, options
 		}
 	}
 	checkDelegation(parsed, errors, warnings, options)
+	checkProposedBy(parsed, errors)
 	checkLinks(parsed, errors)
 	checkChecklist(parsed, errors, warnings)
 	checkRanks(parsed, errors)
@@ -479,6 +486,18 @@ func checkDelegation(parsed record.Record, errors *[]Entry, warnings *[]Entry, o
 	}
 	for _, message := range unconfigured {
 		*warnings = append(*warnings, Entry{Line: line, Message: message})
+	}
+}
+
+// checkProposedBy holds a stored proposer to the same rule a create does, so a
+// value that arrived by sync, merge or another writer cannot be looser.
+func checkProposedBy(parsed record.Record, errors *[]Entry) {
+	raw := rawField(parsed, record.ProposedByField)
+	if raw == nil || strings.TrimSpace(string(raw)) == "null" {
+		return
+	}
+	for _, message := range record.ProposedByErrors(decodeAny(raw)) {
+		*errors = append(*errors, Entry{Line: parsed.Line, Message: message})
 	}
 }
 

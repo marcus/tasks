@@ -130,6 +130,8 @@ func writeItemJSONWith(w *jsonout.Writer, queries *taskquery.Queries, item store
 	}
 	w.Key("delegation")
 	writeDelegation(w, item.Delegation)
+	w.Key("proposed_by")
+	w.Raw(record.ProposerJSON(item.ProposedBy))
 	w.Key("checklist")
 	if len(item.Checklist) == 0 {
 		w.BeginArray()
