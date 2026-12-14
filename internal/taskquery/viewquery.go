@@ -503,4 +503,3 @@ func (q ViewQuery) projectKey(item store.Item) string {
 	}
 	return owner.ID
 }
-
