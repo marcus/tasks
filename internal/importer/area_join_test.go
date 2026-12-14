@@ -64,3 +64,21 @@ func TestInterchangeProjectIntoAListIsNotMarked(t *testing.T) {
 		t.Fatalf("Garden: %s", written)
 	}
 }
+
+// A closed area takes no new projects: --into it is refused, and an area of
+// the file that names it does not put projects inside it.
+func TestImportNeverFilesIntoAClosedArea(t *testing.T) {
+	lib := libraryOf(t, `{"type":"meta","version":2}
+{"type":"section","id":"aaaa0001","title":"Inbox"}
+{"type":"section","id":"aaaa0002","title":"Home","state":"DONE","closed":"2026-01-01"}
+`)
+	source := []byte(`{"format":"tasks-import/1","items":[{"kind":"area","title":"Home","children":[{"kind":"project","title":"Garden","children":[{"title":"Plant bulbs"}]}]}]}`)
+	if _, refusal := Preview(source, Options{Into: "aaaa0002"}, testEnv, lib); refusal == nil || refusal.Code != RefusalUnknownDestination {
+		t.Fatalf("into a closed area: %+v", refusal)
+	}
+	plan := mustPreview(t, source, Options{}, lib)
+	_, written := built(t, plan, lib, Selection{})
+	if garden := titled(t, written, "Garden"); garden.String("parent") == "aaaa0002" {
+		t.Fatalf("filed into the closed area: %s", written)
+	}
+}
