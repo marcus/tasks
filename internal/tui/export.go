@@ -114,11 +114,15 @@ func temporalText(item store.Item, field string, queries *taskquery.Queries) str
 
 func leadDisplay(item store.Item, queries *taskquery.Queries) (string, bool) {
 	if queries != nil {
+		// An export spells its dates canonically (HH:MM), so the gate it
+		// derives from them does too, whatever the reader's time_format.
+		context := queries.Context()
+		context.TimeFormat = 24
 		if anchor, present := queries.DeadlineValue(item); present {
-			return lead.DisplayInstant(item.Lead, anchor, queries.Context())
+			return lead.DisplayInstant(item.Lead, anchor, context)
 		}
 		if anchor, present := queries.ScheduledValue(item); present {
-			return lead.DisplayInstant(item.Lead, anchor, queries.Context())
+			return lead.DisplayInstant(item.Lead, anchor, context)
 		}
 	}
 	stored := item.Deadline

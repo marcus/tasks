@@ -561,7 +561,7 @@ func (m *Model) DeferSelected() {
 					"edit Lead time, or clear it first"
 			}
 
-			changes, label := deferChanges(choice, value, title)
+			changes, label := deferChanges(choice, value, title, m.temporalContext())
 			outcome, supported := m.app.UpdateTask(id, changes, label, m.operation())
 			if !supported {
 				return "this store cannot change availability"
@@ -592,7 +592,8 @@ func (m *Model) DeferSelected() {
 	_ = m.SetMode(ModeForm)
 }
 
-func deferChanges(choice string, value *temporal.Value, title string) ([]store.Change, string) {
+func deferChanges(choice string, value *temporal.Value, title string,
+	context temporal.Context) ([]store.Change, string) {
 	switch choice {
 	case "someday":
 		return []store.Change{{Field: store.FieldDeferred, Value: store.BoolValue(true)}},
@@ -604,7 +605,7 @@ func deferChanges(choice string, value *temporal.Value, title string) ([]store.C
 	return []store.Change{
 		{Field: store.FieldDeferred, Value: store.BoolValue(false)},
 		{Field: store.FieldScheduled, Value: store.TemporalValue(*value)},
-	}, "defer until " + FormatTemporal(value) + ": " + title
+	}, "defer until " + DisplayTemporal(value, context) + ": " + title
 }
 
 // availabilityFlash says what the task's availability now IS, which is the only
@@ -630,7 +631,7 @@ func (m *Model) availabilityFlash(id string) string {
 	case taskquery.ReasonScheduled:
 		gate := "its lead window"
 		if value, present := queries.ScheduledValue(task); present {
-			gate = FormatTemporal(&value)
+			gate = DisplayTemporal(&value, queries.Context())
 		}
 		return "⏳ " + task.Title + " unavailable until " + gate
 	case taskquery.ReasonAncestorScheduled:

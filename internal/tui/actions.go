@@ -674,7 +674,7 @@ func (m *Model) OpenDatePopup() {
 				return "can't parse \u201c" + raw + "\u201d"
 			}
 			parsed := value.(*temporal.Value)
-			label := FormatTemporal(parsed)
+			label := DisplayTemporal(parsed, m.temporalContext())
 			result, found := m.patchSelectedTemporal(id, field, *parsed,
 				"reschedule \u2192 "+label+": "+title)
 			if !found {

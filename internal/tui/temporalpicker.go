@@ -644,7 +644,7 @@ func (t *TemporalInput) rowLabel(row temporalRow) string {
 		if t.value.LocalTime == "" {
 			return "Time: All day"
 		}
-		return "Time: " + t.value.LocalTime
+		return "Time: " + t.context.WallClock(t.value.LocalTime)
 	case temporalRowMode:
 		name := strings.ReplaceAll(string(t.modeOf(t.value)), "_", " ")
 		return "Mode: " + strings.ToUpper(name[:1]) + name[1:]

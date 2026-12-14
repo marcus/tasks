@@ -467,6 +467,18 @@ func FormatTemporal(value any) string {
 	return strings.Join(parts, " ")
 }
 
+// DisplayTemporal is FormatTemporal for a reader rather than the editor: the
+// same date, zone and fold, with the clock in the configured time_format. A
+// flash or a label speaks the way the panels do; the buffer keeps HH:MM.
+func DisplayTemporal(value *temporal.Value, context temporal.Context) string {
+	if value == nil {
+		return ""
+	}
+	shown := *value
+	shown.LocalTime = context.WallClock(value.LocalTime)
+	return FormatTemporal(&shown)
+}
+
 // -- the two prose-display inputs ---------------------------------------------------
 
 // recurrenceInput shows a committed schedule as prose ("every Mon, Wed") but

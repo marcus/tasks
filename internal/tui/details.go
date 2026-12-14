@@ -260,7 +260,7 @@ func taskMetaLine(styler Styler, queries *taskquery.Queries, item store.Item) []
 				date = projected.Date
 				stamp = fmt.Sprintf("%s %02d-%02d %s",
 					strings.ToLower(date.Weekday().String()[:3]),
-					int(date.Month), date.Day, projected.Local)
+					int(date.Month), date.Day, queries.Context().WallClock(projected.Local))
 			}
 		}
 		days := date.Sub(queries.Today())
@@ -346,7 +346,7 @@ func BuildProjectDetails(styler Styler, queries *taskquery.Queries, project task
 	if project.HasNextDate {
 		label := dateValue(styler, project.NextDate, queries.Today())
 		if project.HasNextTime && project.NextTime.Local != "" {
-			label = project.NextDate.ISO() + " " + project.NextTime.Local
+			label = project.NextDate.ISO() + " " + queries.Context().WallClock(project.NextTime.Local)
 		}
 		lines = append(lines, detailRow(styler, "next date", label))
 	}
@@ -399,7 +399,7 @@ func projectTaskLine(styler Styler, queries *taskquery.Queries, task store.Item)
 	if date, _, value, ok := primaryDate(queries, task); ok {
 		label := fmt.Sprintf("%02d-%02d", int(date.Month), date.Day)
 		if value.LocalTime != "" {
-			label = value.LocalTime
+			label = queries.Context().WallClock(value.LocalTime)
 		}
 		stamp = "  " + styler.Paint(dueSlot(date.Sub(queries.Today())), label)
 	}
@@ -422,17 +422,17 @@ func temporalValue(styler Styler, queries *taskquery.Queries, value temporal.Val
 		return dateValue(styler, value.Date, today)
 	}
 	date := value.Date
-	text := date.ISO() + " " + value.LocalTime
+	context := queries.Context()
+	text := date.ISO() + " " + context.WallClock(value.LocalTime)
 	if value.Fixed() {
 		text += " " + value.Timezone
 	}
 	if value.Floating() {
 		text += " floating"
 	}
-	context := queries.Context()
 	if value.Fixed() && value.Timezone != context.TimezoneID {
 		if projected, err := value.Projected(context); err == nil {
-			text += " → " + projected.Date.ISO() + " " + projected.Local + " " + context.TimezoneID
+			text += " → " + projected.Date.ISO() + " " + context.WallClock(projected.Local) + " " + context.TimezoneID
 			date = projected.Date
 		}
 	}

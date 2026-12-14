@@ -70,6 +70,7 @@ func dateCell(request BuildRequest, item store.Item) (string, string) {
 		if projected, err := value.Projected(request.Queries.Context()); err == nil {
 			date, clock = projected.Date, projected.Local
 		}
+		clock = request.Queries.Context().WallClock(clock)
 	}
 	days := date.Sub(request.Queries.Today())
 	slot := dueSlot(days)
