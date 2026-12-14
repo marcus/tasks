@@ -91,3 +91,18 @@ func TestDecisionsKeepTheProposer(t *testing.T) {
 		t.Fatalf("check = %+v", result)
 	}
 }
+
+// A side that spelled the proposer kind-first still equals the canonical,
+// name-first bytes a merge or archive writes, so an independent edit is not a
+// false conflict (Codex review of td-57e5fe).
+func TestComparableFieldsUseTheCanonicalProposerOrder(t *testing.T) {
+	kindFirst := record.Parse([]byte(`{"type":"meta","version":2}` + "\n" +
+		`{"type":"task","id":"aaaa0001","state":"PROPOSED","title":"t","proposed_by":{"kind":"agent","name":"Wren"}}` + "\n")).Records[1]
+	nameFirst := record.Parse([]byte(`{"type":"meta","version":2}` + "\n" +
+		`{"type":"task","id":"aaaa0001","state":"PROPOSED","title":"t","proposed_by":{"name":"Wren","kind":"agent"}}` + "\n")).Records[1]
+	left, ok := comparableFields(kindFirst)
+	right, ok2 := comparableFields(nameFirst)
+	if !ok || !ok2 || left[record.ProposedByField] != right[record.ProposedByField] {
+		t.Fatalf("kind-first %q != name-first %q", left[record.ProposedByField], right[record.ProposedByField])
+	}
+}

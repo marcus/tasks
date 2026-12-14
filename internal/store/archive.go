@@ -425,6 +425,15 @@ func comparableFields(parsed record.Record) (map[string]string, bool) {
 		if _, seen := fields[field.Key]; seen {
 			continue
 		}
+		// A nested object compares in the member order the emitter writes,
+		// or a side spelled in another order would never equal the merged,
+		// canonical bytes and an independent edit would read as a conflict.
+		if record.HasNestedOrder(field.Key) {
+			if form, err := record.NestedCanonical(field.Key, field.Value); err == nil {
+				fields[field.Key] = form
+				continue
+			}
+		}
 		canonical, err := canonical(field.Value)
 		if err != nil {
 			return nil, false

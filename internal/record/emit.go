@@ -246,7 +246,10 @@ func nestedObject(key string, raw json.RawMessage) (json.RawMessage, error) {
 	}
 	if key == DelegationField || key == "chain" || key == ProposedByField {
 		for index, field := range fields {
-			if first[field.Key] != index || known[field.Key] || omit(field.Value) {
+			// A proposer's unknown members are a newer engine's, kept as
+			// written, empty values included (conventions: kept on write).
+			if first[field.Key] != index || known[field.Key] ||
+				(key != ProposedByField && omit(field.Value)) {
 				continue
 			}
 			ordered = append(ordered, field)
@@ -437,6 +440,14 @@ func EncodeString(out *bytes.Buffer, value string) { encodeString(out, value) }
 // Fields parses a JSON object's members, retaining source order and each
 // member's raw representation.
 func Fields(raw json.RawMessage) ([]Field, error) { return parseFields(raw) }
+
+// HasNestedOrder reports whether a top-level key's object value has a
+// canonical member order the emitter applies, so a comparison against emitted
+// bytes can apply it too.
+func HasNestedOrder(key string) bool {
+	_, ok := nestedKeyOrder[key]
+	return ok
+}
 
 // NestedCanonical renders one nested object — a delegation or a `*_time` value
 // — in its canonical key order, exactly as Format.nested_object followed by

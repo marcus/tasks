@@ -73,3 +73,18 @@ func TestEmitPlacesProposedByAndKeepsUnknownMembers(t *testing.T) {
 		t.Fatalf("line =\n%s\nwant\n%s", line, want)
 	}
 }
+
+// Unknown proposer members belong to a newer engine, so a write keeps them
+// even when their value is empty (Codex review of td-57e5fe).
+func TestEmitKeepsEmptyUnknownProposerMembers(t *testing.T) {
+	parsed := Parse([]byte(`{"type":"meta","version":2}` + "\n" +
+		`{"type":"task","id":"aaaa0001","state":"PROPOSED","title":"t","proposed_by":{"kind":"agent","name":"Wren","a":null,"b":"","c":[],"d":{}}}` + "\n"))
+	line, err := DumpRecord(parsed.Records[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `"proposed_by":{"name":"Wren","kind":"agent","a":null,"b":"","c":[],"d":{}}`
+	if !strings.Contains(line, want) {
+		t.Fatalf("line = %s, want it to contain %s", line, want)
+	}
+}
