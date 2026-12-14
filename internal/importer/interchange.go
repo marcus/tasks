@@ -636,6 +636,13 @@ func (p *parser) interchangeItem(raw xItem, path string, top bool, children []*n
 	if projectChild >= 0 && !item.project {
 		return fail("children[%d]: a project cannot be nested under a task", projectChild)
 	}
+	// A project lives under the Projects heading or directly inside an area;
+	// one inside another project would land as a plain list.
+	for index, child := range children {
+		if child.explicitProject && raw.Kind != "area" {
+			return fail("children[%d]: a project belongs at the top level or directly inside an area", index)
+		}
+	}
 	item.children = append(item.children, children...)
 	if empty {
 		p.skipEmpty(path)

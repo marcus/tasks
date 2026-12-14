@@ -169,17 +169,27 @@ func runUnchanged2(t *testing.T, dir string, status int, argv ...string) cliResu
 }
 
 func TestImportCLISelectionAndDestination(t *testing.T) {
-	dir := seedStore(t, importStoreFixture)
+	// The file has an explicit project, so the destination is an area: an
+	// explicit project goes only where a project lives.
+	dir := seedStore(t, `{"type":"meta","version":2}
+{"type":"section","id":"aaaa0001","title":"Inbox"}
+{"type":"task","id":"aaaa0002","parent":"aaaa0001","state":"INBOX","title":"Buy stamps"}
+{"type":"section","id":"aaaa0003","title":"Projects"}
+{"type":"section","id":"aaaa0004","title":"Household"}
+`)
 	file := importFile(t, "reminders.json")
+	if refused := runUnchanged2(t, seedStore(t, importStoreFixture), 1, "import", "preview", file, "--into", "House"); !strings.Contains(refused.stderr, "a project goes in an area or under Projects") {
+		t.Fatalf("into a project: %+v", refused)
+	}
 
 	// --into takes a section name or id; both resolve to the same proposal.
-	byName := importPreviewJSON(t, dir, file, "--into", "house")
+	byName := importPreviewJSON(t, dir, file, "--into", "household")
 	byID := importPreviewJSON(t, dir, file, "--into", "aaaa0004")
 	if byName.Data.Token != byID.Data.Token || byName.Data.Destination.Default || *byName.Data.Destination.Tasks.ID != "aaaa0004" {
 		t.Fatalf("destination: %+v", byName.Data.Destination)
 	}
 
-	applied := runCLI(t, dir, "import", "apply", file, "--into", "House", "--token", byName.Data.Token,
+	applied := runCLI(t, dir, "import", "apply", file, "--into", "Household", "--token", byName.Data.Token,
 		"--select", "1,2,6,7,8", "--completed", "exclude", "--json")
 	var document importAppliedDocument
 	if applied.status != 0 || json.Unmarshal([]byte(applied.stdout), &document) != nil {

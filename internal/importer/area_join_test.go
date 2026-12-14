@@ -49,18 +49,42 @@ func TestInterchangeProjectsInsideAnAreaAreMarked(t *testing.T) {
 	}
 }
 
-// A project imported --into a plain list stays a plain list: it is not where
-// a project lives.
-func TestInterchangeProjectIntoAListIsNotMarked(t *testing.T) {
+// Review of area-projects, P1: an explicit kind is kept or refused, never
+// changed. A project --into a plain list, an area --into anything, and a
+// project inside a project are refused with the reason; a project --into an
+// area is a marked project there.
+func TestInterchangeExplicitKindsAreKeptOrRefused(t *testing.T) {
 	lib := libraryOf(t, `{"type":"meta","version":2}
 {"type":"section","id":"aaaa0001","title":"Inbox"}
 {"type":"section","id":"aaaa0002","title":"Home"}
 {"type":"section","id":"aaaa0003","parent":"aaaa0002","title":"Lists"}
 `)
-	source := []byte(`{"format":"tasks-import/1","items":[{"kind":"project","title":"Garden","children":[{"title":"Plant bulbs"}]}]}`)
-	plan := mustPreview(t, source, Options{Into: "aaaa0003"}, lib)
+	project := []byte(`{"format":"tasks-import/1","items":[{"kind":"project","title":"Garden","children":[{"title":"Plant bulbs"}]}]}`)
+	area := []byte(`{"format":"tasks-import/1","items":[{"kind":"area","title":"Work","children":[{"title":"File report"}]}]}`)
+	for _, testCase := range []struct {
+		name   string
+		source []byte
+		into   string
+		says   string
+	}{
+		{"project into a list", project, "aaaa0003", "a project goes in an area or under Projects"},
+		{"project into the Inbox", project, "aaaa0001", "a project goes in an area or under Projects"},
+		{"area into an area", area, "aaaa0002", "an area belongs at the top level"},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			_, refusal := Preview(testCase.source, Options{Into: testCase.into}, testEnv, lib)
+			if refusal == nil || !strings.Contains(refusal.Message, testCase.says) {
+				t.Fatalf("refusal %+v", refusal)
+			}
+		})
+	}
+	nested := []byte(`{"format":"tasks-import/1","items":[{"kind":"project","title":"Outer","children":[{"kind":"project","title":"Inner"}]}]}`)
+	if _, refusal := Preview(nested, Options{}, testEnv, lib); refusal == nil || !strings.Contains(refusal.Message, "a project belongs at the top level or directly inside an area") {
+		t.Fatalf("nested refusal %+v", refusal)
+	}
+	plan := mustPreview(t, project, Options{Into: "aaaa0002"}, lib)
 	_, written := built(t, plan, lib, Selection{})
-	if garden := titled(t, written, "Garden"); garden.String("parent") != "aaaa0003" || garden.Has("role") {
+	if garden := titled(t, written, "Garden"); garden.String("parent") != "aaaa0002" || garden.String("role") != "project" {
 		t.Fatalf("Garden: %s", written)
 	}
 }

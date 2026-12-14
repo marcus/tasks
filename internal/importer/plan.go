@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/marcus/tasks/internal/links"
+	sections "github.com/marcus/tasks/internal/outline"
 	"github.com/marcus/tasks/internal/record"
 	"github.com/marcus/tasks/internal/recur"
 )
@@ -511,6 +512,24 @@ func (s *Source) Plan(lib Library, selection Selection) (*Plan, *Refusal) {
 			return nil, refuse(RefusalUnknownDestination, "the destination is not a project or section in this library")
 		case !index.hosts(options.Into):
 			return nil, refuse(RefusalUnknownDestination, "the destination is closed; reopen it or choose another")
+		}
+		// An explicit kind is kept or refused, never changed: an area belongs
+		// at the top level, and a project needs an area or the Projects
+		// heading to be a project in.
+		explicitArea, explicitProject := false, false
+		for _, item := range doc.roots {
+			explicitArea = explicitArea || item.area
+			explicitProject = explicitProject || item.explicitProject
+		}
+		if explicitArea {
+			return nil, refuse(RefusalUnknownDestination, "the file has areas, and an area belongs at the top level; import it without a destination")
+		}
+		if explicitProject && !row.Truthy("parent") {
+			if kind := sections.TopKind(row, sections.RootID(lib.Live)); kind != sections.Area && kind != sections.ProjectsRoot {
+				return nil, refuse(RefusalUnknownDestination, "the file has projects, and a project goes in an area or under Projects; choose one of those as the destination")
+			}
+		} else if explicitProject {
+			return nil, refuse(RefusalUnknownDestination, "the file has projects, and a project goes in an area or under Projects; choose one of those as the destination")
 		}
 		plan.tasks, plan.projects = options.Into, options.Into
 		destination.Tasks, destination.Projects = place(options.Into, ""), place(options.Into, "")
