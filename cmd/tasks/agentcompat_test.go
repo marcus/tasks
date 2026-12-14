@@ -14,7 +14,30 @@ import (
 // after the known keys, which is exactly where 1.26 declares it, so old and new
 // writers cannot churn the line between them.
 func TestNamedAgentRoundTripsByteForByteWithV125(t *testing.T) {
-	fixture := filepath.Join("..", "..", "testdata", "fixtures", "compat", "delegation-agent-v1.25")
+	replayV125Fixture(t, "delegation-agent-v1.25", [][]string{
+		{"priority", "ccee0002", "A"},
+		{"delegate", "ccee0002", "--note", "Find the renewal form"},
+		{"claim", "ccee0002", "--worker", "clara"},
+		{"workref", "ccee0002", "https://example.com/x"},
+		{"release", "ccee0002", "--worker", "clara"},
+	})
+}
+
+// "Agent decides" is stored as the mode word `open`, which v1.25 reads with a
+// vocabulary warning and keeps writing around. (A missing mode would have made
+// v1.25 refuse the whole file.) Its ordinary writes on the task match ours.
+func TestOpenModeRoundTripsByteForByteWithV125(t *testing.T) {
+	replayV125Fixture(t, "delegation-agent-open-v1.25", [][]string{
+		{"priority", "ccee0002", "A"},
+		{"retitle", "ccee0002", "Renew the passport online"},
+		{"state", "ccee0002", "NEXT"},
+		{"tag", "ccee0002", "+errands"},
+	})
+}
+
+func replayV125Fixture(t *testing.T, name string, commands [][]string) {
+	t.Helper()
+	fixture := filepath.Join("..", "..", "testdata", "fixtures", "compat", name)
 	before, err := os.ReadFile(filepath.Join(fixture, "before.jsonl"))
 	if err != nil {
 		t.Fatal(err)
@@ -35,16 +58,10 @@ func TestNamedAgentRoundTripsByteForByteWithV125(t *testing.T) {
 		"TZ":              "UTC",
 	}
 	defer func() { env = previous }()
-	for _, argv := range [][]string{
-		{"priority", "ccee0002", "A"},
-		{"delegate", "ccee0002", "--note", "Find the renewal form"},
-		{"claim", "ccee0002", "--worker", "clara"},
-		{"workref", "ccee0002", "https://example.com/x"},
-		{"release", "ccee0002", "--worker", "clara"},
-	} {
-		_, stderr := captureOutput(t, func() int { return run(argv) })
-		if stderr.status != 0 && stderr.text != "" {
-			t.Fatalf("%v: %s", argv, stderr.text)
+	for _, argv := range commands {
+		stdout, stderr := captureOutput(t, func() int { return run(argv) })
+		if stdout.status != 0 {
+			t.Fatalf("%v: exit %d %s", argv, stdout.status, stderr.text)
 		}
 	}
 	if got := storeBytes(t, dir); got != string(want) {

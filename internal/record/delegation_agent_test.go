@@ -73,26 +73,35 @@ func TestStoredAgentRules(t *testing.T) {
 	}
 }
 
-// A mode is optional only when a named agent holds the authority: the pool
-// still needs one, and a stated mode is still held to the vocabulary.
-func TestModeIsOptionalOnlyForANamedAgent(t *testing.T) {
-	named := map[string]any{"kind": "agent", "status": "ready", "at": "2026-12-14T18:02:11Z", "agent": "clara"}
-	if got := DelegationErrors(named); len(got) != 0 {
-		t.Fatalf("modeless named agent: %#v", got)
+// "Agent decides" is the mode word `open`: valid only on an agent delegation
+// with a named agent, outside every vocabulary, and reserved from config. A
+// missing mode stays an error (older releases refuse it too).
+func TestOpenModeBelongsToANamedAgent(t *testing.T) {
+	named := map[string]any{"kind": "agent", "mode": "open", "status": "ready", "at": "2026-12-14T18:02:11Z", "agent": "clara"}
+	if got := DelegationErrorsWith(named, ModeSet{"triage"}); len(got) != 0 {
+		t.Fatalf("open with a named agent, any vocabulary: %#v", got)
 	}
-	pool := map[string]any{"kind": "agent", "status": "ready", "at": "2026-12-14T18:02:11Z"}
-	if got := DelegationErrors(pool); len(got) != 1 || !strings.HasPrefix(got[0], "delegation.mode") {
-		t.Fatalf("modeless pool: %#v", got)
+	if errors, warnings := DelegationStoredErrors(named, nil); len(errors) != 0 || len(warnings) != 0 {
+		t.Fatalf("stored open: %#v %#v", errors, warnings)
 	}
-	blank := map[string]any{"kind": "agent", "status": "ready", "at": "2026-12-14T18:02:11Z", "agent": ""}
-	if got := DelegationErrors(blank); len(got) == 0 {
-		t.Fatal("an empty agent must not stand in for a mode")
+	pool := map[string]any{"kind": "agent", "mode": "open", "status": "ready", "at": "2026-12-14T18:02:11Z"}
+	if got := DelegationErrors(pool); len(got) != 1 || !strings.Contains(got[0], "named agent") {
+		t.Fatalf("open on the pool: %#v", got)
 	}
-	named["mode"] = "vibes"
-	if got := DelegationErrors(named); len(got) != 1 || !strings.HasPrefix(got[0], "delegation.mode") {
-		t.Fatalf("bad stated mode: %#v", got)
+	human := map[string]any{"kind": "human", "mode": "open", "status": "delegated",
+		"assignee": "pat@example.com", "at": "2026-12-14T18:02:11Z"}
+	if got := DelegationErrors(human); len(got) != 1 || !strings.Contains(got[0], "named agent") {
+		t.Fatalf("open on a person: %#v", got)
 	}
-	if DelegationModeLabel("") != "" || DelegationModeLabel("refine") != " (refine)" {
+	missing := map[string]any{"kind": "agent", "status": "ready", "at": "2026-12-14T18:02:11Z", "agent": "clara"}
+	if got := DelegationErrors(missing); len(got) != 1 || !strings.HasPrefix(got[0], "delegation.mode") {
+		t.Fatalf("missing mode: %#v", got)
+	}
+	if _, reason := ParseModeList("refine, open"); reason == "" {
+		t.Fatal("a configured vocabulary may not list open")
+	}
+	if DelegationModeLabel("") != "" || DelegationModeLabel("refine") != " (refine)" ||
+		DelegationModeLabel("open") != " (agent decides)" {
 		t.Fatal("mode label")
 	}
 }

@@ -511,6 +511,11 @@ func (s *Store) planDelegate(target *record.Record, request DelegationRequest) d
 	if message := delegateInputErrorWith(kind, mode, assignee, effectiveAgent, s.Modes()); message != "" {
 		return delegationPlan{status: MutationInvalid, errors: []string{message}}
 	}
+	// A named agent given no mode decides how far to go, which is stored as the
+	// mode word `open` so older readers keep loading the file.
+	if kind == "agent" && mode == "" {
+		mode = record.ModeOpen
+	}
 	// The note is validated BEFORE eligibility and before the marker is built, so
 	// an over-long briefing reads as its own problem rather than as a
 	// whole-marker shape report.
@@ -589,8 +594,10 @@ func (s *Store) planDelegate(target *record.Record, request DelegationRequest) d
 	target.Set(DelegationField, orderedDelegation(candidate, nil))
 	label := "delegate " + mode + ": " + target.String("title")
 	if retainedAgent != "" {
-		label = strings.Join(strings.Fields("delegate "+mode), " ") + " → " + retainedAgent + ": " +
-			target.String("title")
+		label = "delegate " + mode + " → " + retainedAgent + ": " + target.String("title")
+		if mode == record.ModeOpen {
+			label = "delegate → " + retainedAgent + " (agent decides): " + target.String("title")
+		}
 	}
 	if kind == "human" {
 		label = "delegate → " + assignee + ": " + target.String("title")
@@ -670,6 +677,9 @@ func delegateInputErrorWith(kind, mode, assignee, agent string, modes record.Mod
 		return "delegation kind " + rubyInspectText(kind) + " must be " + strings.Join(DelegationKinds, " or ")
 	}
 	if kind == "human" {
+		if mode == record.ModeOpen {
+			return "mode \"open\" (agent decides) belongs to a named agent, not a person"
+		}
 		// A mode is optional for a person — it says what KIND of delegation this
 		// is, not who holds it — but it is still a member of the vocabulary.
 		if mode != "" && !modes.Valid(mode) {
@@ -683,9 +693,9 @@ func delegateInputErrorWith(kind, mode, assignee, agent string, modes record.Mod
 		return ""
 	}
 	switch {
-	case mode == "" && agent != "":
-		// Left to the named agent.
-	case mode == "":
+	case (mode == "" || mode == record.ModeOpen) && agent != "":
+		// Left to the named agent: stored as record.ModeOpen.
+	case mode == "" || mode == record.ModeOpen:
 		return "an agent-pool delegation needs a mode, one of " + modes.Quoted() +
 			"; name an agent (--agent) to leave the mode to it"
 	case !modes.Valid(mode):

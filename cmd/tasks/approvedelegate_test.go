@@ -31,7 +31,7 @@ func TestApproveAndDelegateFromTheCLI(t *testing.T) {
 	// No mode: Clara decides how far to go, and the rows say only whom the
 	// work waits for.
 	batch := runPinned(t, dir, "approve", "ccee0003", "ccee0004", "--agent", "Clara")
-	if batch.status != 0 || batch.stdout != "approved 2 proposals → agent-ready for Clara\n" {
+	if batch.status != 0 || batch.stdout != "approved 2 proposals → agent-ready (agent decides) for Clara\n" {
 		t.Fatalf("batch: exit %d %q %q", batch.status, batch.stdout, batch.stderr)
 	}
 	person := runPinned(t, dir, "approve", "ccee0005", "ccee0006", "--to", "pat@example.com")
@@ -41,7 +41,7 @@ func TestApproveAndDelegateFromTheCLI(t *testing.T) {
 
 	listed := runPinned(t, dir, "list", "--agent-ready", "--agent", "clara")
 	for _, want := range []string{"agent-ready (research) for clara: Renew the passport",
-		"agent-ready for Clara: Book the dentist", "agent-ready for Clara: Order printer ink"} {
+		"agent-ready (agent decides) for Clara: Book the dentist", "agent-ready (agent decides) for Clara: Order printer ink"} {
 		if !strings.Contains(listed.stdout, want) {
 			t.Errorf("list --agent clara missing %q:\n%s", want, listed.stdout)
 		}

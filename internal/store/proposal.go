@@ -211,6 +211,9 @@ func delegationTargetLabel(d *ProposalDelegation) string {
 	if name == "" {
 		name = "agent pool"
 	}
+	if mode == "" {
+		mode = record.ModeOpen
+	}
 	return name + record.DelegationModeLabel(mode)
 }
 

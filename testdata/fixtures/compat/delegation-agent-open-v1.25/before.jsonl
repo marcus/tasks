@@ -1,0 +1,4 @@
+{"type":"meta","version":2}
+{"type":"section","id":"ccee0001","title":"Inbox"}
+{"type":"task","id":"ccee0002","parent":"ccee0001","state":"TODO","title":"Renew the passport","delegation":{"kind":"agent","mode":"open","status":"ready","at":"2026-12-14T18:00:00Z","note":"Find the form","agent":"clara"},"updated":"2026-12-14T18:00:00Z#fixture"}
+{"type":"task","id":"ccee0003","parent":"ccee0001","state":"TODO","title":"Book the dentist"}

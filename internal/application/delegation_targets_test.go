@@ -57,7 +57,7 @@ func TestNamedAgentMayHaveNoMode(t *testing.T) {
 	outcome := h.app.DelegateTask(DelegationCommand{
 		ID: fixGarden, Kind: "agent", AgentName: "clara", SetAgent: true,
 	}, nil)
-	if !outcome.OK() || outcome.Delegation.Delegation["mode"] != "" || outcome.Delegation.Delegation["agent"] != "clara" {
+	if !outcome.OK() || outcome.Delegation.Delegation["mode"] != "open" || outcome.Delegation.Delegation["agent"] != "clara" {
 		t.Fatalf("modeless named agent = %q %v %+v", outcome.Status, outcome.Errors, outcome.Delegation)
 	}
 	pool := h.app.DelegateTask(DelegationCommand{ID: fixPR, Kind: "agent", AgentName: "any", SetAgent: true}, nil)

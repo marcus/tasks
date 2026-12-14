@@ -101,12 +101,15 @@ func TestModelessNamedAgentOverHTTP(t *testing.T) {
 	delegated := h.json("POST", "/api/v1/tasks/"+batchAccepted+"/delegate", `{"agent":"clara"}`,
 		h.withIfMatch(h.etagOf(batchAccepted)))
 	assertStatus(t, delegated, 200)
-	if marker, _ := delegated.data()["delegation"].(map[string]any); marker["agent"] != "clara" || marker["mode"] != nil {
+	if marker, _ := delegated.data()["delegation"].(map[string]any); marker["agent"] != "clara" || marker["mode"] != "open" {
 		t.Fatalf("delegation = %v", marker)
 	}
 	approved := h.json("POST", "/api/v1/tasks/"+batchDentist+"/approve", `{"delegate":{"agent":"clara"}}`,
 		h.withIfMatch(h.etagOf(batchDentist)))
 	assertStatus(t, approved, 200)
+	// `open` (agent decides) belongs to a named agent: refused on the pool.
+	assertError(t, h.json("POST", "/api/v1/tasks/"+batchInk+"/approve", `{"delegate":{"mode":"open"}}`,
+		h.withIfMatch(h.etagOf(batchInk))), 422, "validation_failed")
 	pool := h.json("POST", "/api/v1/tasks/"+batchInk+"/approve", `{"delegate":{}}`,
 		h.withIfMatch(h.etagOf(batchInk)))
 	assertError(t, pool, 422, "validation_failed")

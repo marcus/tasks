@@ -152,11 +152,11 @@ task merely because it also contains task text.
   - offer to agents:  `tasks delegate "<ref>" refine|research|implement`
     (the set is configurable — `tasks config --json` reports the live one)
                       (replacing a person returns the task to TODO)
-  - reserve for one agent: `tasks delegate "<ref>" <mode> --agent <name>`
-                      (only that worker id may claim it; without a mode it uses
-                      the mode last used with that agent; `--agent any` returns
-                      it to the pool; `tasks delegation-targets --json` lists
-                      recent targets)
+  - reserve for one agent: `tasks delegate "<ref>" [<mode>] --agent <name>`
+                      (only that worker id may claim it; with no mode the agent
+                      decides how far to go; the pool always needs a mode;
+                      `--agent any` returns it to the pool; `tasks
+                      delegation-targets --json` lists recent targets)
   - brief the receiver: add `--note "<text>"`, `--note-file <path>`, or
                       `--note-file -` (stdin) to either delegate spelling. Who,
                       mode, and briefing are ONE write and ONE undo step; never
@@ -363,15 +363,18 @@ survives completion and archival.
 The marker has three orthogonal parts:
 
 - **who** — the person or the pool.
-- **`mode`** — the authority. Required for an agent, which must know what it
-  may do before it starts. **Optional for a person**, where it grants nothing
+- **`mode`** — the authority. Required for the agent pool, which must know
+  what it may do before it starts. **Optional for a named agent**: a task
+  reserved for you with no mode leaves it to your judgment how far to go (see
+  [No mode](#no-mode-your-judgment)). **Optional for a person**, where it grants nothing
   and simply says what was asked for: `mode: refine` on a human delegation
   means "Pat, tighten the task, don't build it", exactly as it does for an
   agent.
 - **`agent`**: optional, on an agent delegation only: the named agent the
   task is reserved for (`--agent clara`). Only a worker whose id matches it
   (case-insensitively) may claim it; anyone else gets `conflict: reserved for
-  clara`. It adds no authority; the `mode` still does that.
+  clara`. It adds no authority of its own; the `mode` does, and with no mode
+  the owner has left the extent to the named agent.
 - **`note`** — the briefing the receiver reads: how to work on the task, where
   the work should land, what to avoid. At most 2000 characters, paragraphs
   allowed. **Read it before you start.** It is on the marker in `show`, in both
@@ -416,6 +419,21 @@ own approval gates — repository instructions remain the only authority on
 commit and push policy. A vague `implement` task must be refined or released
 with a blocker note, never interpreted expansively.
 
+### No mode: your judgment
+
+A task reserved for you by name (`agent` is your worker id) may carry no `mode`.
+That is the owner saying "handle it as you see fit": decide how far to go from
+the task, its `note`, its links and your own standing instructions. Go as far
+as the task plainly calls for and no further: tighten it, research it, or do
+it. You may complete it when it is genuinely finished and nothing is left for
+the owner to choose; "refine never completes" is a rule of the `refine` mode
+and binds you only when the mode is `refine`. Everything outside any mode still
+holds: no scope expansion, deployment, messaging, purchases, destructive
+external actions or credential changes the task does not plainly ask for, and a
+repository's own instructions stay the only authority on commit and push. Say
+in your `workref` or a note how far you took it. A pool task always has a mode;
+a task with no mode that is not reserved for you is not yours.
+
 ### Heartbeat pickup
 
 If you are a worker picking up delegated work rather than managing the list:
@@ -430,10 +448,12 @@ If you are a worker picking up delegated work rather than managing the list:
    A worker id looks like `<harness>/<model>/<session-id>`, and
    `TASKS_WORKER_ID` supplies it when the flag is omitted.
 4. Read your authority from the `mode` on the task the claim returns, not from
-   memory, and your instructions from its `note`.
+   memory, and your instructions from its `note`. No `mode` on a task reserved
+   for you means your judgment (see No mode above).
 5. Do only what that mode permits, within what that note asks for.
 6. Attach progress and `tasks workref "<ref>" <url-or-id> --worker <id>`.
-7. Finish: complete the task (`implement` only, criteria actually met), or
+7. Finish: complete the task (`implement`, or no mode, and only when it is
+   genuinely finished), or
    `tasks release "<ref>" --worker <id> --note "why it's blocked"`.
 8. Never recursively delegate, promote your own mode, or hold more than you
    can finish in one session.

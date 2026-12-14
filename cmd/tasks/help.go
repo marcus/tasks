@@ -148,6 +148,7 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"  reject       <ref>... [--note] decline PROPOSED into CANCELLED; repeat --note" + "\n" +
 	"                           for withdrawal rationale (visible in `show`)" + "\n" +
 	"  approve <ref>... --delegate <mode> [--agent <name>] [--note <text>]" + "\n" +
+	"  approve <ref>... --agent <name>   no mode: the agent decides how far to go" + "\n" +
 	"  approve <ref>... --to <email> [--delegate <mode>] [--keep-state]" + "\n" +
 	"                           approve AND delegate in one write/undo step; the" + "\n" +
 	"                           tasks land in TODO (a person's in WAITING), not INBOX" + "\n" +
@@ -213,9 +214,10 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"Delegation (hand a task to a person or to the agent pool):" + "\n" +
 	"  delegate <ref> " + modesPlaceholder + "   agent-ready at that authority" + "\n" +
 	"    --agent <name>                reserve it for one named agent; only a" + "\n" +
-	"                                  worker with that id may claim it. Without a" + "\n" +
-	"                                  mode it takes the mode last used with that" + "\n" +
-	"                                  agent. --agent any|none|off|pool clears it" + "\n" +
+	"                                  worker with that id may claim it. The mode" + "\n" +
+	"                                  is optional: without one the agent decides" + "\n" +
+	"                                  how far to go (the pool always needs one)." + "\n" +
+	"                                  --agent any|none|off|pool clears it" + "\n" +
 	"                                  back to the pool; leaving it out keeps it" + "\n" +
 	"  delegate <ref> --to <email> [" + modesPlaceholder + "] [--keep-state]" + "\n" +
 	"                                  hand to a person; sets WAITING. A mode is" + "\n" +

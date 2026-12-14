@@ -4,6 +4,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/marcus/tasks/internal/record"
+
 	"github.com/marcus/tasks/internal/store"
 )
 
@@ -116,8 +118,10 @@ func NormalizeAgentName(name string) string { return normalizeAgentName(name) }
 // so the task's current agent mode is restated. currentMode is that mode, or
 // "" when the task carries none.
 func PoolMode(kind, mode, agent string, setAgent bool, currentMode string) string {
+	// `open` is not restated: it belongs to a named agent, and the pool
+	// refusal that follows says what to do instead.
 	if kind == "agent" && setAgent && normalizeAgentName(agent) == "" &&
-		strings.TrimSpace(mode) == "" && currentMode != "" {
+		strings.TrimSpace(mode) == "" && currentMode != "" && currentMode != record.ModeOpen {
 		return currentMode
 	}
 	return mode

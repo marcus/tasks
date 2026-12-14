@@ -89,7 +89,10 @@ func ValidModeName(mode string) bool { return modeShape.MatchString(mode) }
 // to revoke a claim. Refusing also keeps every surface agreeing on one
 // vocabulary, rather than one of them quietly accepting a mode the others
 // would read as a verb.
-var ReservedModeNames = []string{"off", "none", "clear", "release"}
+//
+// `open` is the built-in "agent decides" mode a named agent may be given (see
+// ModeOpen), so no configured vocabulary may claim it either.
+var ReservedModeNames = []string{"off", "none", "clear", "release", "open"}
 
 func reservedModeName(mode string) bool {
 	for _, reserved := range ReservedModeNames {

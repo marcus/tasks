@@ -250,10 +250,10 @@ func TestNamedAgentMayBeSentNoMode(t *testing.T) {
 		t.Fatalf("modeless approve = %q %v", result.Status, result.Errors)
 	}
 	if line := delegatedLine(t, store, "ccee0002"); !strings.Contains(line,
-		`"delegation":{"kind":"agent","status":"ready","at":"2026-03-14T15:09:26Z","agent":"clara"}`) {
+		`"delegation":{"kind":"agent","mode":"open","status":"ready","at":"2026-03-14T15:09:26Z","agent":"clara"}`) {
 		t.Fatalf("line = %s", line)
 	}
-	if peek := store.PeekHistory(); *peek.Undo != "approve and delegate 2 proposals → clara" {
+	if peek := store.PeekHistory(); *peek.Undo != "approve and delegate 2 proposals → clara (agent decides)" {
 		t.Fatalf("label = %q", *peek.Undo)
 	}
 	if claim := store.Claim("ccee0002", "clara", ""); claim.Status != MutationOK {
@@ -269,13 +269,22 @@ func TestNamedAgentMayBeSentNoMode(t *testing.T) {
 	if named.Status != MutationOK {
 		t.Fatalf("modeless delegate = %q %v", named.Status, named.Errors)
 	}
-	if peek := store.PeekHistory(); *peek.Undo != "delegate → wren: Accepted work" {
+	if peek := store.PeekHistory(); *peek.Undo != "delegate → wren (agent decides): Accepted work" {
 		t.Fatalf("label = %q", *peek.Undo)
 	}
 	// Restating with no agent keeps wren, so the mode may still be left out.
 	if kept := store.WriteDelegation(DelegationRequest{ID: "ccee0008", Verb: VerbDelegate, Kind: "agent",
 		Note: "Take your time.", SetNote: true}); kept.Status != MutationOK {
 		t.Fatalf("restated modeless reservation = %q %v", kept.Status, kept.Errors)
+	}
+	// open on the pool, or on a person, is refused.
+	for _, request := range []DelegationRequest{
+		{ID: "ccee0007", Verb: VerbDelegate, Kind: "agent", Mode: "open"},
+		{ID: "ccee0007", Verb: VerbDelegate, Kind: "human", Mode: "open", Assignee: "pat@example.com"},
+	} {
+		if refused := store.WriteDelegation(request); refused.Status != MutationInvalid {
+			t.Fatalf("open without a named agent = %q", refused.Status)
+		}
 	}
 	// Clearing the agent with no mode would leave a modeless pool task.
 	if cleared := store.WriteDelegation(DelegationRequest{ID: "ccee0008", Verb: VerbDelegate, Kind: "agent",

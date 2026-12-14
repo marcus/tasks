@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/marcus/tasks/internal/application"
+	"github.com/marcus/tasks/internal/record"
 )
 
 // delegationTargets prints where work was recently delegated: the recent
@@ -63,7 +64,11 @@ func delegationTargetLine(target application.DelegationTarget) string {
 		}
 	}
 	parts := []string{name}
-	if target.Mode != "" {
+	switch target.Mode {
+	case "":
+	case record.ModeOpen:
+		parts = append(parts, "agent decides")
+	default:
 		parts = append(parts, target.Mode)
 	}
 	return strings.Join(parts, " · ")

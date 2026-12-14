@@ -57,7 +57,7 @@ func DelegationStoredErrors(value any, modes ModeVocabulary) (errors []string, w
 	modes = Modes(modes)
 	errors = DelegationErrorsWith(value, anyWellShapedMode{modes})
 	if object, ok := value.(map[string]any); ok {
-		if mode, ok := object["mode"].(string); ok && ValidModeName(mode) && !modes.Valid(mode) {
+		if mode, ok := object["mode"].(string); ok && ValidModeName(mode) && !modes.Valid(mode) && mode != ModeOpen {
 			warnings = append(warnings, fmt.Sprintf(
 				"delegation.mode %s is not in the configured vocabulary %s; the record is kept as it is",
 				rubyInspect(mode), modes.Quoted()))
@@ -119,11 +119,24 @@ func namedAgent(object map[string]any) bool {
 	return ok && name != ""
 }
 
-// DelegationModeLabel is how every surface prints an agent delegation's mode:
-// " (research)", or nothing for a named agent left to decide for itself.
+// ModeOpen is the "agent decides" mode: a named agent given no mode chooses
+// how far to go. It is stored as a mode word rather than as a missing mode
+// because a Tasks before 1.26 refuses an agent marker with no mode (and with it
+// the whole file), while a well-shaped mode outside its vocabulary is only a
+// warning there. It is valid only with a named agent, always accepted whatever
+// `delegation_modes` says, and reserved so no configured vocabulary can list
+// it.
+const ModeOpen = "open"
+
+// DelegationModeLabel is how every surface prints a delegation's mode to a
+// person: " (research)", " (agent decides)" for ModeOpen, or nothing when
+// there is none.
 func DelegationModeLabel(mode string) string {
-	if mode == "" {
+	switch mode {
+	case "":
 		return ""
+	case ModeOpen:
+		return " (agent decides)"
 	}
 	return " (" + mode + ")"
 }
@@ -306,12 +319,7 @@ func delegationKindErrors(object map[string]any, modes ModeVocabulary) []string 
 		return messages
 	case "agent":
 		messages := []string{}
-		// A mode is OPTIONAL when the task is reserved for a named agent: with
-		// none, that agent decides how far to go. The pool always needs one,
-		// because nobody in particular holds the authority otherwise.
-		if _, present := object["mode"]; present || !namedAgent(object) {
-			messages = append(messages, delegationModeErrors(object, modes)...)
-		}
+		messages = append(messages, delegationModeErrors(object, modes)...)
 		switch object["status"] {
 		case "ready":
 			if _, present := object["assignee"]; present {
@@ -334,6 +342,14 @@ func delegationKindErrors(object map[string]any, modes ModeVocabulary) []string 
 // asks the vocabulary seam; there is no literal list here.
 func delegationModeErrors(object map[string]any, modes ModeVocabulary) []string {
 	modes = Modes(modes)
+	// `open` is outside every vocabulary on purpose: it is accepted on an
+	// agent delegation reserved for a named agent, and nowhere else.
+	if mode, ok := object["mode"].(string); ok && mode == ModeOpen {
+		if object["kind"] == "agent" && namedAgent(object) {
+			return nil
+		}
+		return []string{"delegation.mode \"open\" (agent decides) is only allowed on an agent delegation with a named agent"}
+	}
 	if mode, ok := object["mode"].(string); !ok || !modes.Valid(mode) {
 		return []string{fmt.Sprintf("delegation.mode %s must be one of %s",
 			rubyInspect(valueAt(object, "mode")), modes.Quoted())}
