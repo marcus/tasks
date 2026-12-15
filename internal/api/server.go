@@ -62,6 +62,11 @@ type Options struct {
 	// seams.go for why it is not a method on App yet.
 	Read Reader
 
+	// Ready is Read without the read model: the same locked, checked capture
+	// and the same verdict, for a caller that only needs to know the store
+	// may be written. Nil falls back to Read.
+	Ready Reader
+
 	// Changesets applies an atomic multi-field PATCH. A nil value makes PATCH
 	// refuse with 501 rather than silently degrade to a single-field write.
 	Changesets func() Changesets

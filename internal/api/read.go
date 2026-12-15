@@ -91,7 +91,13 @@ func (s *Server) meta(request *http.Request) (response, error) {
 			return metaNotModified(revision, digest), nil
 		}
 	}
-	read, err := s.options.Read()
+	// The document needs only the checked verdict and the revision, so the
+	// read model is not built.
+	ready := s.options.Ready
+	if ready == nil {
+		ready = s.options.Read
+	}
+	read, err := ready()
 	if err != nil || !read.OK() {
 		return response{}, readFailure(read, err)
 	}

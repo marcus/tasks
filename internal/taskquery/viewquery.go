@@ -334,7 +334,15 @@ func (q ViewQuery) GroupedNodes(nodes []*Node) map[string][]*Node {
 // wrapping each item in a throwaway node. The alternative is two copies of the
 // grouping policy, one per shape, and they would drift.
 func (q ViewQuery) GroupItems(items []store.Item) map[string][]*Node {
-	held := append([]store.Item{}, items...)
+	// Only matching items can land in a group (GroupedNodes selects first), so
+	// only those are copied: a large library is mostly closed tasks no view
+	// shows. GroupedNodes still selects, over the same items in the same order.
+	held := make([]store.Item, 0, 64)
+	for _, item := range items {
+		if q.Matching(item) {
+			held = append(held, item)
+		}
+	}
 	nodes := make([]*Node, 0, len(held))
 	for index := range held {
 		nodes = append(nodes, &Node{Item: &held[index]})
@@ -431,10 +439,18 @@ func (q ViewQuery) projectRanks() map[string]int {
 	if q.Queries == nil {
 		return ranks
 	}
+	key := projectRanksKey{urgentDays: q.UrgentDays, showDeferred: q.ShowDeferred}
+	if cached, ok := q.Queries.projectRanks[key]; ok {
+		return cached
+	}
 	projects := NewViewQuery(ViewProjects, q.Queries, q.UrgentDays, q.ShowDeferred, nil)
-	for position, group := range projects.SortedGroups(projects.GroupItems(q.Queries.LiveItems())) {
+	for position, group := range projects.SortedGroups(projects.GroupItems(q.Queries.liveView())) {
 		ranks[group.Key] = position
 	}
+	if q.Queries.projectRanks == nil {
+		q.Queries.projectRanks = map[projectRanksKey]map[string]int{}
+	}
+	q.Queries.projectRanks[key] = ranks
 	return ranks
 }
 

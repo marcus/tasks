@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/marcus/tasks/internal/query"
+	"github.com/marcus/tasks/internal/record"
 	"github.com/marcus/tasks/internal/recur"
 	"github.com/marcus/tasks/internal/temporal"
 	"github.com/marcus/tasks/internal/timezones"
@@ -15,6 +16,10 @@ import (
 func unmarshalString(raw json.RawMessage, into *string) error {
 	if len(raw) == 0 {
 		return fmt.Errorf("absent")
+	}
+	if value, plain := record.PlainString(raw); plain {
+		*into = value
+		return nil
 	}
 	return json.Unmarshal(raw, into)
 }

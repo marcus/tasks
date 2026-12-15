@@ -36,7 +36,7 @@ func (a *Application) DelegationTargets(operation *OperationContext) ([]Delegati
 	if err != nil {
 		return nil, err
 	}
-	return DelegationTargetsFrom(queries.LiveItems(), queries.ArchiveItems()), nil
+	return DelegationTargetsFrom(queries.LiveItems(), queries.Snapshot().ArchiveDelegationItems()), nil
 }
 
 // DelegationTargetsFrom computes the recent targets from task items.

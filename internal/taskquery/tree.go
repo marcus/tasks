@@ -126,39 +126,54 @@ type Tree struct {
 // each to its parent by id. The file is in DFS pre-order, so a single forward
 // pass suffices and no ordering is inferred.
 func BuildTree(records []record.Record, items []store.Item) Tree {
-	itemsByLine := map[int]*store.Item{}
+	itemsByLine := make(map[int]*store.Item, len(items))
 	for index := range items {
 		itemsByLine[items[index].Line] = &items[index]
 	}
-	tree := Tree{NodesByLine: map[int]*Node{}}
-	byID := map[string]*Node{}
-	for _, parsed := range records {
-		if stringOf(parsed, "type") == "meta" {
+	tree := Tree{NodesByLine: make(map[int]*Node, len(records))}
+	byID := make(map[string]*Node, len(records))
+	// One allocation for every node rather than one each; a node's address
+	// never changes because the slab is never grown.
+	slab := make([]Node, len(records))
+	for index, parsed := range records {
+		if stringIs(parsed, "type", "meta") {
 			continue
 		}
 		item := itemsByLine[parsed.Line]
-		title := stringOf(parsed, "title")
+		var title string
 		if item != nil {
 			title = item.Title
+		} else {
+			title = stringOf(parsed, "title")
 		}
 		body := []string{}
 		if text := stringOf(parsed, "body"); text != "" {
 			body = strings.Split(text, "\n")
 		}
-		node := &Node{Title: title, Line: parsed.Line, Level: 1, Item: item, Body: body, Children: []*Node{}}
-		if id := stringOf(parsed, "id"); id != "" {
+		node := &slab[index]
+		*node = Node{Title: title, Line: parsed.Line, Level: 1, Item: item, Body: body, Children: []*Node{}}
+		// An item already holds its record's id, state and parent, decoded
+		// exactly as stringOf decodes them (first and only member, "" for a
+		// non-string).
+		id, state, parentID := "", "", ""
+		if item != nil {
+			id, state, parentID = item.ID, item.State, item.Parent
+		} else {
+			id, state, parentID = stringOf(parsed, "id"), stringOf(parsed, "state"), stringOf(parsed, "parent")
+		}
+		if id != "" {
 			node.ID = id
 			byID[id] = node
 		}
-		node.Marked = item == nil && stringOf(parsed, "role") == "project"
-		if state := stringOf(parsed, "state"); state != "" {
+		node.Marked = item == nil && stringIs(parsed, "role", "project")
+		if state != "" {
 			node.State = state
 			if closed := stringOf(parsed, "closed"); closed != "" {
 				node.Closed = closed
 				node.HasClosed = true
 			}
 		}
-		if parentID := stringOf(parsed, "parent"); parentID != "" {
+		if parentID != "" {
 			if parent, found := byID[parentID]; found {
 				node.Parent = parent
 				node.Level = parent.Level + 1
@@ -185,4 +200,19 @@ func stringOf(parsed record.Record, key string) string {
 		return value
 	}
 	return ""
+}
+
+// stringIs is stringOf(parsed, key) == want without allocating the decoded
+// value when it is a plain string.
+func stringIs(parsed record.Record, key, want string) bool {
+	for _, field := range parsed.Fields {
+		if field.Key != key {
+			continue
+		}
+		if record.IsPlainString(field.Value) {
+			return string(field.Value[1:len(field.Value)-1]) == want
+		}
+		return stringOf(parsed, key) == want
+	}
+	return want == ""
 }

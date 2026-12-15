@@ -119,7 +119,7 @@ type NamedViewOptions struct {
 // NamedView answers one named view over the live file, or ok=false for a name
 // that is not one.
 func (q *Queries) NamedView(name string, options NamedViewOptions) (NamedViewResult, bool) {
-	live := q.LiveItems()
+	live := q.liveView()
 	urgentDays := options.UrgentDays
 	if urgentDays <= 0 {
 		urgentDays = q.urgentDays

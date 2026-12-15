@@ -224,6 +224,7 @@ func buildServer(paths config.Paths, env determinism.Env, port int, log io.Write
 	server, err := api.New(api.Options{
 		App:             app,
 		Read:            api.NewStoreReader(newStore, temporalContext, queryOptions...),
+		Ready:           api.NewStoreReadiness(newStore),
 		Changesets:      func() api.Changesets { return newStore() },
 		TemporalContext: temporalContext,
 		QueryOptions:    queryOptions,

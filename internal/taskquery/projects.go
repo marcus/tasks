@@ -417,7 +417,7 @@ func (q *Queries) climb(item store.Item, visit func(container string) bool) clim
 	source := item.Source
 	// Each hop moves to a different record, so the record count bounds the
 	// climb: a malformed parent loop ends as broken rather than spinning.
-	budget := len(q.records[store.SourceLive]) + len(q.records[store.SourceArchive])
+	budget := len(q.records[store.SourceLive]) + q.snapshot.ArchiveRecordCount()
 	for hops := 0; found && hops <= budget; hops++ {
 		parent := stringOf(current, "parent")
 		detached := false
@@ -457,21 +457,22 @@ const archivedFromRoot = "root"
 func (q *Queries) recordByID(source store.Source, id string) (record.Record, bool) {
 	if q.recordsByID == nil {
 		q.recordsByID = map[store.Source]map[string]record.Record{}
-		for from, byLine := range q.records {
-			index := map[string]record.Record{}
-			for line, parsed := range byLine {
-				key := stringOf(parsed, "id")
-				if key == "" {
-					continue
-				}
-				if existing, taken := index[key]; !taken || line < existing.Line {
-					index[key] = parsed
-				}
-			}
-			q.recordsByID[from] = index
-		}
 	}
-	parsed, found := q.recordsByID[source][id]
+	index, built := q.recordsByID[source]
+	if !built {
+		index = map[string]record.Record{}
+		for line, parsed := range q.recordsOf(source) {
+			key := stringOf(parsed, "id")
+			if key == "" {
+				continue
+			}
+			if existing, taken := index[key]; !taken || line < existing.Line {
+				index[key] = parsed
+			}
+		}
+		q.recordsByID[source] = index
+	}
+	parsed, found := index[id]
 	return parsed, found
 }
 

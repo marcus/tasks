@@ -84,19 +84,29 @@ func pairDetails(pairs ...detailPair) detailWriter {
 // It is built from the records rather than from taskquery.Node because the
 // resource names ids, and a Node carries a title and a line but no id.
 type treeIndex struct {
-	byID     map[string]record.Record
-	children map[string][]record.Record
+	byID     map[string]*indexedRecord
+	children map[string][]*indexedRecord
+}
+
+// indexedRecord is a record with the three members the index walks decoded
+// once, exactly as record.String decodes them.
+type indexedRecord struct {
+	record           record.Record
+	kind, id, parent string
 }
 
 func newTreeIndex(records []record.Record) *treeIndex {
-	index := &treeIndex{byID: map[string]record.Record{}, children: map[string][]record.Record{}}
-	for _, parsed := range records {
-		id := parsed.String("id")
-		if id != "" {
-			index.byID[id] = parsed
+	index := &treeIndex{byID: make(map[string]*indexedRecord, len(records)), children: map[string][]*indexedRecord{}}
+	slab := make([]indexedRecord, len(records))
+	for at, parsed := range records {
+		entry := &slab[at]
+		*entry = indexedRecord{record: parsed, kind: parsed.String("type"), id: parsed.String("id"),
+			parent: parsed.String("parent")}
+		if entry.id != "" {
+			index.byID[entry.id] = entry
 		}
-		if parent := parsed.String("parent"); parent != "" {
-			index.children[parent] = append(index.children[parent], parsed)
+		if entry.parent != "" {
+			index.children[entry.parent] = append(index.children[entry.parent], entry)
 		}
 	}
 	return index
@@ -109,13 +119,13 @@ func (t *treeIndex) section(id string) (record.Record, bool) {
 	if !found {
 		return record.Record{}, false
 	}
-	for found && current.String("type") == "task" {
-		current, found = t.byID[current.String("parent")]
+	for found && current.kind == "task" {
+		current, found = t.byID[current.parent]
 	}
-	if !found || current.String("type") != "section" {
+	if !found || current.kind != "section" {
 		return record.Record{}, false
 	}
-	return current, true
+	return current.record, true
 }
 
 // taskDepth is how many TASK ancestors sit above this record. Sections do not
@@ -130,7 +140,7 @@ func (t *treeIndex) taskDepth(id string) int {
 	}
 	seen := map[string]bool{id: true}
 	for {
-		parentID := current.String("parent")
+		parentID := current.parent
 		if parentID == "" || seen[parentID] {
 			return depth
 		}
@@ -139,7 +149,7 @@ func (t *treeIndex) taskDepth(id string) int {
 		if !found {
 			return depth
 		}
-		if current.String("type") == "task" {
+		if current.kind == "task" {
 			depth++
 		}
 	}
@@ -149,7 +159,7 @@ func (t *treeIndex) taskDepth(id string) int {
 func (t *treeIndex) childCount(id string) int {
 	count := 0
 	for _, child := range t.children[id] {
-		if child.String("type") == "task" {
+		if child.kind == "task" {
 			count++
 		}
 	}
@@ -163,10 +173,10 @@ func (t *treeIndex) descendantCount(id string) int {
 	}
 	total := 0
 	for _, child := range t.children[id] {
-		if child.String("type") != "task" {
+		if child.kind != "task" {
 			continue
 		}
-		total += 1 + t.descendantCount(child.String("id"))
+		total += 1 + t.descendantCount(child.id)
 	}
 	return total
 }
@@ -184,12 +194,15 @@ func newResourceContext(queries *taskquery.Queries) *resourceContext {
 	return &resourceContext{
 		queries: queries,
 		live:    newTreeIndex(snapshot.LiveRecords()),
-		archive: newTreeIndex(snapshot.ArchiveRecords()),
 	}
 }
 
 func (c *resourceContext) indexFor(source store.Source) *treeIndex {
 	if source == store.SourceArchive {
+		// Indexed on first use: most responses name no archived task.
+		if c.archive == nil {
+			c.archive = newTreeIndex(c.queries.Snapshot().ArchiveRecords())
+		}
 		return c.archive
 	}
 	return c.live

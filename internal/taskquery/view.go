@@ -30,7 +30,7 @@ func (q *Queries) FindLive(id string) (store.Item, bool) {
 	if id == "" {
 		return store.Item{}, false
 	}
-	for _, item := range q.snapshot.Items() {
+	for _, item := range q.liveView() {
 		if item.HasID && item.ID == id {
 			return item, true
 		}

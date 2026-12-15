@@ -23,7 +23,7 @@ func (s *surfaceContext) delegationTargets(args []string) int {
 	if status != 0 {
 		return status
 	}
-	targets := application.DelegationTargetsFrom(queries.LiveItems(), queries.ArchiveItems())
+	targets := application.DelegationTargetsFrom(queries.LiveItems(), queries.Snapshot().ArchiveDelegationItems())
 	if flags["--json"] {
 		w := jsonWriter()
 		w.BeginArray()

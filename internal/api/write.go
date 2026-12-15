@@ -1573,7 +1573,11 @@ func (s *Server) operationContext(requestID string) (*application.OperationConte
 // store's health BEFORE it starts, so an unreadable schema is refused with the
 // diagnostic that names it rather than by whichever step happens to fail first.
 func (s *Server) ensureStoreReady() error {
-	read, err := s.options.Read()
+	ready := s.options.Ready
+	if ready == nil {
+		ready = s.options.Read
+	}
+	read, err := ready()
 	if err != nil || !read.OK() {
 		return readFailure(read, err)
 	}

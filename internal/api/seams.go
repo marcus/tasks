@@ -71,3 +71,15 @@ func NewStoreReader(factory func() *store.Store, context func() temporal.Context
 		return read, nil
 	}
 }
+
+// NewStoreReadiness is NewStoreReader without the read model: one checked
+// read whose status, errors and revision are exactly NewStoreReader's.
+func NewStoreReadiness(factory func() *store.Store) Reader {
+	return func() (CheckedRead, error) {
+		checked, err := factory().CheckedReadSnapshot()
+		if err != nil {
+			return CheckedRead{Status: store.StatusUnavailable}, err
+		}
+		return CheckedRead{Revision: checked.StoreRevision, Status: checked.Status, Errors: checked.Errors}, nil
+	}
+}

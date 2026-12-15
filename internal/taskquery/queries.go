@@ -3,6 +3,7 @@ package taskquery
 import (
 	"encoding/json"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/marcus/tasks/internal/lead"
@@ -57,7 +58,16 @@ type Queries struct {
 	context  temporal.Context
 	tree     Tree
 	records  map[store.Source]map[int]record.Record
-	cache    map[availabilityKey]Availability
+	// items is this read model's own copy of the live items, the one the tree
+	// points into. It never leaves the read model: LiveItems hands out copies.
+	items []store.Item
+	// projectRanks memoizes ViewQuery.projectRanks, which groups every live
+	// item, by the two view settings it depends on.
+	projectRanks map[projectRanksKey]map[string]int
+	// archiveRecords is records[archive], built by recordsOf on first use.
+	archiveOnce    sync.Once
+	archiveRecords map[int]record.Record
+	cache          map[availabilityKey]Availability
 
 	// Link extraction is config-driven: the shorthand templates and custom
 	// system hosts a user configured. They ride on the read model rather than on
@@ -146,27 +156,20 @@ type availabilityKey struct {
 // availability is `closed` without a walk.
 func New(snapshot *store.Snapshot, context temporal.Context, options ...Option) *Queries {
 	liveRecords := snapshot.LiveRecords()
-	archiveRecords := snapshot.ArchiveRecords()
 	items := snapshot.Items()
 	queries := &Queries{
 		snapshot: snapshot,
 		context:  context,
 		tree:     BuildTree(liveRecords, items),
+		items:    items,
 		records:  map[store.Source]map[int]record.Record{},
 		cache:    map[availabilityKey]Availability{},
 
 		urgentDays: DefaultUrgentDays,
 	}
-	for _, group := range []struct {
-		source  store.Source
-		records []record.Record
-	}{{store.SourceLive, liveRecords}, {store.SourceArchive, archiveRecords}} {
-		byLine := map[int]record.Record{}
-		for _, parsed := range group.records {
-			byLine[parsed.Line] = parsed
-		}
-		queries.records[group.source] = byLine
-	}
+	// The archive is indexed on first use: most reads never touch it, and
+	// copying it is most of what a large library costs to read.
+	queries.records[store.SourceLive] = recordsByLine(liveRecords)
 	for _, option := range options {
 		option(queries)
 	}
@@ -265,7 +268,7 @@ func (q *Queries) NodeFor(item store.Item) *Node {
 
 // Record is the raw record an item came from.
 func (q *Queries) Record(item store.Item) (record.Record, bool) {
-	parsed, found := q.records[item.Source][item.Line]
+	parsed, found := q.recordsOf(item.Source)[item.Line]
 	return parsed, found
 }
 
@@ -977,7 +980,7 @@ func (q *Queries) dueBoundary(value temporal.Value) (time.Time, error) {
 // soonest first, priority breaking ties, file order breaking those.
 func (q *Queries) AgendaItems() []store.Item {
 	selected := []store.Item{}
-	for _, item := range q.snapshot.Items() {
+	for _, item := range q.liveView() {
 		if !isOpen(item.State) {
 			continue
 		}
@@ -998,3 +1001,31 @@ func (q *Queries) AgendaItems() []store.Item {
 	})
 	return selected
 }
+
+func recordsByLine(records []record.Record) map[int]record.Record {
+	byLine := make(map[int]record.Record, len(records))
+	for _, parsed := range records {
+		byLine[parsed.Line] = parsed
+	}
+	return byLine
+}
+
+// recordsOf is one file's records by line, the archive's copied on first use.
+func (q *Queries) recordsOf(source store.Source) map[int]record.Record {
+	if source == store.SourceArchive {
+		q.archiveOnce.Do(func() {
+			q.archiveRecords = recordsByLine(q.snapshot.ArchiveRecords())
+		})
+		return q.archiveRecords
+	}
+	return q.records[source]
+}
+
+type projectRanksKey struct {
+	urgentDays   int
+	showDeferred bool
+}
+
+// liveView is the read model's own live items for a loop that only reads
+// them, capped so an append cannot write past them.
+func (q *Queries) liveView() []store.Item { return q.items[:len(q.items):len(q.items)] }

@@ -71,7 +71,7 @@ func (s *Server) snapshot(request *http.Request) (response, error) {
 		// The recent delegation targets, newest first, read from the task data
 		// (live and archived markers) so they sync where config does not.
 		w.Key("delegation_targets")
-		writeDelegationTargets(w, application.DelegationTargetsFrom(live, q.ArchiveItems()))
+		writeDelegationTargets(w, application.DelegationTargetsFrom(live, q.Snapshot().ArchiveDelegationItems()))
 		// This is the validator for conditional /meta polls. It does not
 		// describe time-dependent view membership or the archive option.
 		w.KeyStr("meta_etag", metaETagValue(read.Revision, metaDigest(s.metaDocument(modes))))
