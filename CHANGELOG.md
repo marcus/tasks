@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.26.1] - 2026-12-15
+
+### Fixes
+
+- **Reads no longer slow down with a long logbook.** Every read worked out each task's revision by hashing its parent's whole list of children, so an area or project holding thousands of completed tasks made every command, API request and Daymark tap take seconds. Each list is now hashed once per read. Revisions are unchanged, so an `If-Match` or `--if-revision` taken from an older release stays valid. With 31,000 live and 70,000 archived tasks a read takes half as long; a further change that keeps the parsed library between requests is in progress (daymark GH #43).
+
 ## [1.26.0] - 2026-12-14
 
 ### Features
