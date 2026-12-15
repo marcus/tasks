@@ -179,3 +179,37 @@ write directly. Native builds keep the existing kernel locks and timeout.
 
 To check lock refusal, a successful edit and a stale retry against a temporary
 fixture, run `node scripts/test-wasi.mjs tasks.wasm` with Node 22 or newer.
+
+### One instance for many frames
+
+A host that keeps one instance across frames keeps the engine's parse and
+read-model cache, which is keyed by each file's exact bytes. Build the
+reactor instead of the command.
+
+```sh
+GOOS=wasip1 GOARCH=wasm go build -trimpath -tags timetzdata,tasks_reactor -buildmode=c-shared -o tasks.wasm ./cmd/tasks-api
+```
+
+Instantiate it with the same `tasks` imports, call `_initialize` once, then
+for each frame:
+
+1. Mount the library's current bytes. The cache compares content, never
+   mtime or size, so any bytes another writer left are seen.
+2. Call `tasks_buffer(size)` for at least the environment plus the line and
+   write both there: NUL-separated `NAME=value` entries (the same variables
+   as above, read again on every call), then one request line with its
+   newline.
+3. Call `tasks_request(envLength, lineLength)`. It returns the length of the
+   response line, which starts at `tasks_buffer(0)`, or -1 when the frame
+   cannot run: a configuration the command would refuse, or one it would
+   start with a warning on stderr. Read memory again after each call; it may
+   have grown.
+
+A panic or fatal error exits through `proc_exit` as in the command. Discard
+that instance and its mount. Determinism sources such as pinned IDs advance
+across the frames of one instance. Go does not return memory to the host,
+so recycle an instance whose memory grows past what the host can afford.
+
+`node scripts/test-wasi.mjs tasks.wasm reactor.wasm` runs the same journey
+through one reactor instance, then checks an external same-length change, a
+zone change and both refusals between frames.

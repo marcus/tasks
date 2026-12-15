@@ -1,5 +1,8 @@
 // Exercise the compiled --stdio command with a private temporary directory.
-// node scripts/test-wasi.mjs /path/to/tasks.wasm
+// node scripts/test-wasi.mjs /path/to/tasks.wasm [/path/to/reactor.wasm]
+// With a reactor build (docs/api/stdio.md, "One instance for many frames")
+// the same journey runs again through one instance kept across frames, then
+// checks what only a long-lived instance can get wrong.
 // Build the module as docs/api/stdio.md says, with -tags timetzdata: the import
 // checks below fail when the zone database is missing.
 import assert from 'node:assert/strict';
@@ -10,7 +13,8 @@ import { join } from 'node:path';
 import { WASI } from 'node:wasi';
 
 const module = await WebAssembly.compile(readFileSync(process.argv[2]));
-const dir = mkdtempSync(join(tmpdir(), 'tasks-wasi-'));
+const reactorModule = process.argv[3] ? await WebAssembly.compile(readFileSync(process.argv[3])) : null;
+let dir;
 const file = name => join(dir, name);
 
 // store.StoreRevisionForContents for a pair with no archive.
@@ -21,7 +25,7 @@ function revisionOf(live) {
   return 's1.' + createHash('sha256').update(size).update(bytes).update(Buffer.alloc(8, 0xff)).digest('hex');
 }
 
-function request(frame, allow = true) {
+function command(frame, allow = true) {
   writeFileSync(file('request'), JSON.stringify(frame) + '\n');
   const stdin = openSync(file('request'), 'r');
   const stdout = openSync(file('response'), 'w');
@@ -56,7 +60,49 @@ function request(frame, allow = true) {
   }
 }
 
-try {
+// One instance for every frame of a pass. The environment travels with each
+// call, so a zone can change between frames.
+let reactor = null;
+let timezone = 'Etc/UTC';
+function reactorRequest(frame, allow = true, env = null) {
+  if (!reactor) {
+    const wasi = new WASI({version:'preview1', preopens:{'/library':dir}, returnOnExit:false});
+    const state = {held:null, modes:[], allow:true};
+    const tasks = {
+      lock(fd, mode) {
+        assert.equal(state.held, null);
+        state.modes.push(mode);
+        if (!state.allow) return 0;
+        state.held = fd;
+        return 1;
+      },
+      unlock(fd) {
+        assert.equal(state.held, fd);
+        state.held = null;
+      }
+    };
+    const instance = new WebAssembly.Instance(reactorModule, {...wasi.getImportObject(), tasks});
+    wasi.initialize(instance);
+    reactor = {exports:instance.exports, state};
+  }
+  const {exports, state} = reactor;
+  state.modes = [];
+  state.allow = allow;
+  const environment = new TextEncoder().encode((env ?? ['HOME=/library', 'TASKS_DIR=/library', 'TASKS_TIMEZONE=' + timezone]).join('\0'));
+  const line = new TextEncoder().encode(JSON.stringify(frame) + '\n');
+  const at = exports.tasks_buffer(environment.length + line.length);
+  new Uint8Array(exports.memory.buffer, at, environment.length).set(environment);
+  new Uint8Array(exports.memory.buffer, at + environment.length, line.length).set(line);
+  const length = exports.tasks_request(environment.length, line.length);
+  assert.equal(state.held, null);
+  if (length < 0) return {refused:true, modes:state.modes};
+  const text = new TextDecoder().decode(new Uint8Array(exports.memory.buffer, exports.tasks_buffer(0), length));
+  assert.ok(text.endsWith('\n') && !text.slice(0, -1).includes('\n'));
+  return {...JSON.parse(text), modes:state.modes};
+}
+
+let request = command;
+function journey() {
   copyFileSync(new URL('../testdata/fixtures/valid/single-task/store/tasks.jsonl', import.meta.url), file('tasks.jsonl'));
   const get = {method:'GET', path:'/api/v1/tasks/00000001'};
   const before = request(get);
@@ -164,7 +210,49 @@ try {
   assert.equal(restored.status, 200);
   assert.equal(readFileSync(file('tasks.jsonl'), 'utf8'), exported.live);
 
-  console.log(JSON.stringify({ok:true, target:'wasip1', rejoined:joined.body.meta.changed, refusedLock:denied.status, stale:412, imported:imported.body.data.counts.created, filled:filled.body.data.counts.filled}));
-} finally {
-  rmSync(dir, {recursive:true, force:true});
+  return {rejoined:joined.body.meta.changed, refusedLock:denied.status, stale:412, imported:imported.body.data.counts.created, filled:filled.body.data.counts.filled};
 }
+
+// What only an instance kept across frames can get wrong: bytes another
+// writer changed between frames (same length, so only content can tell),
+// a zone that changed, and a configuration --stdio would refuse.
+function longLived() {
+  const get = {method:'GET', path:'/api/v1/tasks/00000001'};
+  const before = request(get);
+  assert.equal(before.status, 200);
+  const bytes = readFileSync(file('tasks.jsonl'), 'utf8');
+  const title = before.body.data.title;
+  const renamed = title.replace(/^./, c => c === 'X' ? 'Y' : 'X');
+  writeFileSync(file('tasks.jsonl'), bytes.replace(JSON.stringify(title), JSON.stringify(renamed)));
+  const after = request(get);
+  assert.equal(after.body.data.title, renamed);
+  assert.notEqual(after.etag, before.etag);
+  assert.equal(request({...get, method:'PATCH', if_match:before.etag, body:{title:'Stale'}}).status, 412);
+  writeFileSync(file('tasks.jsonl'), bytes);
+  assert.equal(request(get).etag, before.etag);
+
+  assert.equal(request({method:'GET', path:'/api/v1/meta'}).body.data.timezone, 'Etc/UTC');
+  timezone = 'Asia/Tokyo';
+  assert.equal(request({method:'GET', path:'/api/v1/meta'}).body.data.timezone, 'Asia/Tokyo');
+  timezone = 'Etc/UTC';
+
+  assert.ok(request(get, true, ['HOME=/library', 'TASKS_TIMEZONE=Etc/UTC', 'TASKS_FILE=/library/tasks.jsonl']).refused);
+  assert.ok(request(get, true, ['HOME=/library', 'TASKS_DIR=/library', 'TASKS_TIMEZONE=Nowhere/Else']).refused);
+  assert.equal(request(get).status, 200);
+}
+
+function pass(run) {
+  dir = mkdtempSync(join(tmpdir(), 'tasks-wasi-'));
+  try { return run(); }
+  finally { rmSync(dir, {recursive:true, force:true}); }
+}
+
+const result = pass(journey);
+const summary = {ok:true, target:'wasip1', ...result};
+if (reactorModule) {
+  request = reactorRequest;
+  assert.deepEqual(pass(() => { reactor = null; return journey(); }), result);
+  pass(() => { reactor = null; copyFileSync(new URL('../testdata/fixtures/valid/single-task/store/tasks.jsonl', import.meta.url), file('tasks.jsonl')); longLived(); });
+  summary.reactor = true;
+}
+console.log(JSON.stringify(summary));
