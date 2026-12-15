@@ -21,7 +21,7 @@ import (
 // whole store, so a check that could not see it would answer "no structural
 // errors" to a user the refusal had just sent here.
 func (s *Store) CheckLive() check.Result {
-	result := check.CheckWith(s.org, s.checkOptions())
+	result := s.checkFile(s.org)
 	source, declared := s.unsupportedSchemaSource()
 	if source != SourceArchive {
 		return result
@@ -203,7 +203,7 @@ func (s *Store) createPreflightFailure() (string, bool) {
 		if path == s.org && emptyOrMissing(path) {
 			continue
 		}
-		result := check.CheckWith(path, s.checkOptions())
+		result := s.checkFile(path)
 		if result.OK() {
 			continue
 		}

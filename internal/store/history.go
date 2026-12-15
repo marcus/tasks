@@ -218,7 +218,7 @@ func (s *Store) GuardedHistoryStep(delta int, expectedRevision string) HistorySt
 		// fix, so undo must faithfully restore those invalid bytes rather than
 		// refuse. The automatic id repair is never so marked, so its undo stays
 		// gated.
-		if step.Target.Org != nil && !step.Repair && !check.CheckWith(s.org, s.checkOptions()).OK() {
+		if step.Target.Org != nil && !step.Repair && !s.checkFile(s.org).OK() {
 			s.rollbackHistoryFiles(before)
 			outcome = HistoryConflict
 			return nil

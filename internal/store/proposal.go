@@ -691,7 +691,7 @@ func (s *Store) decisionPreflight() *MutationResult {
 	if refusal := s.unsupportedSchemaRefusal(); refusal != nil {
 		return refusal
 	}
-	preflight := check.CheckWith(s.org, s.checkOptions())
+	preflight := s.checkFile(s.org)
 	if preflight.OK() {
 		return nil
 	}
@@ -938,7 +938,7 @@ func (s *Store) UnrejectProposal(id, expectedRevision, today string) MutationRes
 			result = *refusal
 			return nil
 		}
-		preflight := check.CheckWith(s.org, s.checkOptions())
+		preflight := s.checkFile(s.org)
 		if !preflight.OK() {
 			messages := []string{}
 			for _, entry := range preflight.Errors {

@@ -52,7 +52,7 @@ func (s *Store) DeleteTaskAt(id string, cascade bool, expectedRevision, historyL
 			}
 		}
 
-		preflight := check.CheckWith(s.org, s.checkOptions())
+		preflight := s.checkFile(s.org)
 		if !preflight.OK() {
 			messages := []string{}
 			for _, entry := range preflight.Errors {

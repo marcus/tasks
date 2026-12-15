@@ -341,7 +341,7 @@ func freshRecords(path string) []record.Record {
 	if err != nil {
 		return []record.Record{}
 	}
-	return record.Parse(raw).Records
+	return parsedRecords(path, raw)
 }
 
 // postWriteFailure is the first check error if the live file — or the archive,
@@ -354,7 +354,7 @@ func (s *Store) postWriteFailure() string {
 		paths = append(paths, s.archive)
 	}
 	for _, path := range paths {
-		result := check.CheckWith(path, s.checkOptions())
+		result := s.checkFile(path)
 		if result.OK() {
 			continue
 		}
@@ -364,6 +364,18 @@ func (s *Store) postWriteFailure() string {
 		return "validation failed"
 	}
 	return ""
+}
+
+// checkFile is check.CheckWith(path, s.checkOptions()) through the parse
+// cache: unchanged bytes skip the parse and check, and a clean result seeds
+// the cache, so the read after a write skips them too. A file that is missing
+// or cannot be read gets check.CheckWith's own report.
+func (s *Store) checkFile(path string) check.Result {
+	source, err := captureReadSource(path, false, true, s.checkOptions())
+	if err != nil || source.records == nil && source.raw == nil {
+		return check.CheckWith(path, s.checkOptions())
+	}
+	return source.check
 }
 
 // unsupportedSchemaRefusal is the shared refusal every mutation returns for a
@@ -405,7 +417,7 @@ func (s *Store) commitRepair(before journal.Snapshot, records []record.Record, l
 	// that would change it, or complete a task that repeats by it, is refused
 	// here, once, for every mutation that reaches the store.
 	if before.Org != nil {
-		if issue := check.NewerValueProblem(record.Parse([]byte(*before.Org)).Records, records); issue != nil {
+		if issue := check.NewerValueProblem(parsedRecords(s.org, []byte(*before.Org)), records); issue != nil {
 			return MutationResult{Status: MutationInvalid, Errors: []string{issue.Message}}
 		}
 	}

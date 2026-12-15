@@ -241,6 +241,17 @@ type readSource struct {
 	raw     []byte
 	records []record.Record
 	check   check.Result
+	// cached is the parse-cache entry these bytes matched or seeded, whose
+	// task revisions are computed once and shared; nil computes them here.
+	cached *parseCacheEntry
+}
+
+// taskRevisions is every task's revision for this source's records.
+func (source readSource) taskRevisions() (map[string]string, error) {
+	if source.cached != nil {
+		return source.cached.taskRevisions()
+	}
+	return taskRevisions(source.records)
 }
 
 // captureReadSource reads one file under the caller's lock. API-grade reads
@@ -284,10 +295,20 @@ func captureReadSource(path string, optional, validate bool, options check.Optio
 		}
 		return source, nil
 	}
+	if entry := lookupParse(path, raw, options, validate); entry != nil {
+		source := readSource{raw: raw, records: deepCloneRecords(entry.records), cached: entry}
+		if validate {
+			source.check = copyCheckResult(entry.check)
+		}
+		return source, nil
+	}
 	parsed := record.Parse(raw)
 	source := readSource{raw: raw, records: parsed.Records}
 	if validate {
 		source.check = check.CheckParsedWith(parsed, options)
+		if len(parsed.Errors) == 0 {
+			source.cached = storeParse(path, raw, parsed.Records, source.check, options)
+		}
 	}
 	return source, nil
 }
@@ -305,13 +326,13 @@ func buildReadSnapshot(live, archive readSource, includeArchive bool) (*Snapshot
 	if includeArchive {
 		archiveRecords = archive.records
 	}
-	liveRevisions, err := taskRevisions(live.records)
+	liveRevisions, err := live.taskRevisions()
 	if err != nil {
 		return nil, err
 	}
 	archiveRevisions := map[string]string{}
 	if includeArchive {
-		if archiveRevisions, err = taskRevisions(archiveRecords); err != nil {
+		if archiveRevisions, err = archive.taskRevisions(); err != nil {
 			return nil, err
 		}
 	}

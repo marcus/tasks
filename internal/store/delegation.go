@@ -190,7 +190,7 @@ func (s *Store) delegationMutation(id, coalesceKey, expectedRevision string,
 			result = *refusal
 			return nil
 		}
-		preflight := check.CheckWith(s.org, s.checkOptions())
+		preflight := s.checkFile(s.org)
 		if !preflight.OK() {
 			messages := []string{}
 			for _, entry := range preflight.Errors {
