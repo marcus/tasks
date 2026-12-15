@@ -870,3 +870,37 @@ func TestProjectWritesRejectMalformedPreconditions(t *testing.T) {
 		t.Fatal("invalid precondition allowed a rename")
 	}
 }
+
+// -- note ---------------------------------------------------------------------
+
+func TestNoteProjectSetsAndClearsTheNote(t *testing.T) {
+	h := newProjectHarness(t)
+	answered := h.json("POST", "/api/v1/projects/"+pfxReno+"/note", `{"body":"  Paint and floors.  "}`, nil)
+	assertStatus(t, answered, 200)
+	if answered.data()["body"] != "Paint and floors." {
+		t.Errorf("body = %v", answered.data()["body"])
+	}
+	if !strings.Contains(string(h.storeBytes()), `"body":"Paint and floors."`) {
+		t.Errorf("the note was not stored: %s", h.storeBytes())
+	}
+	cleared := h.json("POST", "/api/v1/projects/"+pfxReno+"/note", `{"body":null}`, nil)
+	assertStatus(t, cleared, 200)
+	if body := cleared.data()["body"]; body != nil && body != "" {
+		t.Errorf("body after clear = %v", body)
+	}
+	if strings.Contains(string(h.storeBytes()), "Paint and floors.") {
+		t.Error("the note survived a clear")
+	}
+}
+
+func TestNoteProjectRefusesBadBodies(t *testing.T) {
+	h := newProjectHarness(t)
+	before := string(h.storeBytes())
+	for _, body := range []string{`{}`, `{"body":3}`, `{"body":"x","title":"y"}`} {
+		assertError(t, h.json("POST", "/api/v1/projects/"+pfxReno+"/note", body, nil), 422, "validation_failed")
+	}
+	assertError(t, h.json("POST", "/api/v1/projects/ffffffff/note", `{"body":"x"}`, nil), 404, "not_found")
+	if string(h.storeBytes()) != before {
+		t.Error("a refused note wrote to the store")
+	}
+}

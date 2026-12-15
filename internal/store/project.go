@@ -278,6 +278,39 @@ func (s *Store) RenameSectionResult(id, title, expected string) MutationResult {
 	return MutationResult{Status: MutationOK, TouchedIDs: []string{id}}
 }
 
+// SetSectionBodyResult replaces a section's note, the description shown
+// under a project or area. A blank note removes the field. Writing the note
+// it already has is a successful no-op that records no history.
+func (s *Store) SetSectionBodyResult(id, body, expected string) MutationResult {
+	body = strings.TrimSpace(body)
+	unchanged := false
+	status := s.withHistoryAt("note section: "+id, expected, func() bool {
+		records := freshRecords(s.org)
+		index := sectionIndex(records, id)
+		if index < 0 {
+			return false
+		}
+		current, _ := decodeString(fieldRaw(records[index], "body"))
+		if current == body {
+			unchanged = true
+			return false
+		}
+		if body == "" {
+			records[index].Delete("body")
+		} else {
+			records[index].SetString("body", body)
+		}
+		return s.writeRecords(s.org, records) == nil
+	})
+	if unchanged {
+		return MutationResult{Status: MutationOK, TouchedIDs: []string{}}
+	}
+	if status != MutationOK {
+		return MutationResult{Status: status}
+	}
+	return MutationResult{Status: MutationOK, TouchedIDs: []string{id}}
+}
+
 // CompleteProject closes every open descendant task of a section — DONE, today's
 // closed date, the defer tag dropped, the recurrence cookie retired, and stamps
 // the section itself DONE with the same closed date, all in one write.

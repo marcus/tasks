@@ -13,7 +13,7 @@ import (
 	"github.com/marcus/tasks/internal/temporal"
 )
 
-const projectUsage = "usage: tasks project <create|show|complete|drop|reopen|archive|rename|move|place|remove> <title|ref> [...]"
+const projectUsage = "usage: tasks project <create|show|complete|drop|reopen|archive|rename|note|move|place|remove> <title|ref> [...]"
 
 // projectSubcommands is CliCommands.subcommands_of("project"): every accepted
 // sub-verb spelling mapped to its canonical command.
@@ -29,6 +29,7 @@ var projectSubcommands = map[string]string{
 	"reopen":  "project reopen",
 	"archive": "project archive",
 	"rename":  "project rename",
+	"note":    "project note",
 	"move":    "project move",
 	"place":   "project place",
 	"remove":  "project remove", "rm": "project remove",
@@ -55,6 +56,8 @@ func (s *surfaceContext) project(args []string) int {
 		return s.projectShow(rest)
 	case "project rename":
 		return s.projectRename(rest)
+	case "project note":
+		return s.projectNote(rest)
 	case "project complete":
 		return s.projectComplete(rest)
 	case "project drop":
@@ -219,6 +222,52 @@ func (s *surfaceContext) projectRename(args []string) int {
 	}
 	return s.emitProject(args, view.ID, flags["--json"],
 		`renamed "`+view.Title+`" → "`+title+`"`)
+}
+
+// projectNote replaces, or with --clear removes, a project or area's note.
+func (s *surfaceContext) projectNote(args []string) int {
+	const usage = "usage: tasks project note <ref> <text> | --clear"
+	flags, rest, err := takeFlags(args, "--clear", "--dry-run", "--json")
+	if err != nil {
+		return abort(err.Error())
+	}
+	if len(rest) == 0 || strings.TrimSpace(rest[0]) == "" {
+		return abort(usage)
+	}
+	ref := rest[0]
+	note := joinPositional(rest[1:])
+	if flags["--clear"] == (note != "") {
+		return abort(usage)
+	}
+	view, status := s.resolveProject(args, "project note", ref)
+	if status != 0 {
+		return status
+	}
+	if flags["--dry-run"] {
+		if note == "" {
+			out(`would clear the note of "` + view.Title + `"`)
+		} else {
+			out(`would set the note of "` + view.Title + `"`)
+		}
+		return 0
+	}
+	app, _, status := s.projectApplication()
+	if status != 0 {
+		return status
+	}
+	outcome := app.SetProjectNote(view.ID, note, nil)
+	if status := mutationResultFailed(outcome.MutationResult, args, "project note",
+		defaultText(outcome.FirstError(), "failed to set the project note")); status != 0 {
+		return status
+	}
+	message := `set the note of "` + view.Title + `"`
+	switch {
+	case len(outcome.TouchedIDs) == 0:
+		message = `"` + view.Title + `" already has that note`
+	case note == "":
+		message = `cleared the note of "` + view.Title + `"`
+	}
+	return s.emitProject(args, view.ID, flags["--json"], message)
 }
 
 // projectComplete closes a project's open descendant tasks and stamps the

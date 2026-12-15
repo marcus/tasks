@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Features
+
+- **Notes on projects and areas.** `tasks project note <ref> "text"` replaces the note shown under a project or area's title, and `--clear` removes it; the API has the same as `POST /api/v1/projects/{id}/note` with `{"body": "text"}` (or `null`). Until now a project's note could only be written when it was imported. One undo step; setting the note it already has writes nothing.
+
 ## [1.26.2] - 2026-12-15
 
 ### Fixes

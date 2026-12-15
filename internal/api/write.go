@@ -1125,6 +1125,50 @@ func (s *Server) renameProject(request *http.Request, id, requestID string) (res
 	})
 }
 
+// noteProject replaces a project or area's note: {"body": "text"}, where an
+// empty string or null removes it.
+func (s *Server) noteProject(request *http.Request, id, requestID string) (response, error) {
+	if _, err := queryParams(request); err != nil {
+		return response{}, err
+	}
+	body, err := jsonBody(request)
+	if err != nil {
+		return response{}, err
+	}
+	if err := rejectUnknownFields(body, []string{"body"}); err != nil {
+		return response{}, err
+	}
+	if !body.has("body") {
+		return response{}, validationError(reason("body", "is required"))
+	}
+	note := ""
+	if !body.isNull("body") {
+		text, isText := body.text("body")
+		if !isText {
+			return response{}, validationError(reason("body", "must be text or null"))
+		}
+		note = text
+	}
+	operation, err := s.projectOperation(request, requestID)
+	if err != nil {
+		return response{}, err
+	}
+	before, err := s.sectionTarget(id, "note", operation)
+	if err != nil {
+		return response{}, err
+	}
+	outcome := s.options.App.SetProjectNote(id, note, operation)
+	if err := s.projectMutationFailure(outcome, id); err != nil {
+		return response{}, err
+	}
+	// The stored note is trimmed at its ends, as the store writes it.
+	stored := strings.TrimSpace(note)
+	return s.projectAfterMutation(id, operation, func() taskquery.ProjectView {
+		before.Body, before.HasBody = stored, stored != ""
+		return before
+	})
+}
+
 // completeProject closes every open descendant task of the project.
 func (s *Server) completeProject(request *http.Request, id, requestID string) (response, error) {
 	if _, err := queryParams(request); err != nil {

@@ -268,6 +268,8 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"                           (--force past remaining open tasks; an area" + "\n" +
 	"                           holding projects is refused, --force too)" + "\n" +
 	"  project rename <ref> \"title\"   retitle the section" + "\n" +
+	"  project note <ref> \"text\"      replace the note under its title" + "\n" +
+	"                           (--clear removes it)" + "\n" +
 	"  project move <ref> --before|--after <ref>   reorder among its siblings" + "\n" +
 	"  project place <ref> --area <area> | --no-area" + "\n" +
 	"                           move a project into an area or back under Projects" + "\n" +
@@ -369,6 +371,7 @@ var helpCommands = []helpCommand{
 	{name: "project reopen", json: true, gate: true},
 	{name: "project archive", json: true, gate: true},
 	{name: "project rename", json: true, gate: true},
+	{name: "project note", usage: "tasks project note <ref> <text> | --clear [--dry-run] [--json]", json: true, gate: true},
 	{name: "checklist", json: true, gate: true},
 	{name: "migrate", json: true, gate: true},
 	{name: "project move", json: true, gate: true},

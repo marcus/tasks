@@ -96,6 +96,30 @@ func (a *Application) CreateProject(title string, operation *OperationContext) O
 	return Outcome{MutationResult: writer.CreateProjectAt(title, operation.expectedProjectRevision())}
 }
 
+// SetProjectNote replaces the note of a project or area section, the text
+// shown under its title. An empty note removes it. Any section may carry a
+// note, the Inbox included, so no section role refuses it. Writing the note
+// it already has succeeds and touches nothing.
+func (a *Application) SetProjectNote(id, note string, operation *OperationContext) Outcome {
+	target := a.store()
+	if refusal := unsupportedSchemaRefusal(target); refusal != nil {
+		return *refusal
+	}
+	writer, ok := target.(ProjectWriter)
+	if !ok {
+		return unsupported("set a project note")
+	}
+	noter, ok := target.(SectionNoter)
+	if !ok {
+		return unsupported("set a project note")
+	}
+	result := noter.SetSectionBodyResult(id, note, operation.expectedProjectRevision())
+	if result.Status != store.MutationOK {
+		return projectFailure(writer, result.Status)
+	}
+	return Outcome{MutationResult: result}
+}
+
 // RenameProject renames a project or area section. A blank title is invalid; a
 // missing section is not_found; the Inbox and the Projects heading are a
 // conflict (see taskquery.SectionActionRefusal), as they are for complete, drop

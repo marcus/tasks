@@ -486,6 +486,10 @@ func (s *Server) dispatch(request *http.Request, requestID string) (response, er
 			if method == http.MethodPost {
 				return s.reopenProject(request, id, requestID)
 			}
+		case "/note":
+			if method == http.MethodPost {
+				return s.noteProject(request, id, requestID)
+			}
 		case "/archive":
 			if method == http.MethodPost {
 				return s.archiveProject(request, id, requestID)
@@ -513,7 +517,7 @@ var (
 	// The briefing has its own route for the same reason work_ref does: an
 	// owner correcting instructions should not have to restate the delegation.
 	delegationNotePath = regexp.MustCompile(`^/api/v1/tasks/([^/]+)/delegation_note$`)
-	projectPath        = regexp.MustCompile(`^/api/v1/projects/([^/]+?)(/complete|/drop|/reopen|/archive|/move|/place|/place_all)?$`)
+	projectPath        = regexp.MustCompile(`^/api/v1/projects/([^/]+?)(/complete|/drop|/reopen|/archive|/move|/place|/place_all|/note)?$`)
 )
 
 func validTaskID(value string) (string, error) {

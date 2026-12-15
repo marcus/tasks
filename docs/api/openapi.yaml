@@ -3589,6 +3589,64 @@ paths:
         "503":
           $ref: "#/components/responses/StoreInvalid"
 
+  /projects/{id}/note:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+    post:
+      tags: [projects]
+      operationId: noteProject
+      summary: Replace or clear a project or area's note.
+      description: |
+        Replaces the note shown under the section's title (its `body`),
+        trimmed at both ends. An empty or blank string, or `null`, removes it.
+        Any live section is accepted, the Inbox and the "Projects" heading
+        included. Writing the note it already has succeeds without a write.
+        One undo step. The CLI twin is `tasks project note`.
+      parameters:
+        - $ref: "#/components/parameters/ProjectIfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [body]
+              properties:
+                body:
+                  type: [string, "null"]
+            examples:
+              set:
+                summary: Describe an area.
+                value:
+                  body: "Appointments and events at a set time."
+      responses:
+        "200":
+          description: The project resource with its new note.
+          headers:
+            ETag:
+              description: Current global store revision.
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/Project" }
+                  meta: { $ref: "#/components/schemas/ResponseMeta" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "403":
+          $ref: "#/components/responses/ForbiddenOrigin"
+        "412": { $ref: "#/components/responses/StaleProjectRevision" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "428": { $ref: "#/components/responses/ProjectWildcard" }
+        "503":
+          $ref: "#/components/responses/StoreInvalid"
+
   /recurrence/explain:
     get:
       tags: [recurrence]

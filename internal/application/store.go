@@ -217,6 +217,11 @@ type ProjectWriter interface {
 	LastLockError() string
 }
 
+// SectionNoter replaces a project or area's note.
+type SectionNoter interface {
+	SetSectionBodyResult(id, body, expected string) store.MutationResult
+}
+
 // -- capability probes --------------------------------------------------------
 
 // supportedPatchFields is the last-resort assumption for a Store that does NOT

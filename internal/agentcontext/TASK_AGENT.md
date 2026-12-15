@@ -260,6 +260,7 @@ task merely because it also contains task text.
                       then `tasks move "<ref>" "<title>"` files tasks into it)
   - complete a project: `tasks project complete "<ref>"`  (closes its whole open subtree)
   - rename a project: `tasks project rename "<ref>" "<new title>"`
+  - set or clear a project or area's note: `tasks project note "<ref>" "<text>"`, `tasks project note "<ref>" --clear`
   - create an area:   `tasks project create "<title>" --area`
   - create a project in an area: `tasks project create "<title>" --in-area "<area>"`
   - put a project in an area: `tasks project place "<ref>" --area "<area>"`

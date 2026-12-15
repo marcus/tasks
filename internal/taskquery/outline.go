@@ -101,7 +101,8 @@ func (q *Queries) sectionKind(section record.Record) string {
 // change where captures go or what counts as a project, so they are refused.
 // Reopening is always allowed — it is the way back if one was closed anyway.
 func SectionActionRefusal(kind, action string) string {
-	if action == "reopen" {
+	// Reopening, and the note under a title, change nothing a role depends on.
+	if action == "reopen" || action == "note" {
 		return ""
 	}
 	switch kind {

@@ -69,7 +69,7 @@ var canonicalCommands = map[string]bool{
 	"list": true, "merge-driver": true, "move": true, "next": true,
 	"note": true, "open": true, "order": true, "priority": true, "project": true,
 	"project archive": true, "project complete": true, "project create": true,
-	"project drop": true, "project rename": true, "project reopen": true,
+	"project drop": true, "project note": true, "project rename": true, "project reopen": true,
 	"project move": true, "project place": true, "project remove": true,
 	"project show": true,
 	"projects":     true, "propose": true, "quadrants": true, "recur": true,

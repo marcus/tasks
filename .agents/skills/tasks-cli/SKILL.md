@@ -39,6 +39,7 @@ tasks projects [--closed|--all] [--file-order] [--json] # rolled-up projects/are
 tasks project complete "<ref>" # close tasks + stamp DONE
 tasks project drop "<ref>"    # cancel tasks + stamp CANCELLED (alias: cancel)
 tasks project reopen "<ref>"  # clear stamps
+tasks project note "<ref>" "<text>"   # replace the note under a project or area title (--clear removes it)
 tasks project create "<title>" --area   # new top-level area
 tasks project create "<title>" --in-area "<area>"   # new project inside an area
 tasks project place "<ref>" --area "<area>"   # move a project into an area (or --no-area: back under Projects)

@@ -675,3 +675,67 @@ func TestConcurrentProjectWritersShareOneRevision(t *testing.T) {
 		t.Fatalf("a single undo did not restore the original project: %v", status)
 	}
 }
+
+// -- section notes ------------------------------------------------------------
+
+// A section note is set, replaced and cleared in checked writes that undo, and
+// writing the same note is a no-op that burns no history.
+func TestSetSectionBodySetsClearsAndUndoes(t *testing.T) {
+	target, _ := writerFixture(t, projectsFixture)
+	noteOf := func() (string, bool) {
+		records := freshRecords(target.org)
+		index := sectionIndex(records, "cccc0004")
+		if index < 0 {
+			t.Fatal("the section went missing")
+		}
+		raw, ok := records[index].Get("body")
+		if !ok {
+			return "", false
+		}
+		text, _ := decodeString(raw)
+		return text, true
+	}
+
+	original, hadNote := noteOf()
+
+	result := target.SetSectionBodyResult("cccc0004", "\nWhat the launch needs.\nSecond line.  \n", "")
+	if result.Status != MutationOK || len(result.TouchedIDs) != 1 {
+		t.Fatalf("set = %+v", result)
+	}
+	if note, _ := noteOf(); note != "What the launch needs.\nSecond line." {
+		t.Fatalf("note = %q", note)
+	}
+	assertChecked(t, target)
+
+	if again := target.SetSectionBodyResult("cccc0004", "What the launch needs.\nSecond line.", ""); again.Status != MutationOK || len(again.TouchedIDs) != 0 {
+		t.Fatalf("same note = %+v", again)
+	}
+	if status, label := target.HistoryStep(-1); status != HistoryOK || label != "note section: cccc0004" {
+		t.Fatalf("undo = %v %q", status, label)
+	}
+	if note, has := noteOf(); note != original || has != hadNote {
+		t.Fatalf("undo left %q, want %q", note, original)
+	}
+	if status, _ := target.HistoryStep(-1); status != HistoryEmpty {
+		t.Fatal("the no-op write recorded history")
+	}
+
+	target.SetSectionBodyResult("cccc0004", "Kept", "")
+	if cleared := target.SetSectionBodyResult("cccc0004", "  ", ""); cleared.Status != MutationOK {
+		t.Fatalf("clear = %+v", cleared)
+	}
+	if _, has := noteOf(); has {
+		t.Fatal("a blank note left the field")
+	}
+	assertChecked(t, target)
+
+	if missing := target.SetSectionBodyResult("ffffffff", "Ghost", ""); missing.Status != MutationNotFound {
+		t.Errorf("missing section = %v", missing.Status)
+	}
+	if task := target.SetSectionBodyResult("cccc0005", "Not a section", ""); task.Status != MutationNotFound {
+		t.Errorf("a task id = %v", task.Status)
+	}
+	if stale := target.SetSectionBodyResult("cccc0004", "Late", "s1.stale"); stale.Status != MutationStale {
+		t.Errorf("stale = %v", stale.Status)
+	}
+}
