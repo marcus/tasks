@@ -3599,8 +3599,8 @@ paths:
       description: |
         Replaces the note shown under the section's title (its `body`),
         trimmed at both ends. An empty or blank string, or `null`, removes it.
-        Any live section is accepted, the Inbox and the "Projects" heading
-        included. Writing the note it already has succeeds without a write.
+        The Inbox and the "Projects" heading are a conflict, as for rename.
+        Writing the note it already has succeeds without a write.
         One undo step. The CLI twin is `tasks project note`.
       parameters:
         - $ref: "#/components/parameters/ProjectIfMatch"
@@ -3635,6 +3635,8 @@ paths:
                 properties:
                   data: { $ref: "#/components/schemas/Project" }
                   meta: { $ref: "#/components/schemas/ResponseMeta" }
+        "409":
+          $ref: "#/components/responses/SectionActionRefused"
         "404":
           $ref: "#/components/responses/NotFound"
         "400":

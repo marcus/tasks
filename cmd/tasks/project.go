@@ -225,6 +225,7 @@ func (s *surfaceContext) projectRename(args []string) int {
 }
 
 // projectNote replaces, or with --clear removes, a project or area's note.
+// Text that is only spaces clears it too.
 func (s *surfaceContext) projectNote(args []string) int {
 	const usage = "usage: tasks project note <ref> <text> | --clear"
 	flags, rest, err := takeFlags(args, "--clear", "--dry-run", "--json")
@@ -235,15 +236,35 @@ func (s *surfaceContext) projectNote(args []string) int {
 		return abort(usage)
 	}
 	ref := rest[0]
-	note := joinPositional(rest[1:])
-	if flags["--clear"] == (note != "") {
+	// Whether text was given is decided before trimming: "   " is a clear.
+	if flags["--clear"] == (len(rest) > 1) {
 		return abort(usage)
 	}
+	note := joinPositional(rest[1:])
 	view, status := s.resolveProject(args, "project note", ref)
 	if status != 0 {
 		return status
 	}
 	if flags["--dry-run"] {
+		if flags["--json"] {
+			w := jsonWriter()
+			w.BeginObject()
+			w.KeyStr("id", view.ID)
+			w.KeyStr("title", view.Title)
+			w.KeyBool("dry_run", true)
+			w.Key("body")
+			if note == "" {
+				w.Null()
+			} else {
+				w.Str(note)
+			}
+			w.EndObject()
+			if err := w.Err(); err != nil {
+				return abort(err.Error())
+			}
+			out(w.String())
+			return 0
+		}
 		if note == "" {
 			out(`would clear the note of "` + view.Title + `"`)
 		} else {

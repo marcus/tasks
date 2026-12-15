@@ -97,9 +97,9 @@ func (a *Application) CreateProject(title string, operation *OperationContext) O
 }
 
 // SetProjectNote replaces the note of a project or area section, the text
-// shown under its title. An empty note removes it. Any section may carry a
-// note, the Inbox included, so no section role refuses it. Writing the note
-// it already has succeeds and touches nothing.
+// shown under its title. An empty note removes it. The Inbox and the
+// Projects heading refuse it, as they refuse a rename. Writing the note it
+// already has succeeds and touches nothing.
 func (a *Application) SetProjectNote(id, note string, operation *OperationContext) Outcome {
 	target := a.store()
 	if refusal := unsupportedSchemaRefusal(target); refusal != nil {
@@ -113,8 +113,14 @@ func (a *Application) SetProjectNote(id, note string, operation *OperationContex
 	if !ok {
 		return unsupported("set a project note")
 	}
+	if refusal := a.sectionRefusal(id, "note", operation); refusal != nil {
+		return *refusal
+	}
 	result := noter.SetSectionBodyResult(id, note, operation.expectedProjectRevision())
 	if result.Status != store.MutationOK {
+		if len(result.Errors) > 0 {
+			return Outcome{MutationResult: result}
+		}
 		return projectFailure(writer, result.Status)
 	}
 	return Outcome{MutationResult: result}

@@ -904,3 +904,13 @@ func TestNoteProjectRefusesBadBodies(t *testing.T) {
 		t.Error("a refused note wrote to the store")
 	}
 }
+
+func TestNoteOnInboxIsRefused(t *testing.T) {
+	h := newProjectHarness(t)
+	before := string(h.storeBytes())
+	answered := h.json("POST", "/api/v1/projects/"+pfxInbox+"/note", `{"body":"x"}`, nil)
+	assertStatus(t, answered, 409)
+	if string(h.storeBytes()) != before {
+		t.Error("a refused note wrote")
+	}
+}

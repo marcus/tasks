@@ -284,6 +284,7 @@ func (s *Store) RenameSectionResult(id, title, expected string) MutationResult {
 func (s *Store) SetSectionBodyResult(id, body, expected string) MutationResult {
 	body = strings.TrimSpace(body)
 	unchanged := false
+	var writeErr error
 	status := s.withHistoryAt("note section: "+id, expected, func() bool {
 		records := freshRecords(s.org)
 		index := sectionIndex(records, id)
@@ -300,8 +301,13 @@ func (s *Store) SetSectionBodyResult(id, body, expected string) MutationResult {
 		} else {
 			records[index].SetString("body", body)
 		}
-		return s.writeRecords(s.org, records) == nil
+		writeErr = s.writeRecords(s.org, records)
+		return writeErr == nil
 	})
+	if writeErr != nil {
+		// The section was there; the disk refused the bytes.
+		return MutationResult{Status: MutationUnavailable, Errors: []string{writeErr.Error()}}
+	}
 	if unchanged {
 		return MutationResult{Status: MutationOK, TouchedIDs: []string{}}
 	}

@@ -739,3 +739,19 @@ func TestSetSectionBodySetsClearsAndUndoes(t *testing.T) {
 		t.Errorf("stale = %v", stale.Status)
 	}
 }
+
+// A note the disk refuses is unavailable, not a missing section.
+func TestSetSectionBodyWriteFailureIsUnavailable(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	target, root := writerFixture(t, projectsFixture)
+	if err := os.Chmod(root, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(root, 0o700) })
+	result := target.SetSectionBodyResult("cccc0004", "Cannot land", "")
+	if result.Status == MutationOK || result.Status == MutationNotFound {
+		t.Fatalf("status = %v %v", result.Status, result.Errors)
+	}
+}

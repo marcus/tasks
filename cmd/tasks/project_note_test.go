@@ -61,3 +61,28 @@ func TestProjectNoteSetsClearsAndUndoes(t *testing.T) {
 		t.Fatalf("check = %q", check.stdout)
 	}
 }
+
+// Review of 3d77c86: blank text clears, blank text with --clear is usage,
+// --dry-run --json is one JSON document, and the Inbox refuses a note.
+func TestProjectNoteEdges(t *testing.T) {
+	dir := seedStore(t, projectRefusalFixture)
+	runCLI(t, dir, "project", "note", "Home", "Kept")
+	if blank := runCLI(t, dir, "project", "note", "Home", "   "); blank.status != 0 || strings.Contains(string(storeBytes(t, dir)), `"body":"Kept"`) {
+		t.Fatalf("blank text = %d %q, store %s", blank.status, blank.stderr, storeBytes(t, dir))
+	}
+	if both := runCLI(t, dir, "project", "note", "Home", "  ", "--clear"); both.status == 0 {
+		t.Error("blank text with --clear succeeded")
+	}
+	dry := runCLI(t, dir, "project", "note", "Home", "Planned", "--dry-run", "--json")
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(dry.stdout), &doc); err != nil || doc["dry_run"] != true || doc["body"] != "Planned" {
+		t.Fatalf("dry run json = %q (%v)", dry.stdout, err)
+	}
+	before := string(storeBytes(t, dir))
+	if inbox := runCLI(t, dir, "project", "note", "aa000001", "x"); inbox.status == 0 {
+		t.Error("the Inbox took a note")
+	}
+	if string(storeBytes(t, dir)) != before {
+		t.Error("a refusal or dry run wrote")
+	}
+}
