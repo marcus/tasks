@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.27.2] - 2026-12-15
+
+### Features
+
+- **A WASI build that keeps its engine between requests.** `cmd/tasks-api` can now be built as a WASI reactor that answers one `--stdio` request per call while keeping its caches, so a host such as Daymark's web app no longer starts the engine from nothing on every request. Native, embedded and the existing WASI command builds are unchanged; see `docs/api/stdio.md`.
+
 ## [1.27.1] - 2026-12-15
 
 ### Fixes
