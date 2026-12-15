@@ -19,7 +19,7 @@ func ChainProblem(records []record.Record) *Entry {
 			return &Entry{row.Line, "invalid chain delay or missing chain fields"}
 		case link.NextID == "" && (link.Repeating || link.Active || link.DelayDays != 0):
 			return &Entry{row.Line, "only a waiting final step with no delay may omit its successor"}
-		case link.NextID != "" && (!idPattern.MatchString(link.NextID) || link.NextID == id):
+		case link.NextID != "" && (!validID(link.NextID) || link.NextID == id):
 			return &Entry{row.Line, "invalid chain link (expected another task id, a nonnegative day count and an active flag)"}
 		case row.String("type") != "task" || !contains(OpenStates, row.String("state")) ||
 			row.Has("closed") || row.Has("rejected") || row.Has("archived"):

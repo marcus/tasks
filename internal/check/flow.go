@@ -11,7 +11,7 @@ func FlowProblem(rows []record.Record) *Entry {
 			continue
 		}
 		origin, ok := row.FlowOrigin()
-		if !ok || !idPattern.MatchString(origin.FlowID) || row.String("type") != "task" {
+		if !ok || !validID(origin.FlowID) || row.String("type") != "task" {
 			return &Entry{Line: row.Line, Message: "invalid follow-up origin"}
 		}
 		if !flow && !held {

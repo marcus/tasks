@@ -60,7 +60,7 @@ func contains(values []string, value string) bool {
 // checkMeta/checkID already own: keys, tree shape, task fields, section fields,
 // and the two hazards that are warnings rather than errors.
 func validate(records []record.Record, errors *[]Entry, warnings *[]Entry, duplicates *duplicateIndex, options Options) {
-	seen := map[string]bool{}
+	seen := make(map[string]bool, len(records))
 	openTitles := map[string][]int{}
 	titleOrder := []string{}
 	stack := []identity{}
@@ -85,7 +85,7 @@ func validate(records []record.Record, errors *[]Entry, warnings *[]Entry, dupli
 		checkID(parsed, errors, duplicates)
 		if parsed.Has("archived_parent") {
 			parent := parsed.String("archived_parent")
-			if !parsed.Truthy("archived") || parsed.Truthy("parent") || (parent != "root" && !idPattern.MatchString(parent)) {
+			if !parsed.Truthy("archived") || parsed.Truthy("parent") || (parent != "root" && !validID(parent)) {
 				*errors = append(*errors, Entry{line, "archived_parent must identify the former parent of an archived root"})
 			}
 		}
@@ -547,7 +547,7 @@ func checkDate(parsed record.Record, key string, errors *[]Entry) {
 		return
 	}
 	value, isString := decodeString(raw)
-	if !isString || !storedDate.MatchString(value) {
+	if !isString || !temporal.IsStoredDateShape(value) {
 		*errors = append(*errors, Entry{Line: parsed.Line,
 			Message: fmt.Sprintf("%s %s is not a YYYY-MM-DD date", key, rubyInspect(raw))})
 		return

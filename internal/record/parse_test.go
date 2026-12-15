@@ -295,3 +295,28 @@ func TestAnEscapedBackslashBeforeULettersIsText(t *testing.T) {
 		t.Fatalf("value %q", got)
 	}
 }
+
+// wellFormedObject must accept exactly the lines decode accepts as an object,
+// so the fast path can never admit a line the general path would diagnose.
+func TestWellFormedObjectAgreesWithDecode(t *testing.T) {
+	lines := []string{
+		`{}`, `{"a":1}`, ` {"a":1} `, "\t{\"a\":1}\r", `{"a":1}{"b":2}`, `{"a":1} x`, `{"a":}`, `[1]`, `"x"`, `1`, `null`,
+		`{"a":1,"a":2}`, `{"a":"🌱"}`, `{"a":1e999}`, `{"a":-0}`, `{"a":01}`, `{"a":1.}`, `{"a":[1,2,{"b":null}]}`,
+		`{"a":"x"`, `{"a" "x"}`, `{a:1}`, `{"a":1,}`, `{"a":true,"b":false}`, "{\"a\":\"é\"}", ` `, `{"a":"\x"}`,
+		"{\"a\":1} ", " {\"a\":1}", `{"a":[}`, `{"a":{"b":{"c":[[[]]]}}}`, `{"a":"\u0000"}`, `{"a":NaN}`,
+	}
+	for _, line := range lines {
+		_, fast := wellFormedObject([]byte(line))
+		value, err := decode([]byte(line))
+		_, object := value.(map[string]any)
+		general := err == nil && object
+		if general {
+			if _, fieldsErr := parseFields([]byte(line)); fieldsErr != nil {
+				general = false
+			}
+		}
+		if fast != general {
+			t.Errorf("%q: fast path %v, general path %v (%v)", line, fast, general, err)
+		}
+	}
+}

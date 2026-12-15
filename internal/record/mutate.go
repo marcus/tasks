@@ -24,9 +24,19 @@ func Clone(r Record) Record {
 
 // CloneAll is `duplicate_records`.
 func CloneAll(records []Record) []Record {
+	// One slab for every record's fields, each record capped to its own part
+	// so an append reallocates exactly as Clone's would.
+	total := 0
+	for _, parsed := range records {
+		total += len(parsed.Fields)
+	}
+	slab := make([]Field, total)
 	out := make([]Record, len(records))
 	for index, parsed := range records {
-		out[index] = Clone(parsed)
+		fields := slab[:len(parsed.Fields):len(parsed.Fields)]
+		slab = slab[len(parsed.Fields):]
+		copy(fields, parsed.Fields)
+		out[index] = Record{Fields: fields, Line: parsed.Line}
 	}
 	return out
 }
@@ -55,6 +65,9 @@ func (r Record) String(key string) string {
 	raw, ok := r.Get(key)
 	if !ok {
 		return ""
+	}
+	if value, plain := PlainString(raw); plain {
+		return value
 	}
 	var value string
 	if json.Unmarshal(raw, &value) != nil {

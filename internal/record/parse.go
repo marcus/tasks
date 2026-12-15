@@ -48,7 +48,18 @@ func (r Result) OK() bool { return len(r.Errors) == 0 }
 // error, while valid records retain their physical one-based line number.
 // Invalid UTF-8 is a whole-file error because Ruby rejects it before it can
 // safely split the file into JSONL lines.
-func Parse(input []byte) Result {
+func Parse(input []byte) Result { return ParseReusing(input, nil) }
+
+// LineMemo answers, for one line exactly as Parse sees it (after the file's
+// leading BOM, the line split and the trailing CR are removed), the fields an
+// earlier Parse produced for identical bytes, or false. Parsing a line is a
+// pure function of those bytes, so a memo may only ever hold lines an earlier
+// Parse accepted without error, and must hand back fields the caller owns.
+type LineMemo func(line []byte, lineNo int) ([]Field, bool)
+
+// ParseReusing is Parse with a memo of previously parsed lines. Every line the
+// memo does not answer takes Parse's own path, so diagnostics are unchanged.
+func ParseReusing(input []byte, memo LineMemo) Result {
 	if !utf8.Valid(input) {
 		return Result{Errors: []ParseError{{Line: 0, Message: "file is not valid UTF-8"}}}
 	}
@@ -66,6 +77,12 @@ func Parse(input []byte) Result {
 	for index, line := range lines {
 		lineNo := index + 1
 		line = bytes.TrimSuffix(line, []byte{'\r'})
+		if memo != nil {
+			if fields, ok := memo(line, lineNo); ok {
+				result.Records = append(result.Records, Record{Fields: fields, Line: lineNo})
+				continue
+			}
+		}
 		if len(rubyStrip(line)) == 0 {
 			result.Errors = append(result.Errors, ParseError{Line: lineNo, Message: "blank line"})
 			continue
@@ -77,6 +94,13 @@ func Parse(input []byte) Result {
 			continue
 		}
 
+		// A line that is one valid JSON object needs no generic decode; only
+		// a line that is not takes the decoder, whose error the diagnostic
+		// is built from.
+		if fields, ok := wellFormedObject(line); ok {
+			result.Records = append(result.Records, Record{Fields: fields, Line: lineNo})
+			continue
+		}
 		value, err := decode(line)
 		if err != nil {
 			result.Errors = append(result.Errors, ParseError{Line: lineNo, Message: "invalid JSON: " + rubyJSONError(line, err)})
@@ -927,4 +951,20 @@ func hasUnclosedString(line []byte) bool {
 		}
 	}
 	return inString
+}
+
+// wellFormedObject is the fields of a line that decode would accept as a JSON
+// object: exactly one valid JSON value, with only JSON whitespace around it,
+// that is an object. Anything else reports false and is parsed, and
+// diagnosed, by the general path.
+func wellFormedObject(line []byte) ([]Field, bool) {
+	trimmed := bytes.TrimLeft(line, " \t\r\n")
+	if len(trimmed) == 0 || trimmed[0] != '{' || !json.Valid(line) {
+		return nil, false
+	}
+	fields, err := parseFields(line)
+	if err != nil {
+		return nil, false
+	}
+	return fields, true
 }

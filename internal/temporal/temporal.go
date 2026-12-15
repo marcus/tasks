@@ -34,8 +34,25 @@ type Date struct {
 }
 
 // ParseDate accepts exactly the stored spelling and only real dates.
+// IsStoredDateShape is datePattern.MatchString(value) without the regexp
+// engine: exactly ten bytes, ASCII digits around two hyphens.
+func IsStoredDateShape(value string) bool {
+	if len(value) != 10 || value[4] != '-' || value[7] != '-' {
+		return false
+	}
+	for index := 0; index < len(value); index++ {
+		if index == 4 || index == 7 {
+			continue
+		}
+		if value[index] < '0' || value[index] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 func ParseDate(value string) (Date, bool) {
-	if !datePattern.MatchString(value) {
+	if !IsStoredDateShape(value) {
 		return Date{}, false
 	}
 	year, _ := strconv.Atoi(value[0:4])

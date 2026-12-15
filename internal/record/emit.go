@@ -330,6 +330,10 @@ func encodeValue(out *bytes.Buffer, key string, raw json.RawMessage) error {
 		out.WriteByte(']')
 		return nil
 	case '"':
+		if _, plain := plainStringBody(trimmed); plain {
+			out.Write(trimmed)
+			return nil
+		}
 		var value string
 		if err := json.Unmarshal(trimmed, &value); err != nil {
 			return err

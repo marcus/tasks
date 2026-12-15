@@ -19,6 +19,21 @@ const Version = 2
 
 var idPattern = regexp.MustCompile(`\A[0-9a-f]{8}\z`)
 
+// validID is idPattern.MatchString(id) without the regexp engine: exactly
+// eight lowercase hex digits.
+func validID(id string) bool {
+	if len(id) != 8 {
+		return false
+	}
+	for index := 0; index < len(id); index++ {
+		char := id[index]
+		if (char < '0' || char > '9') && (char < 'a' || char > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
 // Options are the validation decisions a caller owns rather than the schema.
 // Today that is one: the delegation mode vocabulary, carried as a VALUE so a
 // configured set is a field at the call site rather than process-wide state the
@@ -104,7 +119,7 @@ func checkParsed(parsed record.Result, version int, options Options) Result {
 	warnings := make([]Entry, 0)
 
 	checkMeta(parsed.Records, &errors, version)
-	duplicates := &duplicateIndex{lines: map[string][]int{}}
+	duplicates := &duplicateIndex{lines: make(map[string][]int, len(parsed.Records))}
 	validate(parsed.Records, &errors, &warnings, duplicates, options)
 	if issue := FlowProblem(parsed.Records); issue != nil {
 		errors = append(errors, *issue)
@@ -235,7 +250,7 @@ func checkID(parsed record.Record, errors *[]Entry, duplicates *duplicateIndex) 
 		return
 	}
 	id, ok := decodeString(raw)
-	if !ok || !idPattern.MatchString(id) {
+	if !ok || !validID(id) {
 		*errors = append(*errors, Entry{Line: parsed.Line, Message: fmt.Sprintf("malformed id %s (expected 8 hex chars)", rubyInspect(raw))})
 		return
 	}
@@ -295,6 +310,9 @@ func stringField(parsed record.Record, key string) string {
 }
 
 func decodeString(raw json.RawMessage) (string, bool) {
+	if value, plain := record.PlainString(raw); plain {
+		return value, true
+	}
 	var value string
 	if raw == nil || json.Unmarshal(raw, &value) != nil {
 		return "", false

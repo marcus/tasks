@@ -301,3 +301,12 @@ func TestRanksValidation(t *testing.T) {
 		t.Fatalf("section with ranks: %#v", CheckText(section).Errors)
 	}
 }
+
+func TestValidIDMatchesPattern(t *testing.T) {
+	for _, id := range []string{"", "0123abcd", "0123ABCD", "0123abc", "0123abcde", "0123abcg", "ffffffff", "00000000",
+		"0123abc\n", "\n0123abc", "0123abé", "０123abcd", "0123ab d", "g0000000"} {
+		if validID(id) != idPattern.MatchString(id) {
+			t.Errorf("%q: validID %v, pattern %v", id, validID(id), idPattern.MatchString(id))
+		}
+	}
+}
