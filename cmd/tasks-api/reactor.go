@@ -61,37 +61,39 @@ func reactorRequest(envLength, frameLength int32) int32 {
 			env[entry[:index]] = entry[index+1:]
 		}
 	}
+	// Startup comes first, as in --stdio: a refused configuration refuses
+	// every frame, whatever its size.
+	server, ok := reactorServer(env)
+	if !ok {
+		return -1
+	}
 	var output []byte
 	if int(frameLength) > maxSyncFrame {
 		output = encodeFrame(frameError(413, "payload_too_large", "The request line exceeds 32 MiB."))
 	} else {
 		line := append([]byte(nil), reactorBuffer[envLength:envLength+frameLength]...)
-		var ok bool
-		if output, ok = reactorFrame(env, line); !ok {
-			return -1
-		}
+		output = encodeFrame(dispatchFrame(line, "127.0.0.1:4747", server))
+	}
+	if output == nil {
+		return -1
 	}
 	reactorBufferAt(int32(len(output)))
 	copy(reactorBuffer, output)
 	return int32(len(output))
 }
 
-// reactorFrame is run(["--stdio"]) for one line, with two differences a
+// reactorServer is run(["--stdio"])'s startup, with two differences a
 // single-line host never sees: a startup warning refuses the frame instead
 // of going to stderr, and determinism sources (pinned IDs, a test clock)
 // advance across frames of one instance rather than restarting with each
 // process.
-func reactorFrame(env determinism.Env, line []byte) ([]byte, bool) {
+func reactorServer(env determinism.Env) (*engine, bool) {
 	paths := config.Resolve("", env, nil)
 	if !paths.Configured || len(paths.Warnings) > 0 {
 		return nil, false
 	}
 	server, err := buildServer(paths, env, 4747, nil)
-	if err != nil {
-		return nil, false
-	}
-	output := encodeFrame(dispatchFrame(line, "127.0.0.1:4747", server))
-	return output, output != nil
+	return server, err == nil
 }
 
 // encodeFrame is serveStdio's encoder: one line, HTML left unescaped.

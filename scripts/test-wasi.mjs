@@ -238,6 +238,10 @@ function longLived() {
 
   assert.ok(request(get, true, ['HOME=/library', 'TASKS_TIMEZONE=Etc/UTC', 'TASKS_FILE=/library/tasks.jsonl']).refused);
   assert.ok(request(get, true, ['HOME=/library', 'TASKS_DIR=/library', 'TASKS_TIMEZONE=Nowhere/Else']).refused);
+  // Configuration is checked before the frame's size, as --stdio starts
+  // before it reads a line.
+  assert.ok(request({method:'POST', path:'/api/v1/tasks', body:{title:'x'.repeat(33 << 20)}}, true, ['HOME=/library', 'TASKS_TIMEZONE=Etc/UTC', 'TASKS_FILE=/library/tasks.jsonl']).refused);
+  assert.equal(request({method:'POST', path:'/api/v1/tasks', body:{title:'x'.repeat(33 << 20)}}).status, 413);
   assert.equal(request(get).status, 200);
 }
 
