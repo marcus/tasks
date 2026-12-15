@@ -92,6 +92,22 @@ func (s *Snapshot) LiveRecords() []record.Record { return cloneRecords(s.liveRec
 // ArchiveRecords returns a detached copy of the parsed archive records.
 func (s *Snapshot) ArchiveRecords() []record.Record { return cloneRecords(s.archiveRecords) }
 
+// ArchiveDelegationItems is ArchiveItems() narrowed, in file order, to the
+// items that carry a delegation marker or a proposer: the only archived items
+// delegation targets are read from. It saves copying a whole archive.
+func (s *Snapshot) ArchiveDelegationItems() []Item {
+	out := []Item{}
+	for _, item := range s.archiveItems {
+		if len(item.Delegation) > 0 || item.ProposedBy != nil {
+			out = append(out, cloneItem(item))
+		}
+	}
+	return out
+}
+
+// ArchiveRecordCount is len(ArchiveRecords()) without the copy.
+func (s *Snapshot) ArchiveRecordCount() int { return len(s.archiveRecords) }
+
 // ArchiveLoaded reports whether the archive half was captured.
 func (s *Snapshot) ArchiveLoaded() bool { return s.archiveLoaded }
 
@@ -168,6 +184,7 @@ func cloneItem(item Item) Item {
 	item.Flow = cloneRaw(item.Flow)
 	item.FlowOrigin = cloneRaw(item.FlowOrigin)
 	item.WeatherHold = cloneRaw(item.WeatherHold)
+	item.Checklist = cloneRaw(item.Checklist)
 	if item.ProposedBy != nil {
 		proposer := *item.ProposedBy
 		item.ProposedBy = &proposer
@@ -200,19 +217,35 @@ func cloneRecords(records []record.Record) []record.Record {
 	if records == nil {
 		return nil
 	}
+	// One backing array for every field and one for every value, instead of
+	// one allocation per field: a large library copies 100k records per read.
+	// Three-index slices keep an append on one record from reaching the next.
+	fieldCount, size := 0, 0
+	for _, parsed := range records {
+		fieldCount += len(parsed.Fields)
+		for _, field := range parsed.Fields {
+			size += len(field.Value)
+		}
+	}
+	fields := make([]record.Field, fieldCount)
+	arena := make([]byte, 0, size)
 	out := make([]record.Record, len(records))
 	for recordIndex, parsed := range records {
 		out[recordIndex] = record.Record{Line: parsed.Line}
 		if parsed.Fields == nil {
 			continue
 		}
-		out[recordIndex].Fields = make([]record.Field, len(parsed.Fields))
+		own := fields[:len(parsed.Fields):len(parsed.Fields)]
+		fields = fields[len(parsed.Fields):]
 		for fieldIndex, field := range parsed.Fields {
-			out[recordIndex].Fields[fieldIndex] = record.Field{
-				Key:   field.Key,
-				Value: cloneRaw(field.Value),
+			own[fieldIndex].Key = field.Key
+			if field.Value != nil {
+				start := len(arena)
+				arena = append(arena, field.Value...)
+				own[fieldIndex].Value = json.RawMessage(arena[start:len(arena):len(arena)])
 			}
 		}
+		out[recordIndex].Fields = own
 	}
 	return out
 }

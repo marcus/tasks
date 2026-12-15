@@ -189,7 +189,7 @@ func (s *Store) TaskRevision(id string) (string, bool) {
 		if index < 0 {
 			return nil
 		}
-		value, err := taskRevision(records, index, siblingIDsByParent(records))
+		value, err := taskRevision(records, index, siblingIDsFor(records, index))
 		if err != nil {
 			return nil
 		}
@@ -339,7 +339,7 @@ func (s *Store) ApplyChangeset(changeset Changeset) MutationResult {
 		}
 
 		if changeset.ExpectedRevision != "" {
-			current, err := taskRevision(records, index, siblingIDsByParent(records))
+			current, err := taskRevision(records, index, siblingIDsFor(records, index))
 			if err != nil {
 				result = MutationResult{Status: MutationInvalid, Errors: []string{err.Error()}}
 				return nil
@@ -354,7 +354,7 @@ func (s *Store) ApplyChangeset(changeset Changeset) MutationResult {
 			}
 		}
 
-		original, err := record.Dump(records)
+		original, err := dumpReusing(records, latestParse(s.org))
 		if err != nil {
 			result = MutationResult{Status: MutationInvalid, Errors: []string{err.Error()}}
 			return nil
@@ -428,7 +428,7 @@ func (s *Store) ApplyChangeset(changeset Changeset) MutationResult {
 			}
 		}
 
-		proposed, err := record.Dump(working)
+		proposed, err := dumpReusing(working, latestParse(s.org))
 		if err != nil {
 			result = MutationResult{Status: MutationInvalid, Errors: []string{err.Error()}}
 			return nil

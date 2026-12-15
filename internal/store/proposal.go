@@ -966,7 +966,7 @@ func (s *Store) UnrejectProposal(id, expectedRevision, today string) MutationRes
 			return nil
 		}
 		if expectedRevision != "" {
-			current, err := taskRevision(records, index, siblingIDsByParent(records))
+			current, err := taskRevision(records, index, siblingIDsFor(records, index))
 			if err != nil {
 				result = MutationResult{Status: MutationInvalid, Errors: []string{err.Error()}}
 				return nil

@@ -263,8 +263,8 @@ model {
     }
 
     snapshot = component 'Snapshots & Checked Reads' {
-      description 'ReadSnapshot deep-copies live (and archive) records under the shared lock; CheckedReadSnapshot adds the store verdict and global revision.'
-      metadata { uid 'store.snapshot' fractalColor '#89A579' evidence ['internal/store/snapshot.go', 'internal/store/store.go'] }
+      description 'ReadSnapshot and CheckedReadSnapshot read both files whole under the shared lock; CheckedReadSnapshot adds the store verdict and global revision. A process-wide parse cache keyed by exact bytes keeps the last clean checked parse of each file with its items and revisions, and builds a changed file from the previous entry line by line. Snapshots hand out copies only.'
+      metadata { uid 'store.snapshot' fractalColor '#89A579' evidence ['internal/store/snapshot.go', 'internal/store/store.go', 'internal/store/parsecache.go'] }
     }
 
     revision = component 'Revisions & Update Stamps' {
@@ -289,7 +289,7 @@ model {
 
     journal = component 'Content-Addressed Journal' {
       description 'SHA-addressed blobs and a cursor per task file. Undo stops at received sync checkpoints. A legacy undo blocks publication even after a later edit. rejoin.json keeps the latest rejoin recovery record, whose blobs outlive history pruning.'
-      metadata { uid 'store.journal' fractalColor '#89A579' evidence ['internal/journal/journal.go', 'internal/journal/index.go', 'internal/journal/write.go', 'internal/journal/rejoin.go', 'internal/store/history.go'] }
+      metadata { uid 'store.journal' fractalColor '#89A579' evidence ['internal/journal/journal.go', 'internal/journal/index.go', 'internal/journal/write.go', 'internal/journal/rejoin.go', 'internal/journal/digests.go', 'internal/store/history.go'] }
     }
 
     outline = component 'Section Classifier' {

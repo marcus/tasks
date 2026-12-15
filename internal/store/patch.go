@@ -220,11 +220,11 @@ func fieldBaseline(records []record.Record, index int, field PatchField) (string
 		canonical, err := canonical(raw)
 		return string(canonical), err
 	case FieldLocation:
-		return locationFingerprint(records, index, siblingIDsByParent(records))
+		return locationFingerprint(records, index, siblingIDsFor(records, index))
 	case FieldState:
 		return lifecycleFingerprint(records, index)
 	case FieldFlow, FieldWeatherReady:
-		return taskRevision(records, index, siblingIDsByParent(records))
+		return taskRevision(records, index, siblingIDsFor(records, index))
 	case FieldActivate:
 		// Ruby has NO baseline for activate: `patch_expected_for` falls through
 		// to `EditSnapshot#expected_for`, whose `baselines.fetch(:activate)`

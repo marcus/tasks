@@ -10,6 +10,7 @@ import (
 	"github.com/marcus/tasks/internal/ranks"
 	"hash"
 	"sort"
+	"sync"
 
 	"github.com/marcus/tasks/internal/record"
 )
@@ -41,6 +42,61 @@ var (
 // It is produced for invalid bytes too, and that is the honest answer: the
 // token is a digest of bytes, not an assertion that they parse.
 func StoreRevisionForContents(live, archive []byte) string {
+	if token, ok := storeRevisionMemo.lookup(live, archive); ok {
+		return token
+	}
+	token := storeRevisionDigest(live, archive)
+	storeRevisionMemo.remember(live, archive, token)
+	return token
+}
+
+// storeRevisionMemo keeps the last two store tokens with private copies of the
+// exact bytes they digest: comparing 10 MB is several times cheaper than
+// hashing it, and a long-lived engine asks for the same token on every
+// request. Content is the key; absent and empty stay distinct.
+var storeRevisionMemo revisionMemo
+
+type revisionMemo struct {
+	sync.Mutex
+	slots [2]revisionSlot
+	next  int
+}
+
+type revisionSlot struct {
+	live, archive []byte
+	token         string
+}
+
+func sameContent(cached, current []byte) bool {
+	return (cached == nil) == (current == nil) && bytes.Equal(cached, current)
+}
+
+func (m *revisionMemo) lookup(live, archive []byte) (string, bool) {
+	m.Lock()
+	defer m.Unlock()
+	for _, slot := range m.slots {
+		if slot.token != "" && sameContent(slot.live, live) && sameContent(slot.archive, archive) {
+			return slot.token, true
+		}
+	}
+	return "", false
+}
+
+func (m *revisionMemo) remember(live, archive []byte, token string) {
+	own := func(content []byte) []byte {
+		if content == nil {
+			return nil
+		}
+		return append([]byte{}, content...)
+	}
+	slot := revisionSlot{live: own(live), archive: own(archive), token: token}
+	m.Lock()
+	defer m.Unlock()
+	m.slots[m.next] = slot
+	m.next = (m.next + 1) % len(m.slots)
+}
+
+func storeRevisionDigest(live, archive []byte) string {
 	digest := sha256.New()
 	for _, content := range [][]byte{live, archive} {
 		var header [8]byte
@@ -90,6 +146,57 @@ func taskRevisions(records []record.Record) (map[string]string, error) {
 	return revisions, nil
 }
 
+// taskRevisionsKeyed is taskRevisions, reusing tokens from an earlier
+// computation where a task's inputs are provably the same bytes. A task's
+// revision reads exactly three things: its own record (own fields, ranks), the
+// records of its subtree (structure and lifecycle), and its parent's ordered
+// sibling id list (the location prefix). The key is the SHA-256 state after
+// that prefix, which has a fixed length, followed by the raw bytes of the
+// subtree's lines, so equal keys mean equal inputs. subtree supplies those
+// bytes for records [start, end); with no subtree nothing is keyed. Errors are
+// never memoized: a key is recorded only for a token that was produced.
+func taskRevisionsKeyed(records []record.Record, subtree func(start, end int) []byte,
+	prior map[string]string) (map[string]string, map[string]string, error) {
+	if subtree == nil {
+		revisions, err := taskRevisions(records)
+		return revisions, nil, err
+	}
+	siblings := siblingIDsByParent(records)
+	revisions := map[string]string{}
+	memo := make(map[string]string, len(records))
+	for index, parsed := range records {
+		if stringField(parsed, "type") != "task" {
+			continue
+		}
+		id := fieldRaw(parsed, "id")
+		if !truthy(id) {
+			continue
+		}
+		memoKey := ""
+		if parent, err := canonical(fieldRaw(parsed, "parent")); err == nil {
+			if state, err := siblings.prefixState(parent); err == nil {
+				memoKey = string(state) + string(subtree(index, subtreeEnd(records, index)))
+			}
+		}
+		revision, reused := prior[memoKey]
+		if memoKey == "" || !reused {
+			var err error
+			if revision, err = taskRevision(records, index, siblings); err != nil {
+				return nil, nil, err
+			}
+		}
+		if memoKey != "" {
+			memo[memoKey] = revision
+		}
+		key, err := canonical(id)
+		if err != nil {
+			return nil, nil, err
+		}
+		revisions[string(key)] = revision
+	}
+	return revisions, memo, nil
+}
+
 // taskRevision keeps the three semantic components separate so a title-only
 // update can ignore a sibling-list change while a move or a cascade still
 // invalidates. Dates are normalized before hashing so equivalent snapshots
@@ -100,9 +207,23 @@ func taskRevision(records []record.Record, index int, siblings siblingIndex) (st
 	if err != nil {
 		return "", err
 	}
-	pairs := make([]json.RawMessage, 0, len(revisionOwnFields)+3)
-	for _, field := range revisionOwnFields {
-		pairs = append(pairs, jsonArray(jsonString(field), values[field]))
+	// The own digest is over a JSON array of [name, value] pairs. It is
+	// written straight into one buffer rather than assembled from nested
+	// arrays; the bytes are the same.
+	buffer := make([]byte, 0, 512)
+	buffer = append(buffer, '[')
+	pair := func(name string, value json.RawMessage) {
+		if len(buffer) > 1 {
+			buffer = append(buffer, ',')
+		}
+		buffer = append(buffer, '[')
+		buffer = appendJSONString(buffer, name)
+		buffer = append(buffer, ',')
+		buffer = append(buffer, value...)
+		buffer = append(buffer, ']')
+	}
+	for at, field := range revisionOwnFields {
+		pair(field, values[at])
 	}
 	// Time metadata is part of the task's own semantic value: a stale zone or
 	// time edit must fail exactly like a stale date edit. Stored objects only —
@@ -112,7 +233,7 @@ func taskRevision(records []record.Record, index int, siblings siblingIndex) (st
 		if err != nil {
 			return "", err
 		}
-		pairs = append(pairs, jsonArray(jsonString(field), value))
+		pair(field, value)
 	}
 	// The stored formal links are an own field too: without them, two clients
 	// replacing the list under the same If-Match would both succeed and the
@@ -121,22 +242,23 @@ func taskRevision(records []record.Record, index int, siblings siblingIndex) (st
 	if err != nil {
 		return "", err
 	}
-	pairs = append(pairs, jsonArray(jsonString("links"), links))
+	pair("links", links)
 	// The checklist is an own field (ADR 0018) for the same reason. Absent
 	// and empty are one value and leave the digest as it was before the field
 	// existed, so revisions of tasks without one don't change.
 	if items, _ := checklist.Parse(fieldRaw(parsed, "checklist")); len(items) > 0 {
-		pairs = append(pairs, jsonArray(jsonString("checklist"), checklist.Encode(items)))
+		pair("checklist", checklist.Encode(items))
 	}
 	for _, key := range []string{"recur_anchor", "flow", "flow_origin", "weather_hold"} {
 		if parsed.Has(key) {
-			pairs = append(pairs, jsonArray(jsonString(key), fieldRaw(parsed, key)))
+			pair(key, fieldRaw(parsed, key))
 		}
 	}
 	if parsed.Has("chain") {
-		pairs = append(pairs, jsonArray(jsonString("chain"), fieldRaw(parsed, "chain")))
+		pair("chain", fieldRaw(parsed, "chain"))
 	}
-	own := semanticDigest(jsonArray(pairs...))
+	buffer = append(buffer, ']')
+	own := semanticDigest(buffer)
 
 	location, err := locationFingerprint(records, index, siblings)
 	if err != nil {
@@ -149,9 +271,22 @@ func taskRevision(records []record.Record, index int, siblings siblingIndex) (st
 	return "v1." + own + "." + location + "." + lifecycle, nil
 }
 
+// appendJSONString is append(out, jsonString(value)...).
+func appendJSONString(out []byte, value string) []byte {
+	for index := 0; index < len(value); index++ {
+		if char := value[index]; char == '"' || char == '\\' || char < 0x20 {
+			return append(out, jsonString(value)...)
+		}
+	}
+	out = append(out, '"')
+	out = append(out, value...)
+	return append(out, '"')
+}
+
 // editValues is the field-owned semantic view a revision digests. Every value
 // is already in its revision spelling, so the caller only assembles them.
-func editValues(parsed record.Record) (map[string]json.RawMessage, error) {
+func editValues(parsed record.Record) ([11]json.RawMessage, error) {
+	var values [11]json.RawMessage
 	tags := semanticTags(parsed)
 	contexts := []string{}
 	ordinary := []string{}
@@ -167,27 +302,29 @@ func editValues(parsed record.Record) (map[string]json.RawMessage, error) {
 		}
 	}
 
-	values := map[string]json.RawMessage{}
-	for _, field := range []struct{ name, key string }{
-		{"title", "title"}, {"priority", "priority"}, {"recurrence", "recur"},
-		{"lead", "lead"}, {"state", "state"},
-	} {
+	// Indexes follow revisionOwnFields: title, priority, deferred, scheduled,
+	// deadline, recurrence, lead, contexts, tags, body, state. The decoded
+	// members are read in the order the errors must surface in.
+	for _, field := range []struct {
+		at  int
+		key string
+	}{{0, "title"}, {1, "priority"}, {5, "recur"}, {6, "lead"}, {10, "state"}} {
 		value, err := revisionValue(fieldRaw(parsed, field.key))
 		if err != nil {
-			return nil, err
+			return values, err
 		}
-		values[field.name] = value
+		values[field.at] = value
 	}
-	values["deferred"] = jsonFalse
+	values[2] = jsonFalse
 	if deferred {
-		values["deferred"] = jsonTrue
+		values[2] = jsonTrue
 	}
-	values["scheduled"] = dateValue(fieldRaw(parsed, "scheduled"))
-	values["deadline"] = dateValue(fieldRaw(parsed, "deadline"))
-	values["contexts"] = stringArray(contexts)
-	values["tags"] = stringArray(ordinary)
+	values[3] = dateValue(fieldRaw(parsed, "scheduled"))
+	values[4] = dateValue(fieldRaw(parsed, "deadline"))
+	values[7] = stringArray(contexts)
+	values[8] = stringArray(ordinary)
 	body, _ := decodeString(fieldRaw(parsed, "body"))
-	values["body"] = jsonString(body)
+	values[9] = jsonString(body)
 	return values, nil
 }
 
@@ -241,7 +378,11 @@ func locationFingerprint(records []record.Record, index int, siblings siblingInd
 // a cascading close has to guard.
 func lifecycleFingerprint(records []record.Record, index int) (string, error) {
 	end := subtreeEnd(records, index)
-	owned := make([]json.RawMessage, 0, end-index)
+	// A JSON array with one array per task in the subtree, written into one
+	// buffer; the bytes are those of the nested arrays it once assembled.
+	buffer := make([]byte, 0, 256)
+	buffer = append(buffer, '[')
+	first := true
 	for _, child := range records[index:end] {
 		if stringField(child, "type") != "task" {
 			continue
@@ -271,15 +412,41 @@ func lifecycleFingerprint(records []record.Record, index int) (string, error) {
 			// completion log distinguishes them even in a state-only baseline.
 			fields = append(fields, fieldRaw(child, "chain"), jsonString(child.String("body")))
 		}
-		owned = append(owned, jsonArray(append(fields, deferred)...))
+		if !first {
+			buffer = append(buffer, ',')
+		}
+		first = false
+		buffer = append(buffer, '[')
+		for _, field := range fields {
+			buffer = append(buffer, field...)
+			buffer = append(buffer, ',')
+		}
+		buffer = append(buffer, deferred...)
+		buffer = append(buffer, ']')
 	}
-	return semanticDigest(jsonArray(owned...)), nil
+	buffer = append(buffer, ']')
+	return semanticDigest(buffer), nil
 }
 
 // subtreeEnd is the index just past the subtree rooted at records[index]. The
 // DFS pre-order invariant guarantees a subtree is contiguous, so extending
 // while the next record's parent is inside the subtree finds it in one scan.
 func subtreeEnd(records []record.Record, index int) int {
+	// A leaf, the common case, needs no set: the scan below stops at once
+	// unless the next record's parent is this record's own id.
+	if next := index + 1; next < len(records) {
+		parent := fieldRaw(records[next], "parent")
+		if !truthy(parent) {
+			return next
+		}
+		own, ownErr := canonical(fieldRaw(records[index], "id"))
+		key, err := canonical(parent)
+		if err != nil || ownErr != nil || !bytes.Equal(key, own) {
+			return next
+		}
+	} else {
+		return index + 1
+	}
 	ids := map[string]bool{}
 	if key, err := canonical(fieldRaw(records[index], "id")); err == nil {
 		ids[string(key)] = true
@@ -339,6 +506,47 @@ func (index siblingIndex) prefix(parent json.RawMessage) (hash.Hash, error) {
 		return nil, err
 	}
 	return digest, nil
+}
+
+// prefixState is the marshaled SHA-256 state after "[parent,[siblings...]",
+// a fixed-length value that identifies the prefix bytes.
+func (index siblingIndex) prefixState(parent json.RawMessage) ([]byte, error) {
+	if _, err := index.prefix(parent); err != nil {
+		return nil, err
+	}
+	return index[string(parent)].state, nil
+}
+
+// siblingIDsFor is siblingIDsByParent narrowed to the one list a single
+// task's location fingerprint reads: its own parent's. That list holds the
+// same ids in the same order, so the prefix it hashes is the same.
+func siblingIDsFor(records []record.Record, index int) siblingIndex {
+	siblings := siblingIndex{}
+	target, err := canonical(fieldRaw(records[index], "parent"))
+	if err != nil {
+		return siblings
+	}
+	for _, parsed := range records {
+		id := fieldRaw(parsed, "id")
+		if id == nil || string(id) == "null" {
+			continue
+		}
+		parent, err := canonical(fieldRaw(parsed, "parent"))
+		if err != nil || !bytes.Equal(parent, target) {
+			continue
+		}
+		value, err := canonical(id)
+		if err != nil {
+			continue
+		}
+		list := siblings[string(parent)]
+		if list == nil {
+			list = &siblingList{}
+			siblings[string(parent)] = list
+		}
+		list.ids = append(list.ids, value)
+	}
+	return siblings
 }
 
 func siblingIDsByParent(records []record.Record) siblingIndex {
@@ -468,8 +676,12 @@ func validISODate(value string) bool {
 // with anything else dropped rather than crashing a reader Check has yet to
 // warn about.
 func semanticTags(parsed record.Record) []string {
+	raw := fieldRaw(parsed, "tags")
+	if raw == nil {
+		return nil
+	}
 	var elements []json.RawMessage
-	if json.Unmarshal(fieldRaw(parsed, "tags"), &elements) != nil {
+	if json.Unmarshal(raw, &elements) != nil {
 		return nil
 	}
 	tags := make([]string, 0, len(elements))
@@ -493,6 +705,11 @@ func canonical(raw json.RawMessage) (json.RawMessage, error) {
 	if len(trimmed) == 0 {
 		return jsonNull, nil
 	}
+	// A plain string is its own canonical spelling (record.PlainString); the
+	// result aliases raw, which every caller only reads.
+	if record.IsPlainString(trimmed) {
+		return trimmed[:len(trimmed):len(trimmed)], nil
+	}
 	var out bytes.Buffer
 	if err := record.EncodeJSON(&out, trimmed); err != nil {
 		return nil, err
@@ -513,19 +730,35 @@ func canonicalAll(values ...json.RawMessage) ([]json.RawMessage, error) {
 }
 
 func jsonArray(elements ...json.RawMessage) json.RawMessage {
-	var out bytes.Buffer
-	out.WriteByte('[')
+	size := 2 + len(elements)
+	for _, element := range elements {
+		size += len(element)
+	}
+	out := make([]byte, 0, size)
+	out = append(out, '[')
 	for index, element := range elements {
 		if index > 0 {
-			out.WriteByte(',')
+			out = append(out, ',')
 		}
-		out.Write(element)
+		out = append(out, element...)
 	}
-	out.WriteByte(']')
-	return out.Bytes()
+	return append(out, ']')
 }
 
 func jsonString(value string) json.RawMessage {
+	plain := true
+	for index := 0; index < len(value); index++ {
+		if char := value[index]; char == '"' || char == '\\' || char < 0x20 {
+			plain = false
+			break
+		}
+	}
+	if plain {
+		out := make([]byte, 0, len(value)+2)
+		out = append(out, '"')
+		out = append(out, value...)
+		return append(out, '"')
+	}
 	var out bytes.Buffer
 	record.EncodeString(&out, value)
 	return out.Bytes()
@@ -557,6 +790,9 @@ func stringField(parsed record.Record, key string) string {
 }
 
 func decodeString(raw json.RawMessage) (string, bool) {
+	if value, plain := record.PlainString(raw); plain {
+		return value, true
+	}
 	var value string
 	if raw == nil || json.Unmarshal(raw, &value) != nil {
 		return "", false

@@ -3,6 +3,7 @@ package journal
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -66,5 +67,41 @@ func TestATamperedBlobInvalidatesThePlan(t *testing.T) {
 	}
 	if _, ok := Open(dir, org).Plan(-1); ok {
 		t.Fatalf("planned an undo whose target blob does not verify")
+	}
+}
+
+// The digest memo never vouches for bytes it did not see: once a verified
+// blob is remembered, rewriting that blob with other bytes of the same length
+// still invalidates the plan.
+func TestATamperedBlobIsRejectedAfterItWasVerified(t *testing.T) {
+	org := filepath.Join(t.TempDir(), "tasks.jsonl")
+	if err := os.WriteFile(org, []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "blobs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	content := "{\"type\":\"meta\",\"version\":2}\n"
+	sha := blobDigests.digest(content)
+	blob := filepath.Join(dir, "blobs", sha)
+	if err := os.WriteFile(blob, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	index := `{"version":1,"org":"` + Canonical(org) + `","cursor":1,"states":[` +
+		`{"org_sha":"` + sha + `","archive_sha":null},` +
+		`{"org_sha":null,"archive_sha":null,"label":"capture: x"}]}`
+	if err := os.WriteFile(filepath.Join(dir, "index.json"), []byte(index), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := Open(dir, org).Plan(-1); !ok {
+		t.Fatal("a sound blob did not plan")
+	}
+	tampered := strings.Replace(content, "meta", "mETA", 1)
+	if err := os.WriteFile(blob, []byte(tampered), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := Open(dir, org).Plan(-1); ok {
+		t.Fatal("planned an undo from a blob rewritten after it was verified")
 	}
 }

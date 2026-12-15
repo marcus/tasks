@@ -256,11 +256,11 @@ func (j *Journal) put(text *string) (*string, bool) {
 	if text == nil {
 		return nil, true
 	}
-	digest := sha256.Sum256([]byte(*text))
-	sha := hex.EncodeToString(digest[:])
+	sha := blobDigests.digest(*text)
 	path := j.blobPath(sha)
 	// Content-addressed: identical content already on disk needs no rewrite.
-	if regularBlobMatches(path, sha, *text) {
+	// sha is the digest of text, so a blob holding exactly text has it too.
+	if regularBlobHolds(path, *text) {
 		return &sha, true
 	}
 	// Repair a tampered or truncated blob before a new baseline references it.
@@ -358,7 +358,9 @@ func (j *Journal) collect(states []State) {
 func (j *Journal) blobsDir() string           { return filepath.Join(j.dir, "blobs") }
 func (j *Journal) blobPath(sha string) string { return filepath.Join(j.blobsDir(), sha) }
 
-func regularBlobMatches(path, sha, text string) bool {
+// regularBlobHolds is regularBlobMatches for a caller whose sha is the digest
+// of text: equal bytes then have that digest, so it is not recomputed.
+func regularBlobHolds(path, text string) bool {
 	if !regularFile(path) {
 		return false
 	}
@@ -366,11 +368,7 @@ func regularBlobMatches(path, sha, text string) bool {
 	if err != nil {
 		return false
 	}
-	if string(raw) != text {
-		return false
-	}
-	digest := sha256.Sum256(raw)
-	return hex.EncodeToString(digest[:]) == sha
+	return string(raw) == text
 }
 
 // ensureDirectory is Journal#ensure_directory: a non-directory sitting at the

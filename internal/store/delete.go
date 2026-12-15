@@ -74,7 +74,7 @@ func (s *Store) DeleteTaskAt(id string, cascade bool, expectedRevision, historyL
 		}
 
 		if expectedRevision != "" {
-			current, err := taskRevision(records, index, siblingIDsByParent(records))
+			current, err := taskRevision(records, index, siblingIDsFor(records, index))
 			if err != nil {
 				result = MutationResult{Status: MutationInvalid, Errors: []string{err.Error()}}
 				return nil

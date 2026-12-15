@@ -2,6 +2,7 @@ package store
 
 import (
 	"os"
+	"unsafe"
 
 	"github.com/marcus/tasks/internal/check"
 	"github.com/marcus/tasks/internal/journal"
@@ -133,15 +134,16 @@ func revisionOfSnapshot(snapshot journal.Snapshot) string {
 	return StoreRevisionForContents(snapshotBytes(snapshot.Org), snapshotBytes(snapshot.Archive))
 }
 
+// The bytes alias the string, which nothing writes: they are only hashed or
+// compared.
 func snapshotBytes(text *string) []byte {
 	if text == nil {
 		return nil
 	}
-	raw := []byte(*text)
-	if raw == nil {
-		raw = []byte{}
+	if len(*text) == 0 {
+		return []byte{}
 	}
-	return raw
+	return unsafe.Slice(unsafe.StringData(*text), len(*text))
 }
 
 // HistoryStep applies an undo (delta -1) or redo (delta +1) planned by the

@@ -270,6 +270,9 @@ func (j *Journal) read(sha *string) (*string, bool) {
 	if err != nil {
 		return nil, false
 	}
+	if text, known := blobDigests.verified(*sha, bytes); known {
+		return &text, true
+	}
 	digest := sha256.Sum256(bytes)
 	if hex.EncodeToString(digest[:]) != *sha {
 		return nil, false
@@ -278,6 +281,7 @@ func (j *Journal) read(sha *string) (*string, bool) {
 		return nil, false
 	}
 	text := string(bytes)
+	blobDigests.remember(text, *sha, 1)
 	return &text, true
 }
 

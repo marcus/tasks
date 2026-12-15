@@ -284,7 +284,7 @@ func delegationRevisionError(records []record.Record, index int, expected string
 	if !ok {
 		return MutationInvalid, "malformed expected_revision"
 	}
-	current, err := taskRevision(records, index, siblingIDsByParent(records))
+	current, err := taskRevision(records, index, siblingIDsFor(records, index))
 	if err != nil {
 		return MutationInvalid, err.Error()
 	}

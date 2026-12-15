@@ -12,6 +12,7 @@
 package store
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"os"
@@ -126,13 +127,13 @@ func (s *Store) LockPath() string {
 func (s *Store) ReadSnapshot(includeArchive bool) (*Snapshot, error) {
 	var snapshot *Snapshot
 	err := s.withSharedLock(func() error {
-		live, err := captureReadSource(s.org, false, false, s.checkOptions())
+		live, err := captureSharedSource(s.org, false, false, s.checkOptions())
 		if err != nil {
 			return err
 		}
 		archive := emptyReadSource(false)
 		if includeArchive {
-			if archive, err = captureReadSource(s.archive, true, false, s.checkOptions()); err != nil {
+			if archive, err = captureSharedSource(s.archive, true, false, s.checkOptions()); err != nil {
 				return err
 			}
 		}
@@ -165,11 +166,11 @@ func (e *buildError) Unwrap() error { return e.err }
 func (s *Store) CheckedReadSnapshot() (CheckedRead, error) {
 	var result CheckedRead
 	err := s.withSharedLock(func() error {
-		live, err := captureReadSource(s.org, false, true, s.checkOptions())
+		live, err := captureSharedSource(s.org, false, true, s.checkOptions())
 		if err != nil {
 			return err
 		}
-		archive, err := captureReadSource(s.archive, true, true, s.checkOptions())
+		archive, err := captureSharedSource(s.archive, true, true, s.checkOptions())
 		if err != nil {
 			return err
 		}
@@ -246,6 +247,22 @@ type readSource struct {
 	cached *parseCacheEntry
 }
 
+// items is this source's tasks read as source: the entry's shared items on
+// a cache hit, built here otherwise.
+func (source readSource) items(as Source) []Item {
+	if source.cached != nil {
+		return source.cached.itemsFor(as)
+	}
+	return buildItems(source.records, as)
+}
+
+func (source readSource) itemsIf(include bool) []Item {
+	if !include {
+		return buildItems(nil, SourceArchive)
+	}
+	return source.items(SourceArchive)
+}
+
 // taskRevisions is every task's revision for this source's records.
 func (source readSource) taskRevisions() (map[string]string, error) {
 	if source.cached != nil {
@@ -262,6 +279,17 @@ func (source readSource) taskRevisions() (map[string]string, error) {
 // validation error rather than an I/O failure, because "the store is not there
 // yet" is a first-run state, not a broken host.
 func captureReadSource(path string, optional, validate bool, options check.Options) (readSource, error) {
+	return captureSource(path, optional, validate, options, false)
+}
+
+// captureSharedSource is captureReadSource for a caller that only builds a
+// Snapshot from the records: on a cache hit they are the entry's own,
+// shared and never written (a Snapshot hands out copies only).
+func captureSharedSource(path string, optional, validate bool, options check.Options) (readSource, error) {
+	return captureSource(path, optional, validate, options, true)
+}
+
+func captureSource(path string, optional, validate bool, options check.Options, shared bool) (readSource, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -278,7 +306,12 @@ func captureReadSource(path string, optional, validate bool, options check.Optio
 	}
 	defer file.Close()
 
-	raw, err := io.ReadAll(file)
+	var raw []byte
+	if candidate := latestParse(path); candidate != nil {
+		raw, err = readMatching(file, candidate.raw)
+	} else {
+		raw, err = io.ReadAll(file)
+	}
 	if err != nil {
 		return readSource{}, err
 	}
@@ -296,18 +329,23 @@ func captureReadSource(path string, optional, validate bool, options check.Optio
 		return source, nil
 	}
 	if entry := lookupParse(path, raw, options, validate); entry != nil {
-		source := readSource{raw: raw, records: deepCloneRecords(entry.records), cached: entry}
+		records := entry.records
+		if !shared {
+			records = deepCloneRecords(records)
+		}
+		source := readSource{raw: raw, records: records, cached: entry}
 		if validate {
 			source.check = copyCheckResult(entry.check)
 		}
 		return source, nil
 	}
-	parsed := record.Parse(raw)
+	prior := latestParse(path)
+	parsed, inherited := parseAfterSharing(raw, prior, shared)
 	source := readSource{raw: raw, records: parsed.Records}
 	if validate {
 		source.check = check.CheckParsedWith(parsed, options)
 		if len(parsed.Errors) == 0 {
-			source.cached = storeParse(path, raw, parsed.Records, source.check, options)
+			source.cached = storeParse(path, raw, parsed.Records, source.check, options, prior, inherited)
 		}
 	}
 	return source, nil
@@ -339,8 +377,8 @@ func buildReadSnapshot(live, archive readSource, includeArchive bool) (*Snapshot
 	return &Snapshot{
 		liveRecords:    live.records,
 		archiveRecords: archiveRecords,
-		items:          buildItems(live.records, SourceLive),
-		archiveItems:   buildItems(archiveRecords, SourceArchive),
+		items:          live.items(SourceLive),
+		archiveItems:   archive.itemsIf(includeArchive),
 		archiveLoaded:  includeArchive,
 		revisions: map[Source]map[string]string{
 			SourceLive: liveRevisions, SourceArchive: archiveRevisions,
@@ -378,4 +416,42 @@ func (s *Snapshot) Resources() []Resource {
 		return resources[left].Kind < resources[right].Kind
 	})
 	return resources
+}
+
+var readBuffers = sync.Pool{New: func() any { buffer := make([]byte, 256<<10); return &buffer }}
+
+// readMatching reads the whole of file, like io.ReadAll, comparing it as it
+// goes with expected (the bytes a cache entry holds for this path). When every
+// byte matches and the file ends where expected ends, it returns expected
+// itself, so an unchanged file costs a read and a compare but no copy. Any
+// difference falls back to collecting the file's own bytes. Either way the
+// result is exactly the file's content: every byte is read.
+func readMatching(file io.Reader, expected []byte) ([]byte, error) {
+	pooled := readBuffers.Get().(*[]byte)
+	defer readBuffers.Put(pooled)
+	buffer := *pooled
+	offset := 0
+	for {
+		count, err := file.Read(buffer)
+		if count > 0 {
+			chunk := buffer[:count]
+			if offset+count <= len(expected) && bytes.Equal(chunk, expected[offset:offset+count]) {
+				offset += count
+			} else {
+				out := make([]byte, 0, max(len(expected), offset+count)+512)
+				out = append(append(out, expected[:offset]...), chunk...)
+				rest, err := io.ReadAll(file)
+				return append(out, rest...), err
+			}
+		}
+		if err == io.EOF {
+			if offset == len(expected) {
+				return expected, nil
+			}
+			return append([]byte{}, expected[:offset]...), nil
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
 }

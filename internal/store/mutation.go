@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"sort"
@@ -262,7 +263,7 @@ func (s *Store) writeRecords(path string, records []record.Record) error {
 // originals by id, a fresh id is in no index, and the repair would be stamped as
 // a brand-new task.
 func (s *Store) writeRecordsUnstamped(path string, records []record.Record) error {
-	text, err := record.Dump(records)
+	text, err := dumpReusing(records, latestParse(path))
 	if err != nil {
 		return err
 	}
@@ -293,7 +294,9 @@ func (s *Store) stampChangedTasks(original, proposed []record.Record) {
 		}
 		id := parsed.String("id")
 		previous, existed := originalByID[id]
-		if !existed || stampSemantics(previous) != stampSemantics(parsed) {
+		// Byte-equal fields have equal semantics by definition; only a record
+		// that differs pays for the two dumps.
+		if !existed || (!sameFields(previous, parsed) && stampSemantics(previous) != stampSemantics(parsed)) {
 			changed[id] = true
 		}
 	}
@@ -320,6 +323,21 @@ func (s *Store) stampChangedTasks(original, proposed []record.Record) {
 			proposed[index].Delete("updated")
 		}
 	}
+}
+
+// sameFields reports two records with the same keys in the same order and
+// byte-identical values.
+func sameFields(left, right record.Record) bool {
+	if len(left.Fields) != len(right.Fields) {
+		return false
+	}
+	for index, field := range left.Fields {
+		other := right.Fields[index]
+		if field.Key != other.Key || !bytes.Equal(field.Value, other.Value) {
+			return false
+		}
+	}
+	return true
 }
 
 // stampSemantics is the record minus the two fields a stamp must not depend on:
@@ -372,7 +390,7 @@ func (s *Store) postWriteFailure() string {
 // the cache, so the read after a write skips them too. A file that is missing
 // or cannot be read gets check.CheckWith's own report, from this one read.
 func (s *Store) checkFile(path string) check.Result {
-	source, err := captureReadSource(path, false, true, s.checkOptions())
+	source, err := captureSharedSource(path, false, true, s.checkOptions())
 	if err != nil {
 		return check.Result{Errors: []check.Entry{{Line: 0, Message: err.Error()}}}
 	}
@@ -470,7 +488,7 @@ func planRefusal(records []record.Record) *MutationResult {
 // from, taken under the SAME lock as the write so no other process can slip a
 // change between the two.
 func (s *Store) readAfterWrite() (*Snapshot, string) {
-	live, err := captureReadSource(s.org, false, false, s.checkOptions())
+	live, err := captureSharedSource(s.org, false, false, s.checkOptions())
 	if err != nil {
 		return nil, ""
 	}
@@ -495,6 +513,13 @@ func locateStableIndex(records []record.Record, id string) int {
 		return -1
 	}
 	for index, parsed := range records {
+		if raw, ok := parsed.Get("id"); ok && record.IsPlainString(raw) {
+			// parsed.String("id") is the body itself; compare without decoding.
+			if string(raw[1:len(raw)-1]) == id {
+				return index
+			}
+			continue
+		}
 		if parsed.String("id") == id {
 			return index
 		}
