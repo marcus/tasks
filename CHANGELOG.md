@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.26.2] - 2026-12-15
+
+### Fixes
+
+- **Requests stay fast on a big library.** The API, `tasks-api --stdio` and Daymark's built-in library kept no state between requests, so each one parsed, checked and fingerprinted the whole library again, and a write did that several times. They now keep the last clean parse of each file, reused only when the file's bytes are exactly the same, so a change made by another program is always seen. On a library with 31,000 live and 70,000 archived tasks a task edit over the API went from 4.4 s to 1.2 s and a full read from 1.4 s to 0.3 s (daymark GH #43). One-shot `tasks` commands are unchanged.
+
 ## [1.26.1] - 2026-12-15
 
 ### Fixes
