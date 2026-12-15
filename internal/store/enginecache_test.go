@@ -2,6 +2,7 @@ package store
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -228,5 +229,58 @@ func TestExternalWriterIsSeenByIncrementalRead(t *testing.T) {
 	cold := checkedRead(t, s)
 	if !reflect.DeepEqual(cold.Snapshot.Resources(), read.Snapshot.Resources()) {
 		t.Fatal("incremental tokens differ from cold")
+	}
+}
+
+// failingReader returns its bytes and an error in one call, as io.Reader
+// allows.
+type failingReader struct {
+	data []byte
+	done bool
+}
+
+func (r *failingReader) Read(buffer []byte) (int, error) {
+	if r.done {
+		return 0, errReadFailed
+	}
+	r.done = true
+	return copy(buffer, r.data), errReadFailed
+}
+
+var errReadFailed = os.ErrDeadlineExceeded
+
+// A read error that arrives with differing bytes is reported, as io.ReadAll
+// would report it.
+func TestReadMatchingKeepsAReadError(t *testing.T) {
+	if _, err := readMatching(&failingReader{data: []byte("other")}, []byte("expected")); err == nil {
+		t.Fatal("the read error was dropped")
+	}
+	if _, err := readMatching(&failingReader{data: []byte("exp")}, []byte("expected")); err == nil {
+		t.Fatal("the read error was dropped")
+	}
+}
+
+// A revision memo key has a fixed size however deep the subtree under it.
+func TestRevisionMemoKeysAreBounded(t *testing.T) {
+	var text strings.Builder
+	text.WriteString("{\"type\":\"meta\",\"version\":2}\n{\"type\":\"section\",\"id\":\"aaaa0000\",\"title\":\"S\"}\n")
+	parent := "aaaa0000"
+	for depth := 1; depth <= 40; depth++ {
+		id := fmt.Sprintf("bbbb%04d", depth)
+		fmt.Fprintf(&text, "{\"type\":\"task\",\"id\":%q,\"parent\":%q,\"state\":\"TODO\",\"title\":\"t\",\"body\":%q}\n",
+			id, parent, strings.Repeat("x", 1000))
+		parent = id
+	}
+	raw := []byte(text.String())
+	records := record.Parse(raw).Records
+	table := newLineTable(raw, records)
+	_, memo, err := taskRevisionsKeyed(records, table.span, nil)
+	if err != nil || len(memo) != 40 {
+		t.Fatalf("memo %d (%v)", len(memo), err)
+	}
+	for key := range memo {
+		if len(key) > 200 {
+			t.Fatalf("a memo key holds %d bytes", len(key))
+		}
 	}
 }

@@ -455,6 +455,8 @@ const archivedFromRoot = "root"
 // file repeats an id, the first record in file order answers, the same record
 // every other by-id lookup settles on.
 func (q *Queries) recordByID(source store.Source, id string) (record.Record, bool) {
+	q.recordsByIDMu.Lock()
+	defer q.recordsByIDMu.Unlock()
 	if q.recordsByID == nil {
 		q.recordsByID = map[store.Source]map[string]record.Record{}
 	}

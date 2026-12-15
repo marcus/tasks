@@ -63,7 +63,10 @@ type Queries struct {
 	items []store.Item
 	// projectRanks memoizes ViewQuery.projectRanks, which groups every live
 	// item, by the two view settings it depends on.
-	projectRanks map[projectRanksKey]map[string]int
+	projectRanks   map[projectRanksKey]map[string]int
+	projectRanksMu sync.Mutex
+	// recordsByIDMu guards recordsByID, which is built one source at a time.
+	recordsByIDMu sync.Mutex
 	// archiveRecords is records[archive], built by recordsOf on first use.
 	archiveOnce    sync.Once
 	archiveRecords map[int]record.Record
@@ -990,7 +993,7 @@ func (q *Queries) AgendaItems() []store.Item {
 		if item.Deadline == "" && item.Scheduled == "" {
 			continue
 		}
-		selected = append(selected, item)
+		selected = append(selected, store.CloneItem(item))
 	}
 	sort.SliceStable(selected, func(left, right int) bool {
 		leftKey, rightKey := q.agendaSortKey(selected[left]), q.agendaSortKey(selected[right])
@@ -1029,3 +1032,12 @@ type projectRanksKey struct {
 // liveView is the read model's own live items for a loop that only reads
 // them, capped so an append cannot write past them.
 func (q *Queries) liveView() []store.Item { return q.items[:len(q.items):len(q.items)] }
+
+// detached replaces every item in a result built from liveView with a deep
+// copy, so a caller's edits cannot reach the read model's own items.
+func detached(items []store.Item) []store.Item {
+	for index := range items {
+		items[index] = store.CloneItem(items[index])
+	}
+	return items
+}

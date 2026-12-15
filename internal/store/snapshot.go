@@ -162,6 +162,9 @@ func (s *Snapshot) Roots() []Item {
 	return roots
 }
 
+// CloneItem is a copy of item that shares no mutable member with it.
+func CloneItem(item Item) Item { return cloneItem(item) }
+
 func cloneItems(items []Item) []Item {
 	if items == nil {
 		return nil

@@ -440,6 +440,8 @@ func (q ViewQuery) projectRanks() map[string]int {
 		return ranks
 	}
 	key := projectRanksKey{urgentDays: q.UrgentDays, showDeferred: q.ShowDeferred}
+	q.Queries.projectRanksMu.Lock()
+	defer q.Queries.projectRanksMu.Unlock()
 	if cached, ok := q.Queries.projectRanks[key]; ok {
 		return cached
 	}

@@ -346,6 +346,12 @@ func captureSource(path string, optional, validate bool, options check.Options, 
 		source.check = check.CheckParsedWith(parsed, options)
 		if len(parsed.Errors) == 0 {
 			source.cached = storeParse(path, raw, parsed.Records, source.check, options, prior, inherited)
+			// A shared caller may borrow the new entry's own records, so it
+			// does not keep the previous entry's bytes alive through fields
+			// the parse reused from it.
+			if shared && source.cached != nil {
+				source.records = source.cached.records
+			}
 		}
 	}
 	return source, nil
@@ -440,6 +446,12 @@ func readMatching(file io.Reader, expected []byte) ([]byte, error) {
 			} else {
 				out := make([]byte, 0, max(len(expected), offset+count)+512)
 				out = append(append(out, expected[:offset]...), chunk...)
+				if err == io.EOF {
+					return out, nil
+				}
+				if err != nil {
+					return out, err
+				}
 				rest, err := io.ReadAll(file)
 				return append(out, rest...), err
 			}

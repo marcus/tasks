@@ -151,8 +151,8 @@ func taskRevisions(records []record.Record) (map[string]string, error) {
 // revision reads exactly three things: its own record (own fields, ranks), the
 // records of its subtree (structure and lifecycle), and its parent's ordered
 // sibling id list (the location prefix). The key is the SHA-256 state after
-// that prefix, which has a fixed length, followed by the raw bytes of the
-// subtree's lines, so equal keys mean equal inputs. subtree supplies those
+// that prefix, which has a fixed length, followed by the SHA-256 of the raw
+// bytes of the subtree's lines, so equal keys mean equal inputs. subtree supplies those
 // bytes for records [start, end); with no subtree nothing is keyed. Errors are
 // never memoized: a key is recorded only for a token that was produced.
 func taskRevisionsKeyed(records []record.Record, subtree func(start, end int) []byte,
@@ -175,7 +175,10 @@ func taskRevisionsKeyed(records []record.Record, subtree func(start, end int) []
 		memoKey := ""
 		if parent, err := canonical(fieldRaw(parsed, "parent")); err == nil {
 			if state, err := siblings.prefixState(parent); err == nil {
-				memoKey = string(state) + string(subtree(index, subtreeEnd(records, index)))
+				// The subtree enters the key as its SHA-256, so a key stays
+				// fixed-size however deep the task's subtree is.
+				span := sha256.Sum256(subtree(index, subtreeEnd(records, index)))
+				memoKey = string(state) + string(span[:])
 			}
 		}
 		revision, reused := prior[memoKey]

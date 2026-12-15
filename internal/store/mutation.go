@@ -498,7 +498,7 @@ func (s *Store) readAfterWrite() (*Snapshot, string) {
 	if err != nil {
 		return nil, ""
 	}
-	archive, err := captureReadSource(s.archive, true, false, s.checkOptions())
+	archive, err := captureSharedSource(s.archive, true, false, s.checkOptions())
 	if err != nil {
 		return snapshot, ""
 	}

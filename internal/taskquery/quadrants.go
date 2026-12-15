@@ -73,7 +73,7 @@ func (q *Queries) QuadrantItems() []store.Item {
 		if !isOpen(item.State) || !q.AvailabilityFor(item).Available() {
 			continue
 		}
-		selected = append(selected, item)
+		selected = append(selected, store.CloneItem(item))
 	}
 	return selected
 }
@@ -88,7 +88,7 @@ func (q *Queries) NextItems() []store.Item {
 		if item.State != "NEXT" || !q.AvailabilityFor(item).Available() {
 			continue
 		}
-		selected = append(selected, item)
+		selected = append(selected, store.CloneItem(item))
 	}
 	sort.SliceStable(selected, func(left, right int) bool {
 		return priorityKey(selected[left]) < priorityKey(selected[right])
@@ -105,7 +105,7 @@ func (q *Queries) InboxItems() []store.Item {
 		if item.State != "INBOX" || !q.AvailabilityFor(item).Available() {
 			continue
 		}
-		selected = append(selected, item)
+		selected = append(selected, store.CloneItem(item))
 	}
 	return selected
 }

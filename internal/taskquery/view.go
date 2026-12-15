@@ -32,7 +32,7 @@ func (q *Queries) FindLive(id string) (store.Item, bool) {
 	}
 	for _, item := range q.liveView() {
 		if item.HasID && item.ID == id {
-			return item, true
+			return store.CloneItem(item), true
 		}
 	}
 	return store.Item{}, false

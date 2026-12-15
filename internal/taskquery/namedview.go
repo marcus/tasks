@@ -186,6 +186,12 @@ func (q *Queries) NamedView(name string, options NamedViewOptions) (NamedViewRes
 	default:
 		return NamedViewResult{}, false
 	}
+	// Every item here came from the read model's own live copy; hand out
+	// copies, as LiveItems does.
+	result.Items = detached(result.Items)
+	for index := range result.Groups {
+		result.Groups[index].Items = detached(result.Groups[index].Items)
+	}
 	return result, true
 }
 
