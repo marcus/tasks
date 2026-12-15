@@ -1,7 +1,6 @@
 package store
 
 import (
-	"encoding/json"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -413,7 +412,7 @@ func (s *Store) DecideProposals(batch ProposalBatch, today string) MutationResul
 		// hears about one stale row and retries only to hear about the next has
 		// been made to do the server's work.
 		records := freshRecords(s.org)
-		var siblings map[string][]json.RawMessage
+		var siblings siblingIndex
 		indexes := make([]int, len(batch.Items))
 		refusals := []ProposalRefusal{}
 		named := map[string]bool{}
@@ -709,7 +708,7 @@ func (s *Store) decisionPreflight() *MutationResult {
 //
 // siblings caches the sibling index across the items of a batch; a nil pointer
 // builds it for this one call.
-func proposalTarget(records []record.Record, siblings *map[string][]json.RawMessage,
+func proposalTarget(records []record.Record, siblings *siblingIndex,
 	id, expectedRevision, action string) (int, *MutationResult) {
 
 	if id == "" {
@@ -726,7 +725,7 @@ func proposalTarget(records []record.Record, siblings *map[string][]json.RawMess
 		return -1, &MutationResult{Status: MutationNotFound}
 	}
 	if expectedRevision != "" {
-		var byParent map[string][]json.RawMessage
+		var byParent siblingIndex
 		if siblings == nil {
 			byParent = siblingIDsByParent(records)
 		} else {

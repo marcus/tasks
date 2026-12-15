@@ -3,10 +3,12 @@ package store
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding"
 	"encoding/hex"
 	"encoding/json"
 	"github.com/marcus/tasks/internal/checklist"
 	"github.com/marcus/tasks/internal/ranks"
+	"hash"
 	"sort"
 
 	"github.com/marcus/tasks/internal/record"
@@ -92,7 +94,7 @@ func taskRevisions(records []record.Record) (map[string]string, error) {
 // update can ignore a sibling-list change while a move or a cascade still
 // invalidates. Dates are normalized before hashing so equivalent snapshots
 // never depend on serialization details.
-func taskRevision(records []record.Record, index int, siblings map[string][]json.RawMessage) (string, error) {
+func taskRevision(records []record.Record, index int, siblings siblingIndex) (string, error) {
 	parsed := records[index]
 	values, err := editValues(parsed)
 	if err != nil {
@@ -192,7 +194,13 @@ func editValues(parsed record.Record) (map[string]json.RawMessage, error) {
 // locationFingerprint answers "where does this task sit", which is what an
 // If-Match on a move has to guard: the parent, the parent's full sibling list,
 // and the shape of the subtree underneath.
-func locationFingerprint(records []record.Record, index int, siblings map[string][]json.RawMessage) (string, error) {
+//
+// The digest is over [parent, [siblings...], [structural...], ranks?]. Every
+// child of one parent shares the "[parent,[siblings...]" prefix, so the index
+// hashes it once and each sibling resumes from that state: building every
+// task's revision stays linear in the store (daymark GH #43). The bytes hashed
+// are exactly the ones the joined array spelled, so no token changes.
+func locationFingerprint(records []record.Record, index int, siblings siblingIndex) (string, error) {
 	parsed := records[index]
 	end := subtreeEnd(records, index)
 	structural := make([]json.RawMessage, 0, end-index)
@@ -207,7 +215,12 @@ func locationFingerprint(records []record.Record, index int, siblings map[string
 	if err != nil {
 		return "", err
 	}
-	parts := []json.RawMessage{parent, jsonArray(siblings[string(parent)]...), jsonArray(structural...)}
+	digest, err := siblings.prefix(parent)
+	if err != nil {
+		return "", err
+	}
+	digest.Write([]byte{','})
+	digest.Write(jsonArray(structural...))
 	// A task's ranks are where it sits in views ordered apart from the file
 	// (ADR 0019), so a reorder changes this component and never the task's own
 	// fields: an edit or a drag in flight stays good. A task without ranks
@@ -217,9 +230,11 @@ func locationFingerprint(records []record.Record, index int, siblings map[string
 		if err != nil {
 			return "", err
 		}
-		parts = append(parts, jsonArray(jsonString(ranks.Field), encoded))
+		digest.Write([]byte{','})
+		digest.Write(jsonArray(jsonString(ranks.Field), encoded))
 	}
-	return semanticDigest(jsonArray(parts...)), nil
+	digest.Write([]byte{']'})
+	return hex.EncodeToString(digest.Sum(nil)), nil
 }
 
 // lifecycleFingerprint answers "what state is this subtree in", which is what
@@ -287,8 +302,47 @@ func subtreeEnd(records []record.Record, index int) int {
 	return end
 }
 
-func siblingIDsByParent(records []record.Record) map[string][]json.RawMessage {
-	index := map[string][]json.RawMessage{}
+// siblingIndex maps a canonical parent to its children's canonical ids, in
+// file order, with the hashed location prefix they share built on first use.
+type siblingIndex map[string]*siblingList
+
+type siblingList struct {
+	ids []json.RawMessage
+	// state is the marshaled SHA-256 state after "[parent,[ids...]".
+	state []byte
+}
+
+// prefix returns a digest that has already consumed "[parent,[siblings...]",
+// the start of every location fingerprint under that parent.
+func (index siblingIndex) prefix(parent json.RawMessage) (hash.Hash, error) {
+	list := index[string(parent)]
+	if list == nil {
+		// A parent with no listed children (a task whose id is null) still
+		// hashes an empty sibling list, as the joined array did.
+		list = &siblingList{}
+		index[string(parent)] = list
+	}
+	digest := sha256.New()
+	if list.state == nil {
+		digest.Write([]byte{'['})
+		digest.Write(parent)
+		digest.Write([]byte{','})
+		digest.Write(jsonArray(list.ids...))
+		state, err := digest.(encoding.BinaryMarshaler).MarshalBinary()
+		if err != nil {
+			return nil, err
+		}
+		list.state = state
+		return digest, nil
+	}
+	if err := digest.(encoding.BinaryUnmarshaler).UnmarshalBinary(list.state); err != nil {
+		return nil, err
+	}
+	return digest, nil
+}
+
+func siblingIDsByParent(records []record.Record) siblingIndex {
+	index := siblingIndex{}
 	for _, parsed := range records {
 		id := fieldRaw(parsed, "id")
 		if id == nil || string(id) == "null" {
@@ -302,7 +356,12 @@ func siblingIDsByParent(records []record.Record) map[string][]json.RawMessage {
 		if err != nil {
 			continue
 		}
-		index[string(parent)] = append(index[string(parent)], value)
+		list := index[string(parent)]
+		if list == nil {
+			list = &siblingList{}
+			index[string(parent)] = list
+		}
+		list.ids = append(list.ids, value)
 	}
 	return index
 }
