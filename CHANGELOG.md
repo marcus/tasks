@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.27.1] - 2026-12-15
+
+### Fixes
+
+- **Much faster on big libraries.** Reading a library decodes plain lines without the generic JSON path, each file's parsed tasks and revisions are built once per content and shared by every read, an edit rebuilds only the lines it changed, and the API no longer copies the whole library per request. With 31,000 live and 70,000 archived tasks, a task edit followed by the reads Daymark makes went from 1.7 s to 0.24 s over `tasks-api --stdio` and the embedded library, and one-shot commands such as `tasks next` from 1.3 s to 0.43 s. Revisions and file bytes are unchanged (daymark GH #43).
+
 ## [1.27.0] - 2026-12-15
 
 ### Features
