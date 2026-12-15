@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"os"
 	"sort"
 
@@ -369,11 +370,14 @@ func (s *Store) postWriteFailure() string {
 // checkFile is check.CheckWith(path, s.checkOptions()) through the parse
 // cache: unchanged bytes skip the parse and check, and a clean result seeds
 // the cache, so the read after a write skips them too. A file that is missing
-// or cannot be read gets check.CheckWith's own report.
+// or cannot be read gets check.CheckWith's own report, from this one read.
 func (s *Store) checkFile(path string) check.Result {
 	source, err := captureReadSource(path, false, true, s.checkOptions())
-	if err != nil || source.records == nil && source.raw == nil {
-		return check.CheckWith(path, s.checkOptions())
+	if err != nil {
+		return check.Result{Errors: []check.Entry{{Line: 0, Message: err.Error()}}}
+	}
+	if source.raw == nil {
+		return check.Result{Errors: []check.Entry{{Line: 0, Message: fmt.Sprintf("file not found: %s", path)}}}
 	}
 	return source.check
 }

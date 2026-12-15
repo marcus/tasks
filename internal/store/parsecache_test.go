@@ -18,7 +18,7 @@ func init() { verifyParseCache = true }
 const cacheLive = `{"type":"meta","version":2}
 {"type":"section","id":"aaaa0001","title":"Inbox"}
 {"type":"task","id":"aaaa0002","parent":"aaaa0001","state":"TODO","title":"Buy nuts","checklist":[{"title":"Brazil","done":false}]}
-{"type":"task","id":"aaaa0003","parent":"aaaa0001","state":"DONE","title":"Old","closed":"2026-01-02"}
+{"type":"task","id":"aaaa0003","parent":"aaaa0001","state":"DONE","title":"Old","closed":"2026-01-02","zz_future":1}
 `
 
 func cacheStore(t *testing.T, live string) (*Store, string) {
@@ -111,7 +111,10 @@ func TestParseCacheHandsOutDetachedRecords(t *testing.T) {
 		}
 		first.records[index].Fields = append(first.records[index].Fields, record.Field{Key: "extra"})
 	}
-	first.check.Warnings = append(first.check.Warnings, check.Entry{Message: "mangled"})
+	if len(first.check.Warnings) == 0 {
+		t.Fatal("the fixture should carry a warning")
+	}
+	first.check.Warnings[0].Message = "mangled"
 	second, err := captureReadSource(path, false, true, options)
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +122,7 @@ func TestParseCacheHandsOutDetachedRecords(t *testing.T) {
 	if !reflect.DeepEqual(second.records, record.Parse([]byte(cacheLive)).Records) {
 		t.Fatal("an edit to handed-out records reached the cache")
 	}
-	if len(second.check.Warnings) != 0 {
+	if second.check.Warnings[0].Message == "mangled" {
 		t.Fatal("an edit to a handed-out check result reached the cache")
 	}
 }
