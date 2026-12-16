@@ -261,3 +261,32 @@ func TestLiveCommitVerifiesBeforeJournal(t *testing.T) {
 		})
 	}
 }
+
+func TestLiveCommitPreservesOutsideArchiveEdit(t *testing.T) {
+	s, _ := writerFixture(t, patchFixture)
+	const outside = `{"type":"meta","version":2}
+{"type":"task","id":"aabbccdd","state":"DONE","title":"Archived elsewhere","closed":"2026-06-09"}
+`
+	first := true
+	defer atomic.SetWriteHook(func(path, text string) error {
+		if first && path == s.org {
+			first = false
+			// Simulate a writer that bypassed the sidecar lock.
+			if err := atomic.WriteDirect(s.archive, outside); err != nil {
+				return err
+			}
+		}
+		return atomic.WriteDirect(path, text)
+	})()
+	result := applyChanges(t, s, "aa000010", Change{FieldTitle, TextValue("New title")})
+	if result.FirstError() != "archive changed during live write" || !result.RolledBack || result.RollbackStage != RollbackValidation {
+		t.Fatalf("unexpected outcome %+v", result)
+	}
+	if readStore(t, s) != patchFixture || s.PeekHistory().Undo != nil {
+		t.Fatal("failed live edit changed the live file or history")
+	}
+	got, err := os.ReadFile(s.archive)
+	if err != nil || string(got) != outside {
+		t.Fatalf("live rollback overwrote the outside archive edit: %q, %v", got, err)
+	}
+}

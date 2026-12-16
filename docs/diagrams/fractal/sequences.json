@@ -251,7 +251,7 @@
               "id": "rollback",
               "from": "core",
               "to": "atomic",
-              "title": "On any failure: restore(before) reinstalls both files; result RolledBack with stage write or validation",
+              "title": "Roll back the live write. Preserve a valid external change to the archive.",
               "kind": "call",
               "description": "Failure path. Validation runs before the journal entry, so a rolled-back write leaves no history step pointing at bytes that never survived."
             },

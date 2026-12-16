@@ -10,50 +10,50 @@
     <text x="70" y="88" text-anchor="start" font-size="34" fill="#292927"><tspan x="70" dy="0">A CLI Mutation, End to End</tspan></text>
     <text x="70" y="126" text-anchor="start" font-size="15" fill="#74746f"><tspan x="70" dy="0">tasks done &lt;ref&gt;: from argv through the store transaction to a journaled, validated, atomically installed file. A recurring task rolls its selected start or deadline anchor and preserves the paired</tspan><tspan x="70" dy="19">date offset. The rollback message shows the failure path the same transaction takes.</tspan></text>
   </g>
-  <g font-family="Arial, Helvetica, sans-serif" transform="translate(577.614064462118 190) scale(0.3181247383842612)"><g data-column="dev" data-members="dev" data-elements="developer">
+  <g font-family="Arial, Helvetica, sans-serif" transform="translate(574.548523206751 189.99999999999994) scale(0.3206751054852321)"><g data-column="dev" data-members="dev" data-elements="developer">
     <rect x="102" y="32" width="160" height="63" rx="12" fill="#ffffff" stroke="#759EB5" stroke-width="2"/>
     <text x="182" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="182" dy="0">Developer</tspan></text>
-    <path d="M182 95V2319" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <path d="M182 95V2300" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-column="dispatch" data-members="dispatch" data-elements="cli.dispatch">
     <rect x="306" y="32" width="160" height="63" rx="12" fill="#ffffff" stroke="#82A6B6" stroke-width="2"/>
     <text x="386" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="386" dy="0">Registry &amp;</tspan><tspan x="386" dy="19">Dispatch</tspan></text>
-    <path d="M386 95V2319" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <path d="M386 95V2300" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-column="mutate" data-members="mutate" data-elements="cli.mutate">
     <rect x="510" y="32" width="160" height="63" rx="12" fill="#ffffff" stroke="#82A6B6" stroke-width="2"/>
     <text x="590" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="590" dy="0">Mutation Command</tspan></text>
-    <path d="M590 95V2319" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <path d="M590 95V2300" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-column="snapshot" data-members="snapshot" data-elements="store.snapshot">
     <rect x="714" y="32" width="160" height="63" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
     <text x="794" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="794" dy="0">Snapshot</tspan></text>
-    <path d="M794 95V2319" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <path d="M794 95V2300" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-column="core" data-members="core" data-elements="store.core">
     <rect x="918" y="32" width="160" height="63" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
     <text x="998" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="998" dy="0">Store</tspan><tspan x="998" dy="19">Transaction</tspan></text>
-    <path d="M998 95V2319" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <path d="M998 95V2300" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-column="lock" data-members="lock" data-elements="store.lock">
     <rect x="1122" y="32" width="160" height="63" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
     <text x="1202" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1202" dy="0">Store Lock</tspan></text>
-    <path d="M1202 95V2319" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <path d="M1202 95V2300" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-column="record" data-members="record" data-elements="store.record">
     <rect x="1326" y="32" width="160" height="63" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
     <text x="1406" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1406" dy="0">Canonical Records</tspan></text>
-    <path d="M1406 95V2319" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <path d="M1406 95V2300" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-column="atomic" data-members="atomic" data-elements="store.atomic">
     <rect x="1530" y="32" width="160" height="63" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
     <text x="1610" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1610" dy="0">Atomic Replace</tspan></text>
-    <path d="M1610 95V2319" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <path d="M1610 95V2300" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-column="check" data-members="check" data-elements="store.check">
     <rect x="1734" y="32" width="160" height="63" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
     <text x="1814" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1814" dy="0">Invariant Checker</tspan></text>
-    <path d="M1814 95V2319" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <path d="M1814 95V2300" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-column="journal" data-members="journal" data-elements="store.journal">
     <rect x="1938" y="32" width="160" height="63" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
     <text x="2018" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="2018" dy="0">Journal</tspan></text>
-    <path d="M2018 95V2319" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <path d="M2018 95V2300" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-column="files" data-members="files" data-elements="external.taskfiles">
     <rect x="2142" y="32" width="160" height="63" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
     <text x="2222" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="2222" dy="0">tasks.jsonl</tspan></text>
-    <path d="M2222 95V2319" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <path d="M2222 95V2300" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-row-id="parse" data-message-ids="invoke,resolve-config,read-snapshot,snapshot-back,resolve-ref,baseline" data-participant-ids="dev,dispatch,mutate,snapshot,core" data-row-type="phase" data-phase-depth="0" data-collapsed="false">
         <rect x="58" y="137" width="2288" height="35" rx="10" fill="#eeeeeb" stroke="#d5d5d0"/>
         <text x="78" y="160" text-anchor="start" font-size="15" fill="#292927"><tspan x="78" dy="0">1. Parse and resolve</tspan></text>
@@ -155,45 +155,45 @@
 
       <path d="M998 1637H1806" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
     </g><g data-row-id="rollback" data-message-ids="rollback" data-participant-ids="core,atomic" data-row-type="message" data-kind="call">
-      <rect x="1124" y="1662" width="360" height="119" rx="7" fill="#f8f8f6"/>
-      <text x="1304" y="1685" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1304" dy="0">On any failure: restore(before) reinstalls both</tspan><tspan x="1304" dy="17">files; result RolledBack with stage write or</tspan><tspan x="1304" dy="17">validation</tspan></text>
-      <text x="1304" y="1745" text-anchor="middle" font-size="11" fill="#7d7d77"><tspan x="1304" dy="0">Failure path. Validation runs before the journal entry, so</tspan><tspan x="1304" dy="15">a rolled-back write leaves no history step pointing at</tspan><tspan x="1304" dy="15">bytes that never survived.</tspan></text>
-      <path d="M998 1786H1602" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+      <rect x="1124" y="1662" width="360" height="100" rx="7" fill="#f8f8f6"/>
+      <text x="1304" y="1685" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1304" dy="0">Roll back the live write. Preserve a valid external</tspan><tspan x="1304" dy="17">change to the archive.</tspan></text>
+      <text x="1304" y="1726" text-anchor="middle" font-size="11" fill="#7d7d77"><tspan x="1304" dy="0">Failure path. Validation runs before the journal entry, so</tspan><tspan x="1304" dy="15">a rolled-back write leaves no history step pointing at</tspan><tspan x="1304" dy="15">bytes that never survived.</tspan></text>
+      <path d="M998 1767H1602" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
     </g><g data-row-id="reload" data-message-ids="reload" data-participant-ids="core,record" data-row-type="message" data-kind="call">
-      <rect x="1022" y="1811" width="360" height="49" rx="7" fill="#f8f8f6"/>
-      <text x="1202" y="1834" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1202" dy="0">Build the snapshot and revision from the</tspan><tspan x="1202" dy="17">validated parse</tspan></text>
+      <rect x="1022" y="1792" width="360" height="49" rx="7" fill="#f8f8f6"/>
+      <text x="1202" y="1815" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1202" dy="0">Build the snapshot and revision from the</tspan><tspan x="1202" dy="17">validated parse</tspan></text>
 
-      <path d="M998 1865H1398" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+      <path d="M998 1846H1398" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
     </g><g data-row-id="journal-record" data-message-ids="journal-record" data-participant-ids="core,journal" data-row-type="message" data-kind="call">
-      <rect x="1328" y="1890" width="360" height="49" rx="7" fill="#f8f8f6"/>
-      <text x="1508" y="1913" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1508" dy="0">journal.Record(label, before, after, coalesceKey,</tspan><tspan x="1508" dy="17">repair=false)</tspan></text>
+      <rect x="1328" y="1871" width="360" height="49" rx="7" fill="#f8f8f6"/>
+      <text x="1508" y="1894" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1508" dy="0">journal.Record(label, before, after, coalesceKey,</tspan><tspan x="1508" dy="17">repair=false)</tspan></text>
 
-      <path d="M998 1944H2010" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+      <path d="M998 1925H2010" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
     </g><g data-row-id="journal-persist" data-message-ids="journal-persist" data-participant-ids="journal,journal" data-row-type="message" data-kind="call">
-      <rect x="1838" y="1969" width="360" height="69" rx="7" fill="#f8f8f6"/>
-      <text x="2018" y="1992" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="2018" dy="0">Intern blobs by sha, advance cursor, persist</tspan><tspan x="2018" dy="17">index.json, garbage-collect beyond the undo limit</tspan></text>
+      <rect x="1838" y="1950" width="360" height="69" rx="7" fill="#f8f8f6"/>
+      <text x="2018" y="1973" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="2018" dy="0">Intern blobs by sha, advance cursor, persist</tspan><tspan x="2018" dy="17">index.json, garbage-collect beyond the undo limit</tspan></text>
 
-      <path d="M 2018 2023 H 2066 Q 2072 2023 2072 2029 V 2037 Q 2072 2043 2066 2043 H 2026" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+      <path d="M 2018 2004 H 2066 Q 2072 2004 2072 2010 V 2018 Q 2072 2024 2066 2024 H 2026" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
     </g><g data-row-id="unlock" data-message-ids="unlock" data-participant-ids="core,lock" data-row-type="message" data-kind="call">
-      <rect x="920" y="2068" width="360" height="34" rx="7" fill="#f8f8f6"/>
-      <text x="1100" y="2091" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1100" dy="0">Release flock</tspan></text>
+      <rect x="920" y="2049" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="1100" y="2072" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1100" dy="0">Release flock</tspan></text>
 
-      <path d="M998 2107H1194" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+      <path d="M998 2088H1194" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
     </g><g data-row-id="result" data-message-ids="result" data-participant-ids="core,mutate" data-row-type="message" data-kind="return">
-      <rect x="614" y="2132" width="360" height="49" rx="7" fill="#f8f8f6"/>
-      <text x="794" y="2155" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="794" dy="0">MutationResult{OK, ReadSnapshot, StoreRevision,</tspan><tspan x="794" dy="17">TouchedIDs}</tspan></text>
+      <rect x="614" y="2113" width="360" height="49" rx="7" fill="#f8f8f6"/>
+      <text x="794" y="2136" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="794" dy="0">MutationResult{OK, ReadSnapshot, StoreRevision,</tspan><tspan x="794" dy="17">TouchedIDs}</tspan></text>
 
-      <path d="M998 2186H598" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+      <path d="M998 2167H598" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
     </g><g data-row-id="report" data-message-ids="render" data-participant-ids="mutate,dev" data-row-type="phase" data-phase-depth="0" data-collapsed="false">
-        <rect x="58" y="2211" width="2288" height="35" rx="10" fill="#eeeeeb" stroke="#d5d5d0"/>
-        <text x="78" y="2234" text-anchor="start" font-size="15" fill="#292927"><tspan x="78" dy="0">3. Report</tspan></text>
+        <rect x="58" y="2192" width="2288" height="35" rx="10" fill="#eeeeeb" stroke="#d5d5d0"/>
+        <text x="78" y="2215" text-anchor="start" font-size="15" fill="#292927"><tspan x="78" dy="0">3. Report</tspan></text>
 
-        <text x="2304" y="2232.5" text-anchor="end" font-size="11" fill="#7d7d77">1 interaction</text>
+        <text x="2304" y="2213.5" text-anchor="end" font-size="11" fill="#7d7d77">1 interaction</text>
       </g><g data-row-id="render" data-message-ids="render" data-participant-ids="mutate,dev" data-row-type="message" data-kind="return">
-      <rect x="206" y="2260" width="360" height="49" rx="7" fill="#f8f8f6"/>
-      <text x="386" y="2283" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="386" dy="0">Headline from the post-write snapshot, or --json</tspan><tspan x="386" dy="17">document; exit 0</tspan></text>
+      <rect x="206" y="2241" width="360" height="49" rx="7" fill="#f8f8f6"/>
+      <text x="386" y="2264" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="386" dy="0">Headline from the post-write snapshot, or --json</tspan><tspan x="386" dy="17">document; exit 0</tspan></text>
 
-      <path d="M590 2314H190" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+      <path d="M590 2295H190" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
     </g></g>
   <g font-family="Arial, Helvetica, sans-serif" data-export-layer="footer">
     <path d="M70 992H1850" stroke="#ddddda"/>

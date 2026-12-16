@@ -2,6 +2,7 @@ package store
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -503,10 +504,17 @@ func (s *Store) commitLive(before journal.Snapshot, live readSource, records []r
 			RolledBack: true, RollbackStage: RollbackWrite,
 		}
 	}
-	snapshot, revision, reason := s.verifyLive(text, before.Archive, prior)
-	if reason != "" {
+	snapshot, revision, err := s.verifyLive(text, before.Archive, prior)
+	if err != nil {
+		reason := err.Error()
 		s.recordRollback(reason, RollbackValidation)
-		_ = s.restore(before)
+		if err == errArchiveChanged {
+			// This transaction installed only the live file. A valid, different
+			// archive belongs to another writer that bypassed the advisory lock.
+			_ = restoreFile(s.org, before.Org)
+		} else {
+			_ = s.restore(before)
+		}
 		return MutationResult{
 			Status: MutationStoreInvalid, Errors: []string{reason},
 			RolledBack: true, RollbackStage: RollbackValidation,
@@ -519,51 +527,53 @@ func (s *Store) commitLive(before journal.Snapshot, live readSource, records []r
 	}
 }
 
+var errArchiveChanged = errors.New("archive changed during live write")
+
 // verifyLive runs after atomic replacement and before the journal. Equality
 // proves installation only. Even a byte-for-byte match must pass the full
 // check with this writer's modes. Never accept an older cached verdict here.
-func (s *Store) verifyLive(text string, archiveBefore *string, prior *parseCacheEntry) (*Snapshot, string, string) {
+func (s *Store) verifyLive(text string, archiveBefore *string, prior *parseCacheEntry) (*Snapshot, string, error) {
 	raw := snapshotBytes(&text)
 	file, err := os.Open(s.org)
 	if err != nil {
-		return nil, "", err.Error()
+		return nil, "", err
 	}
 	installed, err := readMatching(file, raw)
 	file.Close()
 	if err != nil {
-		return nil, "", err.Error()
+		return nil, "", err
 	}
 	if !bytes.Equal(installed, raw) {
-		return nil, "", "installed file differs from proposed bytes"
+		return nil, "", errors.New("installed file differs from proposed bytes")
 	}
 	if !utf8.Valid(raw) {
-		return nil, "", "file is not valid UTF-8"
+		return nil, "", errors.New("file is not valid UTF-8")
 	}
 	options := s.checkOptions()
 	parsed, inherited := parseAfterSharing(raw, prior, true)
 	verdict := check.CheckParsedWith(parsed, options)
 	if !verdict.OK() {
-		return nil, "", verdict.Errors[0].Message
+		return nil, "", errors.New(verdict.Errors[0].Message)
 	}
 	// This commit only writes live. A checked archive hit still compares
 	// every byte, and absence is distinct from an empty file.
 	archive, err := captureSharedSource(s.archive, true, true, options)
 	if err != nil {
-		return nil, "", err.Error()
+		return nil, "", err
 	}
 	if !archive.check.OK() {
-		return nil, "", archive.check.Errors[0].Message
+		return nil, "", errors.New(archive.check.Errors[0].Message)
 	}
 	if !sameContent(archive.raw, snapshotBytes(archiveBefore)) {
-		return nil, "", "archive changed during live write"
+		return nil, "", errArchiveChanged
 	}
 	entry := storeParse(s.org, raw, parsed.Records, verdict, options, prior, inherited)
 	live := readSource{raw: entry.raw, records: entry.records, cached: entry}
 	snapshot, err := buildReadSnapshot(live, emptyReadSource(false), false)
 	if err != nil {
-		return nil, "", err.Error()
+		return nil, "", err
 	}
-	return snapshot, StoreRevisionForContents(raw, archive.raw), ""
+	return snapshot, StoreRevisionForContents(raw, archive.raw), nil
 }
 
 // planRefusal is what a commit refuses before it installs any bytes: records
