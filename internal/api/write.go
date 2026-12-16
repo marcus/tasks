@@ -322,44 +322,31 @@ func (s *Server) updateTask(request *http.Request, id, requestID string) (respon
 		return response{}, wildcardRefusal()
 	}
 
-	read, readErr := s.options.Read()
-	if readErr != nil || !read.OK() {
-		return response{}, readFailure(read, readErr)
-	}
-	current, found := findInSource(read.Queries, id, store.SourceLive)
-	if !found {
-		return response{}, errorWith(404, "not_found", "No live task with that id.").
-			withDetails(pairDetails(detailPair{Key: "field", Value: "id"}, detailPair{Key: "id", Value: id}))
-	}
-	if err := validatePatchBody(body, read.Queries, current, s.expandLink); err != nil {
-		return response{}, err
-	}
-	if err := validatePatchDeltas(body); err != nil {
-		return response{}, err
-	}
-
-	applier := s.changesets()
-	if applier == nil {
-		return response{}, errorWith(501, "not_implemented",
-			"This build cannot apply a task changeset: the application layer exposes no "+
-				"multi-field update and no changeset store was supplied.")
-	}
-	changes, err := s.patchChanges(body, read.Queries, current)
+	var placement bool
+	outcome, err := s.options.App.PrepareUpdate(func(snapshot *store.Snapshot) (store.Changeset, error) {
+		current, found := snapshot.LiveItem(id)
+		if !found {
+			return store.Changeset{}, errorWith(404, "not_found", "No live task with that id.").
+				withDetails(pairDetails(detailPair{Key: "field", Value: "id"}, detailPair{Key: "id", Value: id}))
+		}
+		if err := validatePatchBody(body, current, s.expandLink); err != nil {
+			return store.Changeset{}, err
+		}
+		if err := validatePatchDeltas(body); err != nil {
+			return store.Changeset{}, err
+		}
+		changes, err := s.patchChanges(body, current)
+		if err != nil {
+			return store.Changeset{}, err
+		}
+		placement = placementOf(changes)
+		context := s.options.TemporalContext()
+		return store.Changeset{ID: id, Changes: changes, ExpectedRevision: expected, Today: context.LocalDate().ISO(), Context: context}, nil
+	})
 	if err != nil {
 		return response{}, err
 	}
-	if err := s.ensureStoreReady(); err != nil {
-		return response{}, err
-	}
-	context := s.options.TemporalContext()
-	result := applier.ApplyChangeset(store.Changeset{
-		ID: id, Changes: changes, ExpectedRevision: expected,
-		Today: context.LocalDate().ISO(), Context: context,
-	})
-	outcome := application.Outcome{MutationResult: result}
-	if err := s.mutationFailure(outcome, mutationRefusal{
-		ID: id, SemanticInvalid: true, Placement: placementOf(changes),
-	}); err != nil {
+	if err := s.mutationFailure(outcome, mutationRefusal{ID: id, SemanticInvalid: true, Placement: placement}); err != nil {
 		return response{}, err
 	}
 	return s.taskWriteResponse(outcome, id)
@@ -1554,13 +1541,6 @@ func firstReadMessage(errors []store.Entry) string {
 
 // -- shared write plumbing ----------------------------------------------------
 
-func (s *Server) changesets() Changesets {
-	if s.options.Changesets == nil {
-		return nil
-	}
-	return s.options.Changesets()
-}
-
 func (s *Server) operationContext(requestID string) (*application.OperationContext, error) {
 	context, err := application.NewOperationContext(requestID, application.SourceAPI, "")
 	if err != nil {
@@ -1588,6 +1568,9 @@ func (s *Server) ensureStoreReady() error {
 // write ITSELF produced, so the response cannot show a neighbouring writer's
 // later state and its ETag is the revision this request created.
 func (s *Server) resourceAfter(outcome application.Outcome, id string) (store.Item, *resourceContext, string, error) {
+	if outcome.ReadSnapshot != nil {
+		outcome.ReadSnapshot = outcome.ReadSnapshot.LiveTaskContext(id)
+	}
 	queries, revision, err := s.queriesAfter(outcome)
 	if err != nil {
 		return store.Item{}, nil, "", err
@@ -1651,7 +1634,7 @@ func (s *Server) mutationFailure(outcome application.Outcome, refusal mutationRe
 		}
 		return errorOf(404, "not_found")
 	case store.MutationStale:
-		return s.staleRefusal(refusal)
+		return s.staleRefusal(refusal, outcome.ReadSnapshot)
 	case store.MutationInvalid:
 		message := message("validation_failed")
 		if refusal.SemanticInvalid && outcome.FirstError() != "" {
@@ -1714,7 +1697,7 @@ func delegationConflictMessage(sentence string) string {
 
 // staleRefusal is the 412 with the CURRENT resource attached, which is what
 // lets a client decide again without a second round trip.
-func (s *Server) staleRefusal(refusal mutationRefusal) error {
+func (s *Server) staleRefusal(refusal mutationRefusal, snapshot *store.Snapshot) error {
 	id := refusal.ID
 	failure := errorOf(412, "stale_revision")
 	if refusal.Placement {
@@ -1723,15 +1706,21 @@ func (s *Server) staleRefusal(refusal mutationRefusal) error {
 	if id == "" {
 		return failure
 	}
-	read, err := s.options.Read()
-	if err != nil || !read.OK() {
-		return failure
+	var queries *taskquery.Queries
+	if snapshot != nil {
+		queries = taskquery.New(snapshot, s.options.TemporalContext(), s.options.QueryOptions...)
+	} else {
+		read, err := s.options.Read()
+		if err != nil || !read.OK() {
+			return failure
+		}
+		queries = read.Queries
 	}
-	item, found := findInSource(read.Queries, id, store.SourceLive)
+	item, found := findInSource(queries, id, store.SourceLive)
 	if !found {
 		return failure
 	}
-	resources := newResourceContext(read.Queries)
+	resources := newResourceContext(queries)
 	return failure.
 		withDetails(pairDetails(detailPair{Key: "current", Value: func(w *jsonout.Writer) {
 			resources.writeTask(w, item)

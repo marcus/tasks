@@ -5,7 +5,7 @@
       "id": "cli-mutation",
       "title": "A CLI Mutation, End to End",
       "description": "tasks done <ref>: from argv through the store transaction to a journaled, validated, atomically installed file. A recurring task rolls its selected start or deadline anchor and preserves the paired date offset. The rollback message shows the failure path the same transaction takes.",
-      "provenance": "Authored 2026-09-11 from cmd/tasks/main.go, cmd/tasks/priority.go (done, changeState, patchAndReport), cmd/tasks/mutcli.go (patchBaseline), cmd/tasks/done.go (resolveRef), cmd/tasks/list.go (ReadSnapshot), internal/store/patch.go (PatchTask, Patch), internal/store/mutation.go (commit, writeRecords, restore), internal/atomic/atomic.go, internal/check/check.go, and internal/journal/write.go (Record). Authored scenario, not a captured trace.",
+      "provenance": "Authored 2026-09-11 from cmd/tasks/main.go, cmd/tasks/priority.go (done, changeState, patchAndReport), cmd/tasks/mutcli.go (patchBaseline), cmd/tasks/done.go (resolveRef), cmd/tasks/list.go (ReadSnapshot), internal/store/patch.go (PatchTask, Patch), internal/store/mutation.go (commitLive, verifyLive, restore), internal/atomic/atomic.go, internal/check/check.go, and internal/journal/write.go (Record). Authored scenario, not a captured trace.",
       "status": "current",
       "participants": [
         {
@@ -243,7 +243,7 @@
               "id": "postcheck",
               "from": "core",
               "to": "check",
-              "title": "postWriteFailure: CheckWith on the installed bytes (live and archive)",
+              "title": "verifyLive compares installed bytes, runs the full check and verifies the archive",
               "kind": "call"
             },
             {
@@ -254,6 +254,14 @@
               "title": "On any failure: restore(before) reinstalls both files; result RolledBack with stage write or validation",
               "kind": "call",
               "description": "Failure path. Validation runs before the journal entry, so a rolled-back write leaves no history step pointing at bytes that never survived."
+            },
+            {
+              "type": "message",
+              "id": "reload",
+              "from": "core",
+              "to": "record",
+              "title": "Build the snapshot and revision from the validated parse",
+              "kind": "call"
             },
             {
               "type": "message",
@@ -269,14 +277,6 @@
               "from": "journal",
               "to": "journal",
               "title": "Intern blobs by sha, advance cursor, persist index.json, garbage-collect beyond the undo limit",
-              "kind": "call"
-            },
-            {
-              "type": "message",
-              "id": "reload",
-              "from": "core",
-              "to": "record",
-              "title": "readAfterWrite: snapshot and store revision under the same lock",
               "kind": "call"
             },
             {
@@ -513,28 +513,30 @@
     {
       "id": "library-snapshot",
       "title": "One Read Refreshes Four Task Views",
-      "description": "A host requests a snapshot over private pipes. The API sends each live task once and keeps view membership in ordered ID lists.",
-      "provenance": "Authored from internal/api/snapshot.go, internal/api/views.go, internal/api/seams.go, internal/taskquery/namedview.go and internal/api/snapshot_test.go.",
+      "description": "A host requests a snapshot over private pipes. History and views describe the same locked capture. The CLI renders the same document.",
+      "provenance": "Authored from internal/api/snapshot.go, internal/api/views.go, internal/application/readmodel.go, internal/store/history.go, cmd/tasks/snapshot.go, internal/taskquery/namedview.go and internal/api/snapshot_test.go.",
       "status": "current",
       "participants": [
         { "id": "host", "element": "external.stdio_client", "title": "Desktop Host" },
         { "id": "pipe", "element": "api.stdio", "title": "Private Pipes" },
         { "id": "routes", "element": "api.routes", "title": "Snapshot API" },
-        { "id": "read", "element": "api.seams", "title": "Checked Reader" },
+        { "id": "read", "element": "application.readmodel", "title": "Application" },
         { "id": "store", "element": "store.snapshot", "title": "Store Snapshot" },
+        { "id": "journal", "element": "store.journal", "title": "Journal" },
         { "id": "views", "element": "query.views", "title": "Named Views" }
       ],
       "steps": [
-        { "type": "message", "id": "request", "from": "host", "to": "pipe", "title": "GET /api/v1/snapshot", "kind": "call" },
+        { "type": "message", "id": "request", "from": "host", "to": "pipe", "title": "GET /snapshot with history and capabilities", "kind": "call" },
         { "type": "message", "id": "dispatch", "from": "pipe", "to": "routes", "title": "Use the same route as HTTP", "kind": "call" },
-        { "type": "message", "id": "select", "from": "routes", "to": "read", "title": "Request one checked read", "kind": "call" },
+        { "type": "message", "id": "select", "from": "routes", "to": "read", "title": "ReadWithHistory", "kind": "call" },
         { "type": "message", "id": "lock", "from": "read", "to": "store", "title": "Capture both files under a shared lock", "kind": "call" },
-        { "type": "message", "id": "records", "from": "store", "to": "read", "title": "Validated records and library revision", "kind": "return" },
-        { "type": "message", "id": "answer", "from": "read", "to": "routes", "title": "One read model and local date", "kind": "return" },
+        { "type": "message", "id": "peek", "from": "store", "to": "journal", "title": "Plan undo and redo before releasing the lock", "kind": "call" },
+        { "type": "message", "id": "records", "from": "store", "to": "read", "title": "Checked snapshot, labels and revision", "kind": "return" },
+        { "type": "message", "id": "answer", "from": "read", "to": "routes", "title": "One revision for views and history", "kind": "return" },
         { "type": "message", "id": "project", "from": "routes", "to": "views", "title": "Project the four views from these records", "kind": "call" },
         { "type": "message", "id": "order", "from": "views", "to": "routes", "title": "Ordered tasks and groups, including shared memberships", "kind": "return" },
-        { "type": "message", "id": "encode", "from": "routes", "to": "pipe", "title": "Tasks, sections, projects and view IDs in one response", "kind": "return" },
-        { "type": "message", "id": "render", "from": "pipe", "to": "host", "title": "Use meta_etag to poll and store_revision to pair history", "kind": "return" }
+        { "type": "message", "id": "encode", "from": "routes", "to": "pipe", "title": "Tasks, projects, views, history and capability flags", "kind": "return" },
+        { "type": "message", "id": "render", "from": "pipe", "to": "host", "title": "Poll with meta_etag and guard writes with store_revision", "kind": "return" }
       ]
     },
     {
@@ -704,7 +706,7 @@
       "id": "http-conditional-write",
       "title": "An HTTP Conditional Write Refused as Stale",
       "description": "PATCH /api/v1/tasks/{id} carries a task revision. A placement can also pin the library. The store checks both under the same lock and returns 412 with the current task if either is stale.",
-      "provenance": "Authored 2026-09-11 from cmd/tasks-api/main.go, internal/api/server.go (enforceHost, enforceOrigin, dispatch), internal/api/request.go (ifMatch, jsonBody), internal/api/write.go (updateTask, ensureStoreReady, staleRefusal), internal/api/read.go (readFailure), internal/api/seams.go, internal/store/changeset.go (ApplyChangeset, changesetRevisionError), internal/store/placement.go (stale), internal/store/revision.go (taskRevision), and docs/api/openapi.yaml. Authored scenario, not a captured trace.",
+      "provenance": "Authored from internal/api/write.go, internal/api/request.go, internal/application/mutate.go, internal/store/changeset.go, internal/store/store.go, internal/store/revision.go and internal/api/snapshot_test.go.",
       "status": "current",
       "participants": [
         {
@@ -729,8 +731,8 @@
         },
         {
           "id": "seams",
-          "element": "api.seams",
-          "title": "Reader / Changesets"
+          "element": "application.commands",
+          "title": "Application"
         },
         {
           "id": "snapshot",
@@ -843,38 +845,6 @@
               "to": "routes",
               "title": "jsonBody: 64 KiB limit, application/json only, unknown fields refused, at least one change",
               "kind": "call"
-            },
-            {
-              "type": "message",
-              "id": "read",
-              "from": "routes",
-              "to": "seams",
-              "title": "Read(): a checked read for validation (ensureStoreReady and staleRefusal each read again; every read builds a fresh store)",
-              "kind": "call"
-            },
-            {
-              "type": "message",
-              "id": "checked",
-              "from": "seams",
-              "to": "snapshot",
-              "title": "CheckedReadSnapshot: status, snapshot, global store revision",
-              "kind": "call"
-            },
-            {
-              "type": "message",
-              "id": "checked-back",
-              "from": "snapshot",
-              "to": "routes",
-              "title": "Queries + revision (503 store_invalid, unsupported_schema, or unavailable; never 409 on the read path)",
-              "kind": "return"
-            },
-            {
-              "type": "message",
-              "id": "validate",
-              "from": "routes",
-              "to": "routes",
-              "title": "validatePatchBody and patchChanges: typed changes in field order",
-              "kind": "call"
             }
           ]
         },
@@ -885,10 +855,10 @@
           "steps": [
             {
               "type": "message",
-              "id": "changeset",
+              "id": "read",
               "from": "routes",
               "to": "seams",
-              "title": "ApplyChangeset{ID, Changes, ExpectedRevision: expected}",
+              "title": "PrepareUpdate with the field resolver",
               "kind": "call"
             },
             {
@@ -896,7 +866,7 @@
               "id": "store-apply",
               "from": "seams",
               "to": "core",
-              "title": "store.ApplyChangeset on a fresh per-request store",
+              "title": "ApplyPreparedChangeset",
               "kind": "call"
             },
             {
@@ -904,8 +874,40 @@
               "id": "lock-ex",
               "from": "core",
               "to": "lock",
-              "title": "withLock LOCK_EX; strict preflight check; re-read records",
+              "title": "Acquire the exclusive store lock",
               "kind": "call"
+            },
+            {
+              "type": "message",
+              "id": "checked",
+              "from": "core",
+              "to": "snapshot",
+              "title": "Check both files and compute their revision",
+              "kind": "call"
+            },
+            {
+              "type": "message",
+              "id": "checked-back",
+              "from": "snapshot",
+              "to": "core",
+              "title": "Checked pair or a 503 refusal",
+              "kind": "return"
+            },
+            {
+              "type": "message",
+              "id": "validate",
+              "from": "core",
+              "to": "routes",
+              "title": "Resolve fields against the locked task",
+              "kind": "call"
+            },
+            {
+              "type": "message",
+              "id": "changeset",
+              "from": "routes",
+              "to": "core",
+              "title": "Typed changes and expected revision",
+              "kind": "return"
             },
             {
               "type": "message",
@@ -928,7 +930,7 @@
               "id": "stale",
               "from": "core",
               "to": "seams",
-              "title": "MutationResult{Status: stale}; nothing written, lock released",
+              "title": "Release lock and return the stale result with its checked snapshot",
               "kind": "return"
             }
           ]
@@ -941,17 +943,17 @@
             {
               "type": "message",
               "id": "stale-refusal",
-              "from": "routes",
-              "to": "precondition",
-              "title": "staleRefusal(id): re-read the current resource",
-              "kind": "call"
+              "from": "seams",
+              "to": "routes",
+              "title": "Return the task that failed the precondition",
+              "kind": "return"
             },
             {
               "type": "message",
               "id": "current",
-              "from": "precondition",
-              "to": "seams",
-              "title": "Read(): current task and its revision",
+              "from": "routes",
+              "to": "routes",
+              "title": "Render the current task and ETag from the locked capture",
               "kind": "call"
             },
             {

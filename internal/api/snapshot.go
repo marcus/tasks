@@ -21,7 +21,7 @@ import (
 // what was closed today, so a task just completed stays on screen as done.
 // closed_counts still lets a client draw project progress without them.
 func (s *Server) snapshot(request *http.Request) (response, error) {
-	params, err := queryParams(request, "archive", "closed")
+	params, err := queryParams(request, "archive", "closed", "include")
 	if err != nil {
 		return response{}, err
 	}
@@ -33,15 +33,56 @@ func (s *Server) snapshot(request *http.Request) (response, error) {
 	closed := "all"
 	if params.Has("closed") {
 		closed = params.Get("closed")
-		if closed != "all" && closed != "none" && closed != "today" {
-			return response{}, validationError(reason("closed", "must be all, none or today"))
-		}
 	}
-	read, err := s.options.Read()
-	if err != nil || !read.OK() {
-		return response{}, readFailure(read, err)
+	include := params.Get("include")
+	if params.Has("include") && include == "" {
+		return response{}, invalidInclude()
 	}
+	body, err := s.SnapshotJSON(*archive, closed, include)
+	if err != nil {
+		return response{}, err
+	}
+	return response{status: http.StatusOK, body: body}, nil
+}
 
+func invalidInclude() error {
+	return validationError(reason("include", "must list history, capabilities or both, once each"))
+}
+
+// SnapshotJSON is the complete v1 envelope shared by tasks snapshot and
+// GET /snapshot. The history plan belongs to the same capture as the views.
+func (s *Server) SnapshotJSON(archive bool, closed, include string) ([]byte, error) {
+	if closed != "all" && closed != "none" && closed != "today" {
+		return nil, validationError(reason("closed", "must be all, none or today"))
+	}
+	var history, capabilities bool
+	switch include {
+	case "":
+	case "history":
+		history = true
+	case "capabilities":
+		capabilities = true
+	case "history,capabilities", "capabilities,history":
+		history, capabilities = true, true
+	default:
+		return nil, invalidInclude()
+	}
+	var read CheckedRead
+	var peek store.HistoryPeek
+	var err error
+	if history {
+		var checked store.CheckedRead
+		checked, peek, err = s.options.App.ReadWithHistory()
+		read = CheckedRead{Revision: checked.StoreRevision, Status: checked.Status, Errors: checked.Errors}
+		if err == nil && checked.OK() {
+			read.Queries = taskquery.New(checked.Snapshot, s.options.TemporalContext(), s.options.QueryOptions...)
+		}
+	} else {
+		read, err = s.options.Read()
+	}
+	if err != nil || !read.OK() {
+		return nil, readFailure(read, err)
+	}
 	q := read.Queries
 	resources := newResourceContext(q)
 	views := make([]taskquery.NamedViewResult, len(taskquery.NamedViews))
@@ -105,7 +146,15 @@ func (s *Server) snapshot(request *http.Request) (response, error) {
 			w.EndObject()
 		}
 		w.EndObject()
-		if *archive {
+		if history {
+			w.Key("history")
+			writeHistoryPeek(w, peek)
+		}
+		if capabilities {
+			w.Key("capabilities")
+			writeCapabilities(w)
+		}
+		if archive {
 			w.Key("archive")
 			resources.writeTasks(w, q.ArchiveItems())
 			w.Key("archive_sections")
@@ -115,9 +164,9 @@ func (s *Server) snapshot(request *http.Request) (response, error) {
 		w.EndObject()
 	}, read.Revision)
 	if err := w.Err(); err != nil {
-		return response{}, err
+		return nil, err
 	}
-	return response{status: http.StatusOK, body: w.Bytes()}, nil
+	return w.Bytes(), nil
 }
 
 // writeDelegationTargets renders the recent targets: kind, agent (null for

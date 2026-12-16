@@ -45,8 +45,8 @@ model {
     }
 
     read = component 'Read & Render Commands' {
-      description 'list, show, agenda, next, quadrants, inbox, projects, links, id, workref: one snapshot, taskquery, text or --json. open shells out.'
-      metadata { uid 'cli.read' fractalColor '#82A6B6' evidence ['cmd/tasks/list.go', 'cmd/tasks/show.go', 'cmd/tasks/agenda.go', 'cmd/tasks/projects.go', 'cmd/tasks/open.go', 'cmd/tasks/render.go', 'cmd/tasks/itemjson.go'] }
+      description 'list, show, agenda, next, quadrants, inbox, projects, links, id, workref: one snapshot, taskquery, text or --json. The snapshot command uses the API renderer without a listener. open shells out.'
+      metadata { uid 'cli.read' fractalColor '#82A6B6' evidence ['cmd/tasks/list.go', 'cmd/tasks/snapshot.go', 'cmd/tasks/show.go', 'cmd/tasks/agenda.go', 'cmd/tasks/projects.go', 'cmd/tasks/open.go', 'cmd/tasks/render.go', 'cmd/tasks/itemjson.go'] }
     }
 
     mutate = component 'Mutation Commands' {
@@ -144,7 +144,7 @@ model {
     }
 
     routes = component 'Routes & Representation' {
-      description 'Explicit dispatch: health, meta (If-None-Match 304 from the revision digest), sections, tasks, chains, follow-up templates, weather confirmations, activate, decisions (one proposal, or a batch in one write), delegation, notes, projects and section actions (area create, sibling move, empty removal, file-order listing), views (agenda, next, quadrants, inbox, outline) and per-view task order, the taskless previews (recurrence explain, date parse, lead explain), history peek and revision-pinned undo/redo, archive preview, sweep and targeted restore, import preview and apply, and a capped /events SSE stream. One snapshot returns each task once and preserves view order with ID lists. Task and chain updates report whether they changed the store. Effects cover touched tasks, skipped follow-ups and recurrence rolls.'
+      description 'Explicit dispatch: health, meta (If-None-Match 304 from the revision digest), sections, tasks, chains, follow-up templates, weather confirmations, activate, decisions (one proposal, or a batch in one write), delegation, notes, projects and section actions (area create, sibling move, empty removal, file-order listing), views (agenda, next, quadrants, inbox, outline) and per-view task order, the taskless previews (recurrence explain, date parse, lead explain), history peek and revision-pinned undo/redo, archive preview, sweep and targeted restore, import preview and apply, and a capped /events SSE stream. Snapshots preserve view order with ID lists and optionally include history and capability flags. Task and chain updates report whether they changed the store. Effects cover touched tasks, skipped follow-ups and recurrence rolls.'
       metadata { uid 'api.routes' fractalColor '#B59669' evidence ['internal/api/server.go', 'internal/api/read.go', 'internal/api/snapshot.go', 'internal/api/parse.go', 'internal/api/write.go', 'internal/api/decisions.go', 'internal/api/activate.go', 'internal/api/chain.go', 'internal/api/flow.go', 'internal/api/restore.go', 'internal/api/import.go', 'internal/api/effects.go', 'internal/api/history.go', 'internal/api/events.go', 'internal/api/views.go', 'internal/api/vieworder.go', 'internal/api/representation.go', 'internal/api/validate.go', 'docs/api/openapi.yaml'] }
     }
 
@@ -153,8 +153,8 @@ model {
       metadata { uid 'api.precondition' fractalColor '#B59669' evidence ['internal/api/request.go', 'internal/api/write.go', 'internal/api/deltas.go', 'internal/api/validate.go', 'internal/store/changeset.go', 'internal/store/project.go', 'internal/store/delete.go', 'docs/api/openapi.yaml', 'docs/adr/0007-concurrency-and-revisions.md'] }
     }
 
-    seams = adapter 'Checked Reader & Changeset Seams' {
-      description 'Two documented gaps in the facade: a checked read carrying the global store revision, and multi-field PATCH straight through the store changeset API.'
+    seams = adapter 'Checked Reader' {
+      description 'Supplies the query model and revision from one checked file pair. Reads with history and conditional PATCH use the application facade.'
       metadata { uid 'api.seams' fractalColor '#B59669' evidence ['internal/api/seams.go', 'internal/api/read.go'] }
     }
   }
@@ -177,7 +177,7 @@ model {
       }
 
       readmodel = component 'Read Model & Queries' {
-        description 'ReadTasks captures one snapshot, its queries, and a file stat key; Stale() detects external writes without holding a store.'
+        description 'ReadTasks captures a snapshot, queries and a file stat key for Stale(). ReadWithHistory obtains the checked pair and journal labels under one shared lock.'
         metadata { uid 'application.readmodel' fractalColor '#739886' evidence ['internal/application/readmodel.go', 'internal/application/application.go'] }
       }
 
@@ -253,7 +253,7 @@ model {
     metadata { uid 'store' fractalColor '#89A579' evidence ['internal/store/store.go', 'internal/store/mutation.go', 'docs/conventions.md'] }
 
     core = component 'Store Transactions' {
-      description 'Exclusive lock, snapshot, preflight, plan and commit. Moves target a task, section or the file root. Completion can schedule a chain step or create follow-up tasks. The same lock guards open limits, archive restores and verified private sync with a protected recovery checkpoint, a reviewed rejoin that builds the chosen union directly and installs it in at most two one-direction steps, and decides project placement in areas, the area archive refusal and structural renames. A proposal decision can delegate its roots in the same commit, and a claim refuses a worker other than the agent a task is reserved for.'
+      description 'PATCH prepares fields and checks pins on one exclusive capture. A live commit verifies the installation, checks the proposed bytes and archive, then journals and returns the validated snapshot. Moves target a task, section or the file root. Completion can schedule a chain step or create follow-up tasks. The same lock guards open limits, archive restores and verified private sync with a protected recovery checkpoint, a reviewed rejoin that builds the chosen union directly and installs it in at most two one-direction steps, and decides project placement in areas, the area archive refusal and structural renames. A proposal decision can delegate its roots in the same commit, and a claim refuses a worker other than the agent a task is reserved for.'
       metadata { uid 'store.core' fractalColor '#89A579' evidence ['internal/store/write.go', 'internal/store/chain.go', 'internal/store/flow.go', 'internal/store/mutation.go', 'internal/store/delete.go', 'internal/store/patch.go', 'internal/store/changeset.go', 'internal/store/placement.go', 'internal/store/delegation.go', 'internal/store/proposal.go', 'internal/store/archive.go', 'internal/store/restore.go', 'internal/store/import.go', 'internal/store/sync.go', 'internal/store/sync_merge.go', 'internal/store/sync_rejoin.go', 'internal/store/project.go', 'internal/store/sections.go', 'internal/store/areaprojects.go', 'internal/store/checklists.go', 'internal/checklist/checklist.go', 'internal/store/vieworder.go', 'internal/ranks/ranks.go', 'internal/store/repair.go'] }
     }
 
@@ -263,8 +263,8 @@ model {
     }
 
     snapshot = component 'Snapshots & Checked Reads' {
-      description 'ReadSnapshot and CheckedReadSnapshot read both files whole under the shared lock; CheckedReadSnapshot adds the store verdict and global revision. A process-wide parse cache keyed by exact bytes keeps the last clean checked parse of each file with its items and revisions, and builds a changed file from the previous entry line by line. Snapshots hand out copies only.'
-      metadata { uid 'store.snapshot' fractalColor '#89A579' evidence ['internal/store/snapshot.go', 'internal/store/store.go', 'internal/store/parsecache.go'] }
+      description 'Checked reads capture both files and their global revision under lock. History can join the same read. A single-task response uses its ancestor path, subtree and full revision. A process-wide parse cache keyed by exact bytes keeps the last clean checked parse of each file with its items and revisions, and builds a changed file from the previous entry line by line. Snapshots hand out copies only.'
+      metadata { uid 'store.snapshot' fractalColor '#89A579' evidence ['internal/store/snapshot.go', 'internal/store/store.go', 'internal/store/history.go', 'internal/store/parsecache.go'] }
     }
 
     revision = component 'Revisions & Update Stamps' {
@@ -448,6 +448,7 @@ model {
   cli.dispatch .calls cli.mergedriver 'Early dispatch, before config resolves' { metadata { uid 'dispatch-mergedriver' } }
   cli.read .calls core.query.filter 'Parses filters and answers views' { metadata { uid 'cliread-filter' } }
   cli.read .calls core.query.derivations 'Parses filters and answers views' { metadata { uid 'cliread-views' } }
+  cli.read .calls api.routes 'Snapshot JSON without HTTP' { metadata { uid 'cliread-snapshot-json' } }
   cli.read .calls persistence.snapshot 'Calls the store directly, not the facade' { metadata { uid 'cliread-snapshot' } }
   cli.mutate .calls persistence.snapshot 'Calls the store directly, not the facade' { metadata { uid 'climutate-snapshot' } }
   cli.mutate .calls persistence.core 'Calls the store directly, not the facade' { metadata { uid 'climutate-store' } }
@@ -487,17 +488,17 @@ model {
   api.stdio .calls api.gates 'Dispatches ordinary API frames' { metadata { uid 'stdio-gates' } }
   api.gates .calls api.routes 'Dispatches gated requests' { metadata { uid 'gates-routes' } }
   api.routes .calls api.precondition 'Requires If-Match on task writes' { metadata { uid 'routes-precondition' } }
-  api.routes .calls core.application.commands 'Create, delete, decisions, delegation, chains, follow-ups, restore, import, projects' { metadata { uid 'routes-commands' } }
+  api.routes .calls core.application.readmodel 'Snapshot with history' { metadata { uid 'routes-history-snapshot' } }
+  api.routes .calls core.application.commands 'PATCH, create, delete, decisions, delegation, chains, follow-ups, restore, import, projects' { metadata { uid 'routes-commands' } }
   api.routes .calls core.temporal.recur 'Validates recurrence, lead, zone, and link inputs directly' { metadata { uid 'routes-recur' } }
   api.routes .calls core.temporal.lead 'Validates recurrence, lead, zone, and link inputs directly' { metadata { uid 'routes-lead' } }
   api.routes .calls core.temporal.timezones 'Validates recurrence, lead, zone, and link inputs directly' { metadata { uid 'routes-timezones' } }
   api.routes .calls core.links 'Validates recurrence, lead, zone, and link inputs directly' { metadata { uid 'routes-links' } }
   api.routes .calls core.temporal.values 'Parses friendly date previews' { metadata { uid 'routes-values' } }
-  api.routes .calls api.seams 'Checked reads and multi-field PATCH' { metadata { uid 'routes-seams' } }
+  api.routes .calls api.seams 'Checked file views' { metadata { uid 'routes-seams' } }
   api.routes .calls core.query.derivations 'Named views, the outline, and section roles' { metadata { uid 'routes-views' } }
   api.routes .renders jsonout 'Renders envelopes and resources' { metadata { uid 'routes-jsonout' } }
-  api.seams .calls persistence.snapshot 'Two named seams: checked read, guarded changeset' { metadata { uid 'seams-snapshot' } }
-  api.seams .calls persistence.core 'Two named seams: checked read, guarded changeset' { metadata { uid 'seams-core' } }
+  api.seams .calls persistence.snapshot 'Checked snapshot and revision' { metadata { uid 'seams-snapshot' } }
 
   // Application internals
   core.application.commands .calls core.application.seam 'All persistence through the owned interface' { metadata { uid 'commands-seam' } }
@@ -525,10 +526,12 @@ model {
   core.importer .calls persistence.outline 'Marks a kind project that lands in an area or under Projects' { metadata { uid 'importer-outline' } }
   persistence.merge .calls persistence.outline 'Refuses a merged tree that misplaces a project or adds a title collision' { metadata { uid 'merge-outline' } }
   persistence.core .calls persistence.lock 'Exclusive lock for every mutation' { metadata { uid 'core-lock' } }
-  persistence.snapshot .calls persistence.lock 'Shared lock for every snapshot' { metadata { uid 'snapshot-lock' } }
-  persistence.core .reads persistence.record 'Re-reads records under the lock' { metadata { uid 'core-record-read' } }
+  persistence.snapshot .calls persistence.lock 'Shared read or exclusive transaction lock' { metadata { uid 'snapshot-lock' } }
+  persistence.snapshot .reads persistence.journal 'Plan undo and redo while locked' { metadata { uid 'snapshot-journal' } }
+  persistence.core .calls persistence.snapshot 'Capture once for PATCH' { metadata { uid 'core-checked-capture' } }
+  persistence.core .reads persistence.record 'Reads records under the lock' { metadata { uid 'core-record-read' } }
   persistence.core .writes persistence.record 'Serializes the planned record set canonically' { metadata { uid 'core-record-emit' } }
-  persistence.core .calls persistence.check 'Preflight and post-write validation; failure rolls back' { metadata { uid 'core-check' } }
+  persistence.core .calls persistence.check 'Preflight, verify installation, check exact bytes or roll back' { metadata { uid 'core-check' } }
   persistence.core .calls persistence.atomic 'Replaces the file all-or-nothing; restores on rollback, undo, redo' { metadata { uid 'core-atomic' } }
   persistence.core .writes persistence.journal 'Records before/after snapshots after validation' { metadata { uid 'core-journal' } }
   persistence.core .calls persistence.revision 'Compares expected revisions; stamps changed tasks' { metadata { uid 'core-revision' } }

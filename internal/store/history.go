@@ -88,20 +88,27 @@ func (s *Store) PeekHistory() HistoryPeek {
 			peek = HistoryPeek{UnsupportedSchema: true}
 			return nil
 		}
-		history := s.journal()
-		if step, ok := history.Plan(-1); ok {
-			label := step.Label
-			peek.Undo = &label
-		}
-		if step, ok := history.Plan(1); ok {
-			label := step.Label
-			peek.Redo = &label
-		}
+		peek = s.historyLabels()
 		peek.StoreRevision = revisionOfSnapshot(s.FileSnapshot())
 		return nil
 	})
 	if err != nil {
 		return HistoryPeek{Unavailable: UnavailableMessage(err)}
+	}
+	return peek
+}
+
+// historyLabels requires the store lock and a readable schema.
+func (s *Store) historyLabels() HistoryPeek {
+	var peek HistoryPeek
+	history := s.journal()
+	if step, ok := history.Plan(-1); ok {
+		label := step.Label
+		peek.Undo = &label
+	}
+	if step, ok := history.Plan(1); ok {
+		label := step.Label
+		peek.Redo = &label
 	}
 	return peek
 }

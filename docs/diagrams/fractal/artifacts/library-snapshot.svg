@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-labelledby="sequence-title sequence-description" data-theme="graphite" data-theme-appearance="light">
-  <title id="sequence-title">One Read Refreshes Four Task Views</title><desc id="sequence-description">A host requests a snapshot over private pipes. The API sends each live task once and keeps view membership in ordered ID lists.</desc><metadata>{&quot;journeyId&quot;:&quot;library-snapshot&quot;,&quot;provenance&quot;:&quot;Authored from internal/api/snapshot.go, internal/api/views.go, internal/api/seams.go, internal/taskquery/namedview.go and internal/api/snapshot_test.go.&quot;,&quot;hiddenLanes&quot;:[],&quot;rows&quot;:[{&quot;id&quot;:&quot;request&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;request&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;host&quot;,&quot;pipe&quot;]},{&quot;id&quot;:&quot;dispatch&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;dispatch&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;pipe&quot;,&quot;routes&quot;]},{&quot;id&quot;:&quot;select&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;select&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;routes&quot;,&quot;read&quot;]},{&quot;id&quot;:&quot;lock&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;lock&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;read&quot;,&quot;store&quot;]},{&quot;id&quot;:&quot;records&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;records&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;read&quot;]},{&quot;id&quot;:&quot;answer&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;answer&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;read&quot;,&quot;routes&quot;]},{&quot;id&quot;:&quot;project&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;project&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;routes&quot;,&quot;views&quot;]},{&quot;id&quot;:&quot;order&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;order&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;views&quot;,&quot;routes&quot;]},{&quot;id&quot;:&quot;encode&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;encode&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;routes&quot;,&quot;pipe&quot;]},{&quot;id&quot;:&quot;render&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;render&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;pipe&quot;,&quot;host&quot;]}]}</metadata>
+  <title id="sequence-title">One Read Refreshes Four Task Views</title><desc id="sequence-description">A host requests a snapshot over private pipes. History and views describe the same locked capture. The CLI renders the same document.</desc><metadata>{&quot;journeyId&quot;:&quot;library-snapshot&quot;,&quot;provenance&quot;:&quot;Authored from internal/api/snapshot.go, internal/api/views.go, internal/application/readmodel.go, internal/store/history.go, cmd/tasks/snapshot.go, internal/taskquery/namedview.go and internal/api/snapshot_test.go.&quot;,&quot;hiddenLanes&quot;:[],&quot;rows&quot;:[{&quot;id&quot;:&quot;request&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;request&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;host&quot;,&quot;pipe&quot;]},{&quot;id&quot;:&quot;dispatch&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;dispatch&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;pipe&quot;,&quot;routes&quot;]},{&quot;id&quot;:&quot;select&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;select&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;routes&quot;,&quot;read&quot;]},{&quot;id&quot;:&quot;lock&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;lock&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;read&quot;,&quot;store&quot;]},{&quot;id&quot;:&quot;peek&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;peek&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;journal&quot;]},{&quot;id&quot;:&quot;records&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;records&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;store&quot;,&quot;read&quot;]},{&quot;id&quot;:&quot;answer&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;answer&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;read&quot;,&quot;routes&quot;]},{&quot;id&quot;:&quot;project&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;project&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;routes&quot;,&quot;views&quot;]},{&quot;id&quot;:&quot;order&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;order&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;views&quot;,&quot;routes&quot;]},{&quot;id&quot;:&quot;encode&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;encode&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;routes&quot;,&quot;pipe&quot;]},{&quot;id&quot;:&quot;render&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;render&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;pipe&quot;,&quot;host&quot;]}]}</metadata>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#85857f"/></marker>
     <marker id="arrow-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10" fill="none" stroke="#85857f" stroke-width="1.5"/></marker>
@@ -8,86 +8,95 @@
   <g font-family="Arial, Helvetica, sans-serif" data-export-layer="title">
     <text x="70" y="43" font-size="11" letter-spacing="2.5" fill="#626b6f">FRACTAL / SEQUENCE JOURNEY</text>
     <text x="70" y="88" text-anchor="start" font-size="34" fill="#292927"><tspan x="70" dy="0">One Read Refreshes Four Task Views</tspan></text>
-    <text x="70" y="126" text-anchor="start" font-size="15" fill="#74746f"><tspan x="70" dy="0">A host requests a snapshot over private pipes. The API sends each live task once and keeps view membership in ordered ID lists.</tspan></text>
+    <text x="70" y="126" text-anchor="start" font-size="15" fill="#74746f"><tspan x="70" dy="0">A host requests a snapshot over private pipes. History and views describe the same locked capture. The CLI renders the same document.</tspan></text>
   </g>
-  <g font-family="Arial, Helvetica, sans-serif" transform="translate(118.92145369284879 190) scale(0.8909730363423212)"><g data-column="host" data-members="host" data-elements="external.stdio_client">
-    <rect x="102" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
-    <text x="224" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="224" dy="0">Desktop Host</tspan></text>
-    <path d="M224 76V783" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  <g font-family="Arial, Helvetica, sans-serif" transform="translate(164.3620501635769 190) scale(0.8287895310796074)"><g data-column="host" data-members="host" data-elements="external.stdio_client">
+    <rect x="102.00000000000001" y="32" width="207.42857142857142" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
+    <text x="205.71428571428572" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="205.71428571428572" dy="0">Desktop Host</tspan></text>
+    <path d="M205.71428571428572 76V847" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-column="pipe" data-members="pipe" data-elements="api.stdio">
-    <rect x="390" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
-    <text x="512" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="512" dy="0">Private Pipes</tspan></text>
-    <path d="M512 76V783" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <rect x="353.42857142857144" y="32" width="207.42857142857142" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
+    <text x="457.14285714285717" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="457.14285714285717" dy="0">Private Pipes</tspan></text>
+    <path d="M457.14285714285717 76V847" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-column="routes" data-members="routes" data-elements="api.routes">
-    <rect x="678" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
-    <text x="800" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="800" dy="0">Snapshot API</tspan></text>
-    <path d="M800 76V783" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
-  </g><g data-column="read" data-members="read" data-elements="api.seams">
-    <rect x="966" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
-    <text x="1088" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1088" dy="0">Checked Reader</tspan></text>
-    <path d="M1088 76V783" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <rect x="604.8571428571429" y="32" width="207.42857142857142" height="44" rx="12" fill="#ffffff" stroke="#B59669" stroke-width="2"/>
+    <text x="708.5714285714286" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="708.5714285714286" dy="0">Snapshot API</tspan></text>
+    <path d="M708.5714285714286 76V847" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="read" data-members="read" data-elements="application.readmodel">
+    <rect x="856.2857142857142" y="32" width="207.42857142857142" height="44" rx="12" fill="#ffffff" stroke="#739886" stroke-width="2"/>
+    <text x="959.9999999999999" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="959.9999999999999" dy="0">Application</tspan></text>
+    <path d="M959.9999999999999 76V847" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-column="store" data-members="store" data-elements="store.snapshot">
-    <rect x="1254" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
-    <text x="1376" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1376" dy="0">Store Snapshot</tspan></text>
-    <path d="M1376 76V783" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <rect x="1107.7142857142858" y="32" width="207.42857142857142" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="1211.4285714285716" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1211.4285714285716" dy="0">Store Snapshot</tspan></text>
+    <path d="M1211.4285714285716 76V847" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="journal" data-members="journal" data-elements="store.journal">
+    <rect x="1359.142857142857" y="32" width="207.42857142857142" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="1462.857142857143" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1462.857142857143" dy="0">Journal</tspan></text>
+    <path d="M1462.857142857143 76V847" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-column="views" data-members="views" data-elements="query.views">
-    <rect x="1542" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#6FA39C" stroke-width="2"/>
-    <text x="1664" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1664" dy="0">Named Views</tspan></text>
-    <path d="M1664 76V783" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <rect x="1610.5714285714284" y="32" width="207.42857142857142" height="44" rx="12" fill="#ffffff" stroke="#6FA39C" stroke-width="2"/>
+    <text x="1714.2857142857142" y="59" text-anchor="middle" font-size="15" fill="#292927"><tspan x="1714.2857142857142" dy="0">Named Views</tspan></text>
+    <path d="M1714.2857142857142 76V847" stroke="#ddddda" stroke-width="1.2" stroke-dasharray="5 7"/>
   </g><g data-row-id="request" data-message-ids="request" data-participant-ids="host,pipe" data-row-type="message" data-kind="call">
-      <rect x="188" y="118" width="360" height="34" rx="7" fill="#f8f8f6"/>
-      <text x="368" y="141" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="368" dy="0">GET /api/v1/snapshot</tspan></text>
+      <rect x="151.42857142857144" y="118" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="331.42857142857144" y="141" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="331.42857142857144" dy="0">GET /snapshot with history and capabilities</tspan></text>
 
-      <path d="M224 157H504" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+      <path d="M205.71428571428572 157H449.14285714285717" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
     </g><g data-row-id="dispatch" data-message-ids="dispatch" data-participant-ids="pipe,routes" data-row-type="message" data-kind="call">
-      <rect x="476" y="182" width="360" height="34" rx="7" fill="#f8f8f6"/>
-      <text x="656" y="205" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="656" dy="0">Use the same route as HTTP</tspan></text>
+      <rect x="402.8571428571429" y="182" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="582.8571428571429" y="205" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="582.8571428571429" dy="0">Use the same route as HTTP</tspan></text>
 
-      <path d="M512 221H792" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+      <path d="M457.14285714285717 221H700.5714285714286" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
     </g><g data-row-id="select" data-message-ids="select" data-participant-ids="routes,read" data-row-type="message" data-kind="call">
-      <rect x="764" y="246" width="360" height="34" rx="7" fill="#f8f8f6"/>
-      <text x="944" y="269" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="944" dy="0">Request one checked read</tspan></text>
+      <rect x="654.2857142857142" y="246" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="834.2857142857142" y="269" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="834.2857142857142" dy="0">ReadWithHistory</tspan></text>
 
-      <path d="M800 285H1080" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+      <path d="M708.5714285714286 285H951.9999999999999" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
     </g><g data-row-id="lock" data-message-ids="lock" data-participant-ids="read,store" data-row-type="message" data-kind="call">
-      <rect x="1052" y="310" width="360" height="34" rx="7" fill="#f8f8f6"/>
-      <text x="1232" y="333" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1232" dy="0">Capture both files under a shared lock</tspan></text>
+      <rect x="905.7142857142858" y="310" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="1085.7142857142858" y="333" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1085.7142857142858" dy="0">Capture both files under a shared lock</tspan></text>
 
-      <path d="M1088 349H1368" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+      <path d="M959.9999999999999 349H1203.4285714285716" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="peek" data-message-ids="peek" data-participant-ids="store,journal" data-row-type="message" data-kind="call">
+      <rect x="1157.1428571428573" y="374" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="1337.1428571428573" y="397" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1337.1428571428573" dy="0">Plan undo and redo before releasing the lock</tspan></text>
+
+      <path d="M1211.4285714285716 413H1454.857142857143" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
     </g><g data-row-id="records" data-message-ids="records" data-participant-ids="store,read" data-row-type="message" data-kind="return">
-      <rect x="1052" y="374" width="360" height="34" rx="7" fill="#f8f8f6"/>
-      <text x="1232" y="397" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1232" dy="0">Validated records and library revision</tspan></text>
+      <rect x="905.7142857142858" y="438" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="1085.7142857142858" y="461" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1085.7142857142858" dy="0">Checked snapshot, labels and revision</tspan></text>
 
-      <path d="M1376 413H1096" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+      <path d="M1211.4285714285716 477H967.9999999999999" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
     </g><g data-row-id="answer" data-message-ids="answer" data-participant-ids="read,routes" data-row-type="message" data-kind="return">
-      <rect x="764" y="438" width="360" height="34" rx="7" fill="#f8f8f6"/>
-      <text x="944" y="461" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="944" dy="0">One read model and local date</tspan></text>
+      <rect x="654.2857142857142" y="502" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="834.2857142857142" y="525" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="834.2857142857142" dy="0">One revision for views and history</tspan></text>
 
-      <path d="M1088 477H808" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+      <path d="M959.9999999999999 541H716.5714285714286" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
     </g><g data-row-id="project" data-message-ids="project" data-participant-ids="routes,views" data-row-type="message" data-kind="call">
-      <rect x="1052" y="502" width="360" height="34" rx="7" fill="#f8f8f6"/>
-      <text x="1232" y="525" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1232" dy="0">Project the four views from these records</tspan></text>
+      <rect x="1031.4285714285713" y="566" width="360" height="34" rx="7" fill="#f8f8f6"/>
+      <text x="1211.4285714285713" y="589" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1211.4285714285713" dy="0">Project the four views from these records</tspan></text>
 
-      <path d="M800 541H1656" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
+      <path d="M708.5714285714286 605H1706.2857142857142" fill="none" stroke="#85857f" stroke-width="2" marker-end="url(#arrow)"/>
     </g><g data-row-id="order" data-message-ids="order" data-participant-ids="views,routes" data-row-type="message" data-kind="return">
-      <rect x="1052" y="566" width="360" height="49" rx="7" fill="#f8f8f6"/>
-      <text x="1232" y="589" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1232" dy="0">Ordered tasks and groups, including shared</tspan><tspan x="1232" dy="17">memberships</tspan></text>
+      <rect x="1031.4285714285713" y="630" width="360" height="49" rx="7" fill="#f8f8f6"/>
+      <text x="1211.4285714285713" y="653" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="1211.4285714285713" dy="0">Ordered tasks and groups, including shared</tspan><tspan x="1211.4285714285713" dy="17">memberships</tspan></text>
 
-      <path d="M1664 620H808" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+      <path d="M1714.2857142857142 684H716.5714285714286" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
     </g><g data-row-id="encode" data-message-ids="encode" data-participant-ids="routes,pipe" data-row-type="message" data-kind="return">
-      <rect x="476" y="645" width="360" height="49" rx="7" fill="#f8f8f6"/>
-      <text x="656" y="668" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="656" dy="0">Tasks, sections, projects and view IDs in one</tspan><tspan x="656" dy="17">response</tspan></text>
+      <rect x="402.8571428571429" y="709" width="360" height="49" rx="7" fill="#f8f8f6"/>
+      <text x="582.8571428571429" y="732" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="582.8571428571429" dy="0">Tasks, projects, views, history and capability</tspan><tspan x="582.8571428571429" dy="17">flags</tspan></text>
 
-      <path d="M800 699H520" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+      <path d="M708.5714285714286 763H465.14285714285717" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
     </g><g data-row-id="render" data-message-ids="render" data-participant-ids="pipe,host" data-row-type="message" data-kind="return">
-      <rect x="188" y="724" width="360" height="49" rx="7" fill="#f8f8f6"/>
-      <text x="368" y="747" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="368" dy="0">Use meta_etag to poll and store_revision to pair</tspan><tspan x="368" dy="17">history</tspan></text>
+      <rect x="151.42857142857144" y="788" width="360" height="49" rx="7" fill="#f8f8f6"/>
+      <text x="331.42857142857144" y="811" text-anchor="middle" font-size="13" fill="#62625e"><tspan x="331.42857142857144" dy="0">Poll with meta_etag and guard writes with</tspan><tspan x="331.42857142857144" dy="17">store_revision</tspan></text>
 
-      <path d="M512 778H232" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+      <path d="M457.14285714285717 842H213.71428571428572" fill="none" stroke="#85857f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
     </g></g>
   <g font-family="Arial, Helvetica, sans-serif" data-export-layer="footer">
     <path d="M70 992H1850" stroke="#ddddda"/>
-    <text x="70" y="1027" font-size="12" font-weight="600" letter-spacing="1" fill="#626b6f">CURRENT · 10 INTERACTIONS</text>
-    <text x="620" y="1027" font-size="11" fill="#7d7d77">SOURCE · Authored from internal/api/snapshot.go, internal/api/views.go, internal/api/seams.go, internal/taskquery/namedview.go and internal/api/snapshot_test.go.</text>
+    <text x="70" y="1027" font-size="12" font-weight="600" letter-spacing="1" fill="#626b6f">CURRENT · 11 INTERACTIONS</text>
+    <text x="620" y="1027" font-size="11" fill="#7d7d77">SOURCE · Authored from internal/api/snapshot.go, internal/api/views.go, internal/application/readmodel.go, internal/store/history.go, cmd/tasks/snapshot.go, internal/taskquery/namedview.go and internal/api/snapshot_test.go.</text>
   </g>
   </svg>

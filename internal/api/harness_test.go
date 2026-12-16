@@ -201,7 +201,6 @@ func buildWithModes(t *testing.T, dir, org, archive, hostContext string, seed bo
 	server, err := New(Options{
 		App:             app,
 		Read:            NewStoreReader(newStore, context, h.queryOptions()...),
-		Changesets:      func() Changesets { return newStore() },
 		TemporalContext: context,
 		QueryOptions:    h.queryOptions(),
 		Port:            4747,

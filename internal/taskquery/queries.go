@@ -298,18 +298,18 @@ func (q *Queries) Body(item store.Item) []string {
 // and zone qualify it. They are built from the RECORD rather than the item so
 // the time object travels with the date it belongs to.
 func (q *Queries) ScheduledValue(item store.Item) (temporal.Value, bool) {
-	return q.temporalValue(item, "scheduled")
+	return TemporalValue(item, "scheduled")
 }
 
 func (q *Queries) DeadlineValue(item store.Item) (temporal.Value, bool) {
-	return q.temporalValue(item, "deadline")
+	return TemporalValue(item, "deadline")
 }
 
-// temporalValue is TemporalValue.from_record with validate: false. The fallback
+// TemporalValue is TemporalValue.from_record with validate: false. The fallback
 // matters: a value whose TIME half is unusable still has a usable DATE, and a
 // reader that dropped the whole stamp would hide a dated task entirely rather
 // than render it a little less precisely.
-func (q *Queries) temporalValue(item store.Item, field string) (temporal.Value, bool) {
+func TemporalValue(item store.Item, field string) (temporal.Value, bool) {
 	stored := item.Scheduled
 	timeRaw := item.ScheduledTime
 	if field == "deadline" {

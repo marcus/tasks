@@ -146,6 +146,7 @@ tasks activate "<ref>"           # make available now (undefer/resume)
 tasks archive                    # sweep DONE/CANCELLED to archive.jsonl; --json → {roots, records, moved_ids}
 tasks archive --dry-run --json   # preview: ids that would move, blocked roots + open children, fingerprint
 tasks archive --fingerprint <fp> # sweep only if the preview still matches what you reviewed
+tasks snapshot --closed today --include history,capabilities --json  # views, undo labels and API flags in one read
 tasks history --json             # next undo/redo labels + store_revision, without moving anything
 tasks undo                       # revert the last mutation; --json → {action, label, store_revision}
 tasks undo --store-revision <rev> # …only if nothing was written since `history` reported <rev>

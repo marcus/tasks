@@ -5,6 +5,7 @@ import (
 	"github.com/marcus/tasks/internal/checklist"
 	"github.com/marcus/tasks/internal/ranks"
 	"maps"
+	"slices"
 
 	"github.com/marcus/tasks/internal/links"
 	"github.com/marcus/tasks/internal/record"
@@ -160,6 +161,43 @@ func (s *Snapshot) Roots() []Item {
 		}
 	}
 	return roots
+}
+
+// LiveTaskContext keeps the ancestors and complete subtree needed to
+// render one live task, including blockers and descendant counts. Retain the
+// full snapshot's revisions: sibling order outside this slice matters.
+// Use only for single-resource rendering, never for a list or a write.
+func (s *Snapshot) LiveTaskContext(id string) *Snapshot {
+	records := s.liveRecords
+	at := locateStableIndex(records, id)
+	if at < 0 {
+		return s
+	}
+	parent := records[at].String("parent")
+	var path []record.Record
+	// In checked DFS order each parent precedes its child.
+	for i := at - 1; i >= 0 && parent != ""; i-- {
+		if records[i].String("id") == parent {
+			path = append(path, records[i])
+			parent = records[i].String("parent")
+		}
+	}
+	if parent != "" {
+		return s
+	}
+	slices.Reverse(path)
+	path = append(path, records[at:subtreeEnd(records, at)]...)
+	return &Snapshot{liveRecords: path, items: buildItems(path, SourceLive), revisions: s.revisions}
+}
+
+// LiveItem returns a detached copy without cloning every other task.
+func (s *Snapshot) LiveItem(id string) (Item, bool) {
+	for i := range s.items {
+		if s.items[i].HasID && s.items[i].ID == id {
+			return cloneItem(s.items[i]), true
+		}
+	}
+	return Item{}, false
 }
 
 // CloneItem is a copy of item that shares no mutable member with it.

@@ -115,7 +115,14 @@ function journey() {
   assert.deepEqual(readFileSync(file('tasks.jsonl')), bytes);
   const updated = request(edit);
   assert.equal(updated.status, 200);
-  assert.ok(updated.modes.includes(2));
+  assert.deepEqual(updated.modes, [2]);
+  const snapshot = request({method:'GET', path:'/api/v1/snapshot?closed=today&include=history,capabilities'});
+  assert.equal(snapshot.status, 200);
+  assert.deepEqual(snapshot.modes, [1]);
+  assert.equal(snapshot.body.meta.store_revision, updated.body.meta.store_revision);
+  assert.deepEqual(snapshot.body.data.tasks[0], updated.body.data);
+  assert.deepEqual(snapshot.body.data.history, request({method:'GET', path:'/api/v1/history'}).body.data);
+  assert.deepEqual(snapshot.body.data.capabilities, request({method:'GET', path:'/api/v1/meta'}).body.data.capabilities);
   assert.equal(request(get).body.data.title, edit.body.title);
   assert.equal(request(edit).status, 412);
 

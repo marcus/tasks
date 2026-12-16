@@ -302,6 +302,8 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"  archive   x              sweep DONE/CANCELLED to archive.jsonl" + "\n" +
 	"                           (--json: {roots, records, moved_ids};" + "\n" +
 	"                           --dry-run previews it, blocked roots included)" + "\n" +
+	"  " + snapshotUsage + "\n" +
+	"                           read tasks, views and optional history as one JSON document\n" +
 	"  history                  peek the next undo/redo labels and store revision" + "\n" +
 	"  undo                     revert the last mutation (shared with the TUI)" + "\n" +
 	"  redo                     replay the last undone mutation" + "\n" +
@@ -421,6 +423,7 @@ var helpCommands = []helpCommand{
 	{name: "import preview", usage: importUsage, json: true, gate: true},
 	{name: "import apply", usage: importUsage, json: true, gate: true},
 	{name: "repair", aliases: []string{"fix"}, json: true, gate: true},
+	{name: "snapshot", usage: snapshotUsage, json: true, gate: true},
 	{name: "history", json: true, gate: true},
 	{name: "undo", json: true, gate: true},
 	{name: "redo", json: true, gate: true},

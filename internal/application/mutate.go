@@ -7,6 +7,19 @@ import (
 	"github.com/marcus/tasks/internal/store"
 )
 
+// PrepareUpdate resolves all fields against one checked snapshot, under the
+// same exclusive lock as the revision checks and the single undo step.
+func (a *Application) PrepareUpdate(prepare func(*store.Snapshot) (store.Changeset, error)) (Outcome, error) {
+	writer, ok := a.store().(interface {
+		ApplyPreparedChangeset(func(*store.Snapshot) (store.Changeset, error)) (store.MutationResult, error)
+	})
+	if !ok {
+		return unsupported("apply a task changeset"), nil
+	}
+	result, err := writer.ApplyPreparedChangeset(prepare)
+	return Outcome{MutationResult: result}, err
+}
+
 // Patch is one single-field command — the Go shape of lib/tasks/task_patch.rb.
 //
 // A single-field command keeps the field-owned expectation while sharing the

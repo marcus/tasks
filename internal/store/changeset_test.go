@@ -1,11 +1,13 @@
 package store
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/marcus/tasks/internal/atomic"
 	"github.com/marcus/tasks/internal/temporal"
 )
 
@@ -207,4 +209,55 @@ func mustDate(t *testing.T, iso string) temporal.Value {
 		t.Fatal(err)
 	}
 	return value
+}
+
+func TestLiveCommitVerifiesBeforeJournal(t *testing.T) {
+	for _, failure := range []string{"invalid proposal", "different valid install", "bad archive", "write failed after install"} {
+		t.Run(failure, func(t *testing.T) {
+			s, _ := writerFixture(t, patchFixture)
+			before := s.fileSnapshot()
+			stage := RollbackValidation
+			first := true
+			restore := atomic.SetWriteHook(func(path, text string) error {
+				if !first || path != s.org {
+					return atomic.WriteDirect(path, text)
+				}
+				first = false
+				switch failure {
+				case "different valid install":
+					return atomic.WriteDirect(path, strings.Replace(text, "New title", "Another title", 1))
+				case "bad archive":
+					if err := os.WriteFile(s.archive, []byte("broken"), 0600); err != nil {
+						return err
+					}
+				case "write failed after install":
+					if err := atomic.WriteDirect(path, text); err != nil {
+						return err
+					}
+					return errors.New("failed after install")
+				}
+				return atomic.WriteDirect(path, text)
+			})
+			defer restore()
+			var result MutationResult
+			if failure == "invalid proposal" {
+				// Atomic replacement installs the proposal exactly. Its invalid
+				// task state must still fail the full check.
+				records := freshRecords(s.org)
+				records[locateStableIndex(records, "aa000010")].SetString("state", "INVALID")
+				result = s.commit(before, records, "invalid", "")
+			} else {
+				if failure == "write failed after install" {
+					stage = RollbackWrite
+				}
+				result = applyChanges(t, s, "aa000010", Change{FieldTitle, TextValue("New title")})
+			}
+			if first || !result.RolledBack || result.RollbackStage != stage || result.OK() || result.ReadSnapshot != nil {
+				t.Fatalf("expected rollback at %s, got %+v", stage, result)
+			}
+			if readStore(t, s) != patchFixture || s.fileSnapshot().Archive != nil || s.PeekHistory().Undo != nil {
+				t.Fatal("failed write left files or history changed")
+			}
+		})
+	}
 }

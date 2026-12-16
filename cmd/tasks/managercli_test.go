@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -219,6 +220,27 @@ func TestManagerDocumentsMatchTheHTTPRoutes(t *testing.T) {
 		cli := strings.TrimSpace(runCLI(t, dir, pair.argv...).stdout)
 		if http := httpData(pair.path); cli != http {
 			t.Errorf("%v\n  cli:  %s\n  http: %s", pair.argv, cli, http)
+		}
+	}
+
+	cli := runCLI(t, dir, "snapshot", "--json", "--include", "history,capabilities", "--closed", "today")
+	if cli.status != 0 {
+		t.Fatal(cli.stderr)
+	}
+	doc := decodeObject(t, cli.stdout)
+	data := doc["data"].(map[string]any)
+	http := decodeObject(t, httpData("/api/v1/snapshot?closed=today&include=history,capabilities"))
+	for _, key := range []string{"history", "capabilities", "views", "tasks", "sections", "projects"} {
+		if !reflect.DeepEqual(data[key], http[key]) {
+			t.Errorf("CLI and HTTP disagree on %s", key)
+		}
+	}
+	if data["history"].(map[string]any)["store_revision"] != doc["meta"].(map[string]any)["store_revision"] {
+		t.Fatal("CLI history has the wrong revision")
+	}
+	for _, args := range [][]string{{"--include", "unknown"}, {"--closed", "invalid"}, {"--include", "history", "--include", "capabilities"}} {
+		if runCLI(t, dir, append([]string{"snapshot"}, args...)...).status == 0 {
+			t.Errorf("accepted invalid flags %v", args)
 		}
 	}
 }

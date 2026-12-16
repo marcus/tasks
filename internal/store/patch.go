@@ -337,6 +337,7 @@ func ordinaryTags(tags []string) []string {
 // stamps, the clock a temporal roll resolves candidates against, and the
 // delegation stamp a rolled marker records.
 type patchContext struct {
+	capture  *checkedCapture // available to changesets that mint follow-up IDs
 	today    temporal.Date
 	temporal temporal.Context
 	stamp    string

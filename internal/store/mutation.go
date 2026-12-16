@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"unicode/utf8"
 
 	"github.com/marcus/tasks/internal/atomic"
 	"github.com/marcus/tasks/internal/check"
@@ -270,6 +271,41 @@ func (s *Store) writeRecordsUnstamped(path string, records []record.Record) erro
 	return atomic.Write(path, text)
 }
 
+// stampInPlaceEdits is the common changeset case: the original passed
+// validation (unique task IDs), and changes neither reorder records nor
+// edit their stamps. Check those assumptions before touching any record.
+// Otherwise the general id-based algorithm owns the whole plan.
+func (s *Store) stampInPlaceEdits(original, proposed []record.Record) bool {
+	if len(original) != len(proposed) {
+		return false
+	}
+	var changed []int
+	for i, previous := range original {
+		next := proposed[i]
+		if sameFields(previous, next) {
+			continue
+		}
+		if previous.String("type") != "task" || next.String("type") != "task" || previous.String("id") != next.String("id") {
+			return false
+		}
+		old, had := previous.Get("updated")
+		value, has := next.Get("updated")
+		if had != has || !bytes.Equal(old, value) {
+			return false
+		}
+		if stampSemantics(previous) != stampSemantics(next) {
+			changed = append(changed, i)
+		}
+	}
+	if len(changed) > 0 {
+		stamp := FormatStamp(s.now(), s.options.Device)
+		for _, i := range changed {
+			proposed[i].SetString("updated", stamp)
+		}
+	}
+	return true
+}
+
 // stampChangedTasks gives every task whose semantics differ from the file's
 // copy ONE shared `updated` stamp, and gives every task whose semantics did not
 // change back exactly the stamp it already had.
@@ -278,7 +314,7 @@ func (s *Store) writeRecordsUnstamped(path string, records []record.Record) erro
 // would claim a write that did not happen; dropping the stamp from a record
 // that had one would lose the merge tiebreaker.
 func (s *Store) stampChangedTasks(original, proposed []record.Record) {
-	originalByID := map[string]record.Record{}
+	originalByID := make(map[string]record.Record, len(original))
 	for _, parsed := range original {
 		if id := parsed.String("id"); id != "" {
 			if _, seen := originalByID[id]; !seen {
@@ -413,12 +449,8 @@ func (s *Store) unsupportedSchemaRefusal() *MutationResult {
 }
 
 // commit is the tail every mutation shares once it has a proposed record set:
-// write, validate, roll back on failure, journal, and re-read.
-//
-// It is one function because the ORDER is the contract. The post-write check
-// runs before the journal entry, so a rolled-back write leaves no history step
-// pointing at bytes that never survived; the journal runs before the re-read,
-// so the snapshot a caller renders is the one the history recorded.
+// install, verify and validate before journaling. The response comes from
+// that exact validated parse, never a later read.
 func (s *Store) commit(before journal.Snapshot, records []record.Record, label, coalesceKey string) MutationResult {
 	return s.commitRepair(before, records, label, coalesceKey, false)
 }
@@ -428,7 +460,14 @@ func (s *Store) commit(before journal.Snapshot, records []record.Record, label, 
 // ordinary edit.
 func (s *Store) commitRepair(before journal.Snapshot, records []record.Record, label, coalesceKey string,
 	repair bool) MutationResult {
+	var original []record.Record
+	if before.Org != nil {
+		original = parsedRecords(s.org, snapshotBytes(before.Org))
+	}
+	return s.commitLive(before, readSource{records: original}, records, label, coalesceKey, repair)
+}
 
+func (s *Store) commitLive(before journal.Snapshot, live readSource, records []record.Record, label, coalesceKey string, repair bool) MutationResult {
 	s.clearRollback()
 	// Refuse a conflicting field edit, cascade or placement before installing
 	// bytes. The usual independent post-write check still protects the file.
@@ -439,11 +478,22 @@ func (s *Store) commitRepair(before journal.Snapshot, records []record.Record, l
 	// that would change it, or complete a task that repeats by it, is refused
 	// here, once, for every mutation that reaches the store.
 	if before.Org != nil {
-		if issue := check.NewerValueProblem(parsedRecords(s.org, []byte(*before.Org)), records); issue != nil {
+		if issue := check.NewerValueProblem(live.records, records); issue != nil {
 			return MutationResult{Status: MutationInvalid, Errors: []string{issue.Message}}
 		}
 	}
-	if err := s.writeRecords(s.org, records); err != nil {
+	prior := live.cached
+	if prior == nil || !s.stampInPlaceEdits(live.records, records) {
+		s.stampChangedTasks(live.records, records)
+	}
+	if prior == nil {
+		prior = latestParse(s.org)
+	}
+	text, err := dumpReusing(records, prior)
+	if err == nil {
+		err = atomic.Write(s.org, text)
+	}
+	if err != nil {
 		// The write itself raised. Validation never ran, so the rollback is
 		// staged `write` and the diagnostic must not send the user to `check`.
 		s.recordRollback(err.Error(), RollbackWrite)
@@ -453,7 +503,8 @@ func (s *Store) commitRepair(before journal.Snapshot, records []record.Record, l
 			RolledBack: true, RollbackStage: RollbackWrite,
 		}
 	}
-	if reason := s.postWriteFailure(); reason != "" {
+	snapshot, revision, reason := s.verifyLive(text, before.Archive, prior)
+	if reason != "" {
 		s.recordRollback(reason, RollbackValidation)
 		_ = s.restore(before)
 		return MutationResult{
@@ -461,12 +512,58 @@ func (s *Store) commitRepair(before journal.Snapshot, records []record.Record, l
 			RolledBack: true, RollbackStage: RollbackValidation,
 		}
 	}
-	after := s.fileSnapshot()
+	after := journal.Snapshot{Org: &text, Archive: before.Archive}
 	s.journal().Record(label, before, after, coalesceKey, repair)
-	snapshot, revision := s.readAfterWrite()
 	return MutationResult{
 		Status: MutationOK, ReadSnapshot: snapshot, StoreRevision: revision,
 	}
+}
+
+// verifyLive runs after atomic replacement and before the journal. Equality
+// proves installation only. Even a byte-for-byte match must pass the full
+// check with this writer's modes. Never accept an older cached verdict here.
+func (s *Store) verifyLive(text string, archiveBefore *string, prior *parseCacheEntry) (*Snapshot, string, string) {
+	raw := snapshotBytes(&text)
+	file, err := os.Open(s.org)
+	if err != nil {
+		return nil, "", err.Error()
+	}
+	installed, err := readMatching(file, raw)
+	file.Close()
+	if err != nil {
+		return nil, "", err.Error()
+	}
+	if !bytes.Equal(installed, raw) {
+		return nil, "", "installed file differs from proposed bytes"
+	}
+	if !utf8.Valid(raw) {
+		return nil, "", "file is not valid UTF-8"
+	}
+	options := s.checkOptions()
+	parsed, inherited := parseAfterSharing(raw, prior, true)
+	verdict := check.CheckParsedWith(parsed, options)
+	if !verdict.OK() {
+		return nil, "", verdict.Errors[0].Message
+	}
+	// This commit only writes live. A checked archive hit still compares
+	// every byte, and absence is distinct from an empty file.
+	archive, err := captureSharedSource(s.archive, true, true, options)
+	if err != nil {
+		return nil, "", err.Error()
+	}
+	if !archive.check.OK() {
+		return nil, "", archive.check.Errors[0].Message
+	}
+	if !sameContent(archive.raw, snapshotBytes(archiveBefore)) {
+		return nil, "", "archive changed during live write"
+	}
+	entry := storeParse(s.org, raw, parsed.Records, verdict, options, prior, inherited)
+	live := readSource{raw: entry.raw, records: entry.records, cached: entry}
+	snapshot, err := buildReadSnapshot(live, emptyReadSource(false), false)
+	if err != nil {
+		return nil, "", err.Error()
+	}
+	return snapshot, StoreRevisionForContents(raw, archive.raw), ""
 }
 
 // planRefusal is what a commit refuses before it installs any bytes: records

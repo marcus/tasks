@@ -251,11 +251,28 @@ paths:
         stdio. Refresh date-sensitive views when the clock advances even on
         304. Use meta.store_revision for write guards and to pair the result
         with a separate GET /history. Retry the pair if the revisions differ.
+
+        Pass include=history,capabilities to refresh in one call. Both task
+        files and the journal plans are read under one shared lock. History
+        uses the same store revision as the snapshot. Capabilities match the
+        flags in GET /meta. Unrequested members are omitted. Neither include
+        nor the journal cursor changes meta_etag.
       parameters:
         - name: archive
           in: query
           description: Include both archive arrays, empty if the archive is absent.
           schema: { type: boolean, default: false }
+        - name: include
+          in: query
+          description: Request history, capabilities or both in a single comma-separated list.
+          style: form
+          explode: false
+          schema:
+            type: array
+            minItems: 1
+            uniqueItems: true
+            items: { type: string, enum: [history, capabilities] }
+          example: [history, capabilities]
         - name: closed
           in: query
           description: |
@@ -4439,19 +4456,7 @@ paths:
                 type: object
                 required: [data, meta]
                 properties:
-                  data:
-                    type: object
-                    required: [undo, redo, store_revision]
-                    properties:
-                      undo:
-                        type: [string, "null"]
-                        description: Label of the step a subsequent undo would revert.
-                      redo:
-                        type: [string, "null"]
-                        description: Label of the step a subsequent redo would reapply.
-                      store_revision:
-                        type: string
-                        description: The revision undo/redo must be conditioned on.
+                  data: { $ref: "#/components/schemas/HistoryPeek" }
                   meta: { $ref: "#/components/schemas/ResponseMeta" }
               examples:
                 default:
@@ -7091,6 +7096,20 @@ components:
             detached: { type: integer, minimum: 0 }
             filled: { type: integer, minimum: 0 }
 
+    HistoryPeek:
+      type: object
+      required: [undo, redo, store_revision]
+      properties:
+        undo:
+          type: [string, "null"]
+          description: Label of the step a subsequent undo would revert.
+        redo:
+          type: [string, "null"]
+          description: Label of the step a subsequent redo would reapply.
+        store_revision:
+          type: string
+          description: The revision undo/redo must be conditioned on.
+
     LibrarySnapshot:
       type: object
       additionalProperties: false
@@ -7099,6 +7118,12 @@ components:
         archive: [archive_sections]
         archive_sections: [archive]
       properties:
+        history:
+          description: Returned for include=history. Its store_revision equals meta.store_revision.
+          $ref: "#/components/schemas/HistoryPeek"
+        capabilities:
+          description: Returned for include=capabilities. The same flags as GET /meta.
+          $ref: "#/components/schemas/Meta/properties/capabilities"
         today: { $ref: "#/components/schemas/IsoDateOnly" }
         timezone: { type: string }
         time_format: { type: integer, enum: [12, 24] }

@@ -97,3 +97,15 @@ func (m *ReadModel) ViewTasks(name string) ([]store.Item, error) {
 // its change signal, and a model kept until the next tick would then stay stale
 // forever.
 func (m *ReadModel) Stale() bool { return statKeyOf(m.path) != m.stat }
+
+// ReadWithHistory obtains both file and journal views under one lock.
+// A store without that operation cannot synthesize it with separate reads.
+func (a *Application) ReadWithHistory() (store.CheckedRead, store.HistoryPeek, error) {
+	reader, ok := a.store().(interface {
+		CheckedReadWithHistory() (store.CheckedRead, store.HistoryPeek, error)
+	})
+	if !ok {
+		return store.CheckedRead{Status: store.StatusUnavailable}, store.HistoryPeek{}, nil
+	}
+	return reader.CheckedReadWithHistory()
+}

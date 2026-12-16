@@ -1,6 +1,7 @@
 package api
 
 import (
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -192,4 +193,81 @@ func TestSnapshotWithoutClosedWork(t *testing.T) {
 	}
 	bad := h.get("/api/v1/snapshot?closed=recent")
 	assertStatus(t, bad, 422)
+}
+
+func TestSnapshotIncludesSameHistoryAndCapabilities(t *testing.T) {
+	h := newHarness(t)
+	h.patchPriority(fixEval, "C")
+	const path = "/api/v1/snapshot?closed=today&archive=true"
+	original := h.get(path)
+	want := original.data()
+	if _, present := want["history"]; present {
+		t.Fatal("history must be opt-in")
+	}
+	if _, present := want["capabilities"]; present {
+		t.Fatal("capabilities must be opt-in")
+	}
+	want["history"] = h.get("/api/v1/history").data()
+	want["capabilities"] = h.get("/api/v1/meta").dig("data", "capabilities")
+	for _, selection := range []string{"history,capabilities", "capabilities%2Chistory"} {
+		got := h.get(path + "&include=" + selection)
+		assertStatus(t, got, 200)
+		if !reflect.DeepEqual(got.Decoded, original.Decoded) || got.dig("data", "history", "store_revision") != got.dig("meta", "store_revision") {
+			t.Fatal("combined snapshot differs from three separate reads")
+		}
+	}
+	for _, selection := range []string{"history", "capabilities"} {
+		got := h.get(path + "&include=" + selection)
+		assertStatus(t, got, 200)
+		if !reflect.DeepEqual(got.data()[selection], want[selection]) || len(got.data()) != len(want)-1 {
+			t.Fatal("wrong included fields")
+		}
+	}
+	for _, selection := range []string{"", "history,history", "capabilities,", "future"} {
+		assertError(t, h.get(path+"&include="+selection), 422, "validation_failed")
+	}
+	assertError(t, h.get(path+"&include=history&include=capabilities"), 400, "malformed_request")
+}
+
+func TestPatchUsesLockedCaptureForValidationAndResponse(t *testing.T) {
+	h := newHarness(t)
+	id := fixPR
+	tag := h.etagOf(id)
+	h.server.options.Read = func() (CheckedRead, error) { t.Fatal("unexpected unlocked read"); return CheckedRead{}, nil }
+	h.server.options.Ready = h.server.options.Read
+	patch := func() answer {
+		return h.json("PATCH", "/api/v1/tasks/"+id, `{"title":"New title"}`, h.withIfMatch(tag))
+	}
+	got := patch()
+	assertStatus(t, got, 200)
+	stale := patch()
+	assertError(t, stale, 412, "stale_revision")
+	if stale.etag() != got.etag() || !reflect.DeepEqual(stale.dig("error", "details", "current"), got.data()) {
+		t.Fatal("stale refusal lost the committed resource")
+	}
+	if err := os.WriteFile(h.archive, []byte("broken"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	before := string(h.storeBytes())
+	assertError(t, h.json("PATCH", "/api/v1/tasks/"+id, `{"title":""}`, h.withIfMatch(tag)), 503, "store_invalid")
+	if string(h.storeBytes()) != before {
+		t.Fatal("bad archive allowed a write")
+	}
+}
+
+// A single-task response uses its ancestor path and subtree, but revisions
+// must still include siblings outside that slice. Compare with a full GET.
+func TestWriteTaskContextMatchesFullRead(t *testing.T) {
+	h := newHarness(t)
+	for _, id := range []string{fixPR, fixChild, fixGrand} {
+		path := "/api/v1/tasks/" + id
+		for range 2 {
+			got := h.json("PATCH", path, `{"title":"Updated","deferred":true}`, h.withIfMatch(h.etagOf(id)))
+			assertStatus(t, got, 200)
+			full := h.get(path)
+			if got.etag() != full.etag() || got.dig("meta", "store_revision") != full.dig("meta", "store_revision") || !reflect.DeepEqual(got.data(), full.data()) {
+				t.Fatalf("%s response differs from full read", id)
+			}
+		}
+	}
 }

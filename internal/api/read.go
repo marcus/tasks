@@ -167,6 +167,12 @@ func (s *Server) metaDocument(modes []string) []byte {
 	w.Key("doc_link_patterns")
 	w.Strings(s.options.App.DocLinkPatterns())
 	w.Key("capabilities")
+	writeCapabilities(w)
+	w.EndObject()
+	return w.Bytes()
+}
+
+func writeCapabilities(w *jsonout.Writer) {
 	w.BeginObject()
 	// Capabilities advertise what THIS server routes, and every flag here is
 	// dispatched; TestAdvertisedCapabilitiesAreReallyRouted holds each one to
@@ -175,8 +181,6 @@ func (s *Server) metaDocument(modes []string) []byte {
 		w.KeyBool(capability, true)
 	}
 	w.EndObject()
-	w.EndObject()
-	return w.Bytes()
 }
 
 // metaCapabilities are the feature flags /meta publishes, in document order. A
@@ -519,11 +523,10 @@ func (s *Server) getTask(request *http.Request, id string) (response, error) {
 // findInSource is the exact-source lookup a resource read needs: live and
 // archive are different resources that may legitimately share an id.
 func findInSource(queries *taskquery.Queries, id string, source store.Source) (store.Item, bool) {
-	items := queries.LiveItems()
-	if source == store.SourceArchive {
-		items = queries.ArchiveItems()
+	if source == store.SourceLive {
+		return queries.Snapshot().LiveItem(id)
 	}
-	for _, item := range items {
+	for _, item := range queries.ArchiveItems() {
 		if item.HasID && item.ID == id {
 			return item, true
 		}

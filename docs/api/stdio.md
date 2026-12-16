@@ -31,6 +31,12 @@ Path discovery is never exposed to network clients.
 - Supply an uppercase HTTP `method` and root-relative `path`, including any
   percent-encoded query string. Send a JSON object in `body` for mutations
   that take one. Omit it entirely for operations that accept no body.
+- For one coherent refresh, send
+  `{"method":"GET","path":"/api/v1/snapshot?closed=today&include=history,capabilities"}`.
+  A 200 response adds `body.data.history` (the `/history` data object) and
+  `body.data.capabilities` (the `/meta` flags). The history revision equals
+  `body.meta.store_revision`. Engines that reject `include` with 422 can use
+  separate snapshot, history and meta requests. Retry if the revisions differ.
 - When present, `etag` is the opaque token without HTTP quotes. Pass a task's
   revision back as `if_match` for a guarded write. On status 412, keep the
   draft and compare it with `body.error.details.current` before trying again.

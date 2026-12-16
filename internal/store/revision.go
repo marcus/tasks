@@ -162,7 +162,7 @@ func taskRevisionsKeyed(records []record.Record, subtree func(start, end int) []
 		return revisions, nil, err
 	}
 	siblings := siblingIDsByParent(records)
-	revisions := map[string]string{}
+	revisions := make(map[string]string, len(records))
 	memo := make(map[string]string, len(records))
 	for index, parsed := range records {
 		if stringField(parsed, "type") != "task" {

@@ -119,7 +119,7 @@ func checkParsed(parsed record.Result, version int, options Options) Result {
 	warnings := make([]Entry, 0)
 
 	checkMeta(parsed.Records, &errors, version)
-	duplicates := &duplicateIndex{lines: make(map[string][]int, len(parsed.Records))}
+	duplicates := &duplicateIndex{first: make(map[string]int, len(parsed.Records)), order: make([]string, 0, len(parsed.Records))}
 	validate(parsed.Records, &errors, &warnings, duplicates, options)
 	if issue := FlowProblem(parsed.Records); issue != nil {
 		errors = append(errors, *issue)
@@ -128,6 +128,9 @@ func checkParsed(parsed record.Result, version int, options Options) Result {
 		errors = append(errors, *issue)
 	}
 	for _, id := range duplicates.order {
+		if len(duplicates.lines) == 0 {
+			break
+		}
 		lines := duplicates.lines[id]
 		if len(lines) < 2 {
 			continue
@@ -144,13 +147,24 @@ func checkParsed(parsed record.Result, version int, options Options) Result {
 // walks its Hash in insertion order when it emits these diagnostics, and Go map
 // iteration would reorder two ids duplicated on the same line.
 type duplicateIndex struct {
+	first map[string]int
 	lines map[string][]int
 	order []string
 }
 
 func (d *duplicateIndex) add(id string, line int) {
-	if _, seen := d.lines[id]; !seen {
+	// Clean files need only the first line, with no per-record allocation.
+	first, seen := d.first[id]
+	if !seen {
+		d.first[id] = line
 		d.order = append(d.order, id)
+		return
+	}
+	if d.lines == nil {
+		d.lines = map[string][]int{}
+	}
+	if d.lines[id] == nil {
+		d.lines[id] = []int{first}
 	}
 	d.lines[id] = append(d.lines[id], line)
 }

@@ -58,18 +58,14 @@ type Options struct {
 	// App is the shared facade every rule about tasks goes through.
 	App *application.Application
 
-	// Read is the coherent checked read every store-backed GET uses. See
-	// seams.go for why it is not a method on App yet.
+	// Read supplies checked file views. Snapshots with journal labels use
+	// App.ReadWithHistory to capture both in one operation.
 	Read Reader
 
 	// Ready is Read without the read model: the same locked, checked capture
 	// and the same verdict, for a caller that only needs to know the store
 	// may be written. Nil falls back to Read.
 	Ready Reader
-
-	// Changesets applies an atomic multi-field PATCH. A nil value makes PATCH
-	// refuse with 501 rather than silently degrade to a single-field write.
-	Changesets func() Changesets
 
 	// TemporalContext is the clock and zone every request reads.
 	TemporalContext func() temporal.Context

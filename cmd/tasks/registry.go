@@ -74,7 +74,7 @@ var canonicalCommands = map[string]bool{
 	"project show": true,
 	"projects":     true, "propose": true, "quadrants": true, "recur": true,
 	"redo": true, "reject": true, "release": true, "repair": true, "restore": true,
-	"retitle": true, "schedule": true, "show": true, "someday": true,
+	"retitle": true, "schedule": true, "show": true, "snapshot": true, "someday": true,
 	"state": true, "tag": true, "undate": true, "undelegate": true,
 	"undo": true, "unreject": true, "version": true, "workref": true,
 }
@@ -104,7 +104,7 @@ var aliasTokens = map[string]string{
 	"reject": "reject", "release": "release", "rename": "retitle",
 	"repair": "repair", "restore": "restore", "repeat": "recur", "reschedule": "due",
 	"resume": "activate", "retitle": "retitle", "s": "show",
-	"schedule": "schedule", "show": "show", "snooze": "defer",
+	"schedule": "schedule", "show": "show", "snapshot": "snapshot", "snooze": "defer",
 	"someday": "someday", "state": "state", "tag": "tag",
 	"undate": "undate", "undefer": "activate", "undelegate": "undelegate",
 	"undo": "undo", "unreject": "unreject", "urls": "links", "version": "version", "work-ref": "workref",

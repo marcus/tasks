@@ -106,7 +106,13 @@ func (s *Store) finishFlow(rows *[]record.Record, index int, context patchContex
 			open[ref.StepID]++
 		}
 	}
-	taken := append(idsOf(records), s.archivedIDs()...)
+	var archived []string
+	if context.capture != nil {
+		archived = idsOf(context.capture.archive.records)
+	} else {
+		archived = s.archivedIDs()
+	}
+	taken := append(idsOf(records), archived...)
 	var spawned []record.Record
 	closed.summary.Action = "followups"
 	for _, edge := range steps[graph.CurrentID].Next {

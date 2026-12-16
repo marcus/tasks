@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/marcus/tasks/internal/journal"
 	"github.com/marcus/tasks/internal/record"
 	"github.com/marcus/tasks/internal/temporal"
 )
@@ -265,43 +266,74 @@ func changesetRevisionError(current, expected string, ordered []Change) Mutation
 	return ""
 }
 
-// ApplyChangeset applies an atomic multi-field semantic change.
-//
-// Every field is applied to a DETACHED copy of the records first, so an invalid
-// later field cannot leak a partial in-memory mutation into a file write or a
-// journal step. The transaction is otherwise the one every other mutation runs
-// in: lock, schema gate, preflight, precondition, apply, write, post-write
-// validation, rollback, one journal step, re-read.
+// ApplyChangeset validates the supplied fields before consulting the files.
 func (s *Store) ApplyChangeset(changeset Changeset) MutationResult {
+	ordered, problems := changesetFields(changeset)
+	if len(problems) > 0 {
+		return MutationResult{Status: MutationInvalid, Errors: problems}
+	}
+	result, _ := s.applyChangeset(changeset, ordered, nil)
+	return result
+}
+
+func changesetFields(changeset Changeset) ([]Change, []string) {
 	ordered := orderedChanges(changeset.Changes)
 	for index := range ordered {
 		ordered[index].Field = normalizeChangesetField(ordered[index].Field)
 	}
 	ordered = orderedChanges(ordered)
-	if problems := validateChangeset(changeset, ordered); len(problems) > 0 {
-		return MutationResult{Status: MutationInvalid, Errors: problems}
-	}
+	return ordered, validateChangeset(changeset, ordered)
+}
 
+// ApplyPreparedChangeset resolves inputs that depend on the current task
+// inside the exclusive transaction. The callback runs only on a clean pair,
+// must not reenter the store, and may refuse without writing.
+func (s *Store) ApplyPreparedChangeset(prepare func(*Snapshot) (Changeset, error)) (MutationResult, error) {
+	return s.applyChangeset(Changeset{}, nil, prepare)
+}
+
+func (s *Store) applyChangeset(changeset Changeset, ordered []Change, prepare func(*Snapshot) (Changeset, error)) (MutationResult, error) {
 	var result MutationResult
+	var refusal error
 	err := s.withLock(func() error {
-		before := s.fileSnapshot()
-		if refusal := s.unsupportedSchemaRefusal(); refusal != nil {
-			result = *refusal
-			return nil
+		capture, err := s.captureChecked()
+		if err != nil {
+			return err
 		}
-		// A strict-revision changeset never repairs: a precondition built over
-		// malformed bytes is not a precondition.
-		preflight := s.checkFile(s.org)
-		if !preflight.OK() {
-			messages := []string{}
-			for _, entry := range preflight.Errors {
-				messages = append(messages, entry.Message)
+		if !capture.read.OK() {
+			result.Status = MutationStoreInvalid
+			if capture.read.Status == StatusUnsupportedSchema {
+				result.Status = MutationUnsupportedSchema
 			}
-			result = MutationResult{Status: MutationStoreInvalid, Errors: messages}
+			for _, entry := range capture.read.Errors {
+				message := entry.Message
+				if entry.Source == SourceArchive {
+					message = "archive: " + message
+				}
+				result.Errors = append(result.Errors, message)
+			}
 			return nil
 		}
-
-		records := freshRecords(s.org)
+		if prepare != nil {
+			changeset, refusal = prepare(capture.read.Snapshot)
+			if refusal != nil {
+				return nil
+			}
+			var problems []string
+			ordered, problems = changesetFields(changeset)
+			if len(problems) > 0 {
+				result = MutationResult{Status: MutationInvalid, Errors: problems}
+				return nil
+			}
+		}
+		before := journal.Snapshot{Org: sourceText(capture.live), Archive: sourceText(capture.archive)}
+		records := capture.live.records
+		defer func() {
+			if result.Status == MutationStale {
+				result.ReadSnapshot = capture.read.Snapshot
+				result.StoreRevision = capture.read.StoreRevision
+			}
+		}()
 		index := locateStableIndex(records, changeset.ID)
 		if index < 0 {
 			result = MutationResult{Status: MutationNotFound}
@@ -354,7 +386,7 @@ func (s *Store) ApplyChangeset(changeset Changeset) MutationResult {
 			}
 		}
 
-		original, err := dumpReusing(records, latestParse(s.org))
+		original, err := dumpReusing(records, capture.live.cached)
 		if err != nil {
 			result = MutationResult{Status: MutationInvalid, Errors: []string{err.Error()}}
 			return nil
@@ -365,6 +397,7 @@ func (s *Store) ApplyChangeset(changeset Changeset) MutationResult {
 			return nil
 		}
 		context.placementTargets = targets
+		context.capture = &capture
 		for _, change := range ordered {
 			if change.Field == FieldRecurAnchor {
 				context.changesRecurAnchor = true
@@ -428,13 +461,18 @@ func (s *Store) ApplyChangeset(changeset Changeset) MutationResult {
 			}
 		}
 
-		proposed, err := dumpReusing(working, latestParse(s.org))
+		proposed, err := dumpReusing(working, capture.live.cached)
 		if err != nil {
 			result = MutationResult{Status: MutationInvalid, Errors: []string{err.Error()}}
 			return nil
 		}
 		if proposed == original {
-			snapshot, revision := s.readAfterWrite()
+			// Like a committed edit, an idempotent changeset returns live only.
+			snapshot, err := buildReadSnapshot(capture.live, emptyReadSource(false), false)
+			if err != nil {
+				return err
+			}
+			revision := capture.read.StoreRevision
 			result = MutationResult{
 				Status: MutationNoChange, ReadSnapshot: snapshot, StoreRevision: revision,
 				Summary: summary,
@@ -446,7 +484,7 @@ func (s *Store) ApplyChangeset(changeset Changeset) MutationResult {
 		if label == "" {
 			label = changesetLabel(ordered, records[index].String("title"))
 		}
-		result = s.commit(before, working, label, changeset.CoalesceKey)
+		result = s.commitLive(before, capture.live, working, label, changeset.CoalesceKey, false)
 		if result.Status == MutationOK {
 			result.TouchedIDs = touched
 			result.Summary = summary
@@ -454,9 +492,17 @@ func (s *Store) ApplyChangeset(changeset Changeset) MutationResult {
 		return nil
 	})
 	if err != nil {
-		return mutationUnavailable(err)
+		return mutationUnavailable(err), nil
 	}
-	return result
+	return result, refusal
+}
+
+func sourceText(source readSource) *string {
+	if source.raw == nil {
+		return nil
+	}
+	text := string(source.raw)
+	return &text
 }
 
 // changesetLabel is `changeset_history_label`: the fields, in applied order.

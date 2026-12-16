@@ -38,7 +38,7 @@ func validateCreateBody(body *jsonObject, expand linkExpander) error {
 }
 
 // validatePatchBody is App#validate_patch_body!.
-func validatePatchBody(body *jsonObject, queries *taskquery.Queries, current store.Item,
+func validatePatchBody(body *jsonObject, current store.Item,
 	expand linkExpander) error {
 	if err := validateCommonBody(body, false, expand); err != nil {
 		return err
@@ -341,8 +341,7 @@ func normalizeLead(body *jsonObject, allowOff bool) (string, error) {
 
 // patchChanges is App#normalize_patch_changes: the request body mapped onto the
 // store's typed changeset.
-func (s *Server) patchChanges(body *jsonObject, queries *taskquery.Queries,
-	current store.Item) ([]store.Change, error) {
+func (s *Server) patchChanges(body *jsonObject, current store.Item) ([]store.Change, error) {
 	changes := []store.Change{}
 	context := s.options.TemporalContext()
 
@@ -425,7 +424,7 @@ func (s *Server) patchChanges(body *jsonObject, queries *taskquery.Queries,
 		if !body.has(field) && !body.has(field+"_time") {
 			continue
 		}
-		value, err := s.temporalPatchValue(body, field, queries, current, context)
+		value, err := s.temporalPatchValue(body, field, current, context)
 		if err != nil {
 			return nil, err
 		}
@@ -570,7 +569,7 @@ func normalizeBody(body *jsonObject, key string) string {
 // The interesting case is the third: moving ONLY the date keeps the stored time
 // metadata, which can land the preserved wall time in a DST gap. That is a
 // client-input problem — a 422 — and never a server error.
-func (s *Server) temporalPatchValue(body *jsonObject, field string, queries *taskquery.Queries,
+func (s *Server) temporalPatchValue(body *jsonObject, field string,
 	current store.Item, context temporal.Context) (store.PatchValue, error) {
 	timeKey := field + "_time"
 	dateKey := body.has(field)
@@ -603,10 +602,7 @@ func (s *Server) temporalPatchValue(body *jsonObject, field string, queries *tas
 		return s.temporalInput(body, field, date, context)
 	}
 
-	existing, hasExisting := queries.ScheduledValue(current)
-	if field == "deadline" {
-		existing, hasExisting = queries.DeadlineValue(current)
-	}
+	existing, hasExisting := taskquery.TemporalValue(current, field)
 	if !hasExisting {
 		value, _ := temporal.NewValue(date, "", "", 0, false)
 		return store.TemporalValue(value), nil

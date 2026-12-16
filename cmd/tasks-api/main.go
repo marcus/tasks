@@ -20,13 +20,13 @@ import (
 	"time"
 
 	"github.com/marcus/tasks/internal/api"
-	"github.com/marcus/tasks/internal/application"
+
 	"github.com/marcus/tasks/internal/buildinfo"
 	"github.com/marcus/tasks/internal/config"
 	"github.com/marcus/tasks/internal/determinism"
 	"github.com/marcus/tasks/internal/journal"
 	"github.com/marcus/tasks/internal/store"
-	"github.com/marcus/tasks/internal/taskquery"
+
 	"github.com/marcus/tasks/internal/temporal"
 	"github.com/marcus/tasks/internal/updatestamp"
 )
@@ -163,10 +163,8 @@ func serveUntil(listener net.Listener, handler http.Handler, stop <-chan os.Sign
 	}
 }
 
-// buildServer wires the shared application facade, the checked reader, and the
-// changeset seam onto one store pair.
-//
-// Every one of the three builds a FRESH store per call. That is the whole of
+// buildServer wires the shared application facade and the checked reader
+// onto one store pair. Both build a fresh store per call. That is the whole of
 // this surface's concurrency design: two simultaneous requests never share a
 // store value, and the coordination that does matter — the file lock, the
 // post-write validation, the revision precondition — lives inside the store
@@ -201,44 +199,16 @@ func buildServer(paths config.Paths, env determinism.Env, port int, log io.Write
 		}
 		return built
 	}
-	queryOptions := []taskquery.Option{
-		taskquery.WithLinkConfig(paths.Links, paths.LinkSystems),
-		taskquery.WithDocLinkPatterns(paths.DocLinkPatterns),
-		taskquery.WithUrgentDays(paths.UrgentDays),
-	}
-
-	app, err := application.New(application.Options{
-		Factory:          func() application.Store { return newStore() },
-		TemporalContext:  temporalContext,
-		HostContext:      paths.HostContext,
-		QueryOptions:     queryOptions,
-		LinkShorthands:   paths.Links,
-		LinkSystems:      paths.LinkSystems,
-		DocLinkPatterns:  paths.DocLinkPatterns,
-		DelegationAgents: paths.DelegationAgents,
-	})
+	options, err := api.LibraryOptions(paths, newStore, temporalContext)
 	if err != nil {
 		return nil, err
 	}
-
-	server, err := api.New(api.Options{
-		App:             app,
-		Read:            api.NewStoreReader(newStore, temporalContext, queryOptions...),
-		Ready:           api.NewStoreReadiness(newStore),
-		Changesets:      func() api.Changesets { return newStore() },
-		TemporalContext: temporalContext,
-		QueryOptions:    queryOptions,
-		Port:            port,
-		MaxDepth:        paths.MaxDepth,
-		Timezone:        paths.Timezone,
-		TimeFormat:      paths.TimeFormat,
-		DateOrder:       paths.DateOrder,
-		Logger:          log,
-	})
+	options.Port, options.Logger = port, log
+	server, err := api.New(options)
 	if err != nil {
 		return nil, err
 	}
-	return &engine{Server: server, app: app}, nil
+	return &engine{Server: server, app: options.App}, nil
 }
 
 // printPaths is a local startup probe. Paths must never enter HTTP responses.

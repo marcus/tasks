@@ -46,6 +46,11 @@ func TestDaymarkPrivateLibrary(t *testing.T) {
 			Data struct {
 				ID, Title, Timezone string
 				MetaTag             string `json:"meta_etag"`
+				History             struct {
+					Undo     string
+					Revision string `json:"store_revision"`
+				}
+				Capabilities map[string]bool
 			}
 			Meta struct {
 				Revision string `json:"store_revision"`
@@ -77,6 +82,11 @@ func TestDaymarkPrivateLibrary(t *testing.T) {
 	}
 	edit := fmt.Sprintf(`{"method":"PATCH","path":"/api/v1/tasks/%s","if_match":%q,"body":{"priority":"A"}}`, id, created.ETag)
 	update := call("UTC", edit, 200)
+	bundle := call("UTC", `{"method":"GET","path":"/api/v1/snapshot?closed=today&include=history,capabilities"}`, 200)
+	if bundle.Body.Data.History.Undo == "" || bundle.Body.Data.History.Revision != update.Body.Meta.Revision || bundle.Body.Meta.Revision != update.Body.Meta.Revision || !bundle.Body.Data.Capabilities["undo"] {
+		t.Fatal("inconsistent snapshot after edit")
+	}
+	call("UTC", `{"method":"GET","path":"/api/v1/snapshot?include=unknown"}`, 422)
 	call("UTC", edit, 412)
 	call("UTC", fmt.Sprintf(`{"method":"POST","path":"/api/v1/history/undo","body":{"store_revision":%q}}`, update.Body.Meta.Revision), 200)
 	if got := call("UTC", snap, 200); got.Body.Meta.Revision != created.Body.Meta.Revision {

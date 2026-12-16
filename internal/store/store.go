@@ -164,68 +164,96 @@ func (e *buildError) Unwrap() error { return e.err }
 // An unreadable store is the `unavailable` STATUS, not an error return: that
 // is a fact about the store, and a caller has to be able to report it.
 func (s *Store) CheckedReadSnapshot() (CheckedRead, error) {
-	var result CheckedRead
+	read, _, err := s.checkedRead(false)
+	return read, err
+}
+
+// CheckedReadWithHistory takes the journal plans under the same shared lock
+// as the checked file pair. A repeat of the same bytes can have a different
+// journal cursor, so comparing revisions across two reads is insufficient.
+func (s *Store) CheckedReadWithHistory() (CheckedRead, HistoryPeek, error) {
+	return s.checkedRead(true)
+}
+
+func (s *Store) checkedRead(history bool) (CheckedRead, HistoryPeek, error) {
+	var capture checkedCapture
+	var peek HistoryPeek
 	err := s.withSharedLock(func() error {
-		live, err := captureSharedSource(s.org, false, true, s.checkOptions())
-		if err != nil {
-			return err
+		var err error
+		capture, err = s.captureChecked()
+		if err == nil && capture.read.OK() && history {
+			peek = s.historyLabels()
+			peek.StoreRevision = capture.read.StoreRevision
 		}
-		archive, err := captureSharedSource(s.archive, true, true, s.checkOptions())
-		if err != nil {
-			return err
-		}
-		storeRevision := StoreRevisionForContents(live.raw, archive.raw)
-		errorEntries := append(annotate(live.check.Errors, SourceLive), annotate(archive.check.Errors, SourceArchive)...)
-		warnings := append(annotate(live.check.Warnings, SourceLive), annotate(archive.check.Warnings, SourceArchive)...)
-
-		// A store written under a different schema version is refused before
-		// its records are interpreted. There is no migration path — this
-		// binary reads exactly one schema version.
-		for _, capture := range []struct {
-			source Source
-			value  readSource
-		}{{SourceLive, live}, {SourceArchive, archive}} {
-			declared, unsupported := check.UnsupportedVersion(capture.value.records)
-			if !unsupported {
-				continue
-			}
-			result = CheckedRead{
-				Status: StatusUnsupportedSchema, StoreRevision: storeRevision,
-				Errors:   []Entry{{Source: capture.source, Line: 1, Message: check.UnsupportedVersionMessage(declared)}},
-				Warnings: warnings,
-			}
-			return nil
-		}
-
-		if len(errorEntries) > 0 {
-			result = CheckedRead{
-				Status: StatusStoreInvalid, StoreRevision: storeRevision,
-				Errors: errorEntries, Warnings: warnings,
-			}
-			return nil
-		}
-
-		snapshot, err := buildReadSnapshot(live, archive, true)
-		if err != nil {
-			return &buildError{err}
-		}
-		result = CheckedRead{
-			Status: StatusOK, Snapshot: snapshot,
-			StoreRevision: storeRevision, Warnings: warnings,
-		}
-		return nil
+		return err
 	})
 	var failed *buildError
 	if errors.As(err, &failed) {
-		return CheckedRead{}, failed.err
+		return CheckedRead{}, HistoryPeek{}, failed.err
 	}
 	if err != nil {
-		return CheckedRead{
-			Status: StatusUnavailable,
-			Errors: []Entry{{Line: 0, Message: UnavailableMessage(err)}},
-		}, nil
+		return CheckedRead{Status: StatusUnavailable, Errors: []Entry{{Line: 0, Message: UnavailableMessage(err)}}}, HistoryPeek{}, nil
 	}
-	return result, nil
+	return capture.read, peek, nil
+}
+
+type checkedCapture struct {
+	read          CheckedRead
+	live, archive readSource
+}
+
+// captureChecked requires a shared or exclusive lock. Keep the raw bytes
+// private to the transaction so edits can journal exactly what they checked.
+func (s *Store) captureChecked() (checkedCapture, error) {
+	var result CheckedRead
+	live, err := captureSharedSource(s.org, false, true, s.checkOptions())
+	if err != nil {
+		return checkedCapture{}, err
+	}
+	archive, err := captureSharedSource(s.archive, true, true, s.checkOptions())
+	if err != nil {
+		return checkedCapture{}, err
+	}
+	storeRevision := StoreRevisionForContents(live.raw, archive.raw)
+	errorEntries := append(annotate(live.check.Errors, SourceLive), annotate(archive.check.Errors, SourceArchive)...)
+	warnings := append(annotate(live.check.Warnings, SourceLive), annotate(archive.check.Warnings, SourceArchive)...)
+
+	// A store written under a different schema version is refused before
+	// its records are interpreted. There is no migration path — this
+	// binary reads exactly one schema version.
+	for _, capture := range []struct {
+		source Source
+		value  readSource
+	}{{SourceLive, live}, {SourceArchive, archive}} {
+		declared, unsupported := check.UnsupportedVersion(capture.value.records)
+		if !unsupported {
+			continue
+		}
+		result = CheckedRead{
+			Status: StatusUnsupportedSchema, StoreRevision: storeRevision,
+			Errors:   []Entry{{Source: capture.source, Line: 1, Message: check.UnsupportedVersionMessage(declared)}},
+			Warnings: warnings,
+		}
+		return checkedCapture{read: result, live: live, archive: archive}, nil
+	}
+
+	if len(errorEntries) > 0 {
+		result = CheckedRead{
+			Status: StatusStoreInvalid, StoreRevision: storeRevision,
+			Errors: errorEntries, Warnings: warnings,
+		}
+		return checkedCapture{read: result, live: live, archive: archive}, nil
+	}
+
+	snapshot, err := buildReadSnapshot(live, archive, true)
+	if err != nil {
+		return checkedCapture{}, &buildError{err}
+	}
+	result = CheckedRead{
+		Status: StatusOK, Snapshot: snapshot,
+		StoreRevision: storeRevision, Warnings: warnings,
+	}
+	return checkedCapture{read: result, live: live, archive: archive}, nil
 }
 
 func annotate(entries []check.Entry, source Source) []Entry {

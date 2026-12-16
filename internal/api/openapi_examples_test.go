@@ -308,6 +308,7 @@ func TestLiveResponsesMatchTheirSchemas(t *testing.T) {
 		{"/meta", "/meta"},
 		{"/snapshot", "/snapshot"},
 		{"/snapshot", "/snapshot?archive=true"},
+		{"/snapshot", "/snapshot?closed=today&include=history,capabilities"},
 		{"/archive/sections", "/archive/sections"},
 		{"/sections", "/sections"},
 		{"/tasks", "/tasks?scope=all"},
