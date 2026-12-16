@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.28.0] - 2026-12-16
+
+### Features
+
+- **One read for a list, its undo history and capabilities.** `GET /api/v1/snapshot?include=history,capabilities` (and the same over `tasks-api --stdio`, WASI and the embedded library) adds `data.history`, identical to `/history`, and `data.capabilities`, identical to `/meta`, all taken from one consistent read of the library. Daymark makes one request after an edit instead of three. Engines before this release answer `include` with 422.
+
+### Fixes
+
+- **Lighter edits on big libraries.** An edit now validates and checks revisions against one locked read and builds the response from the edited task, its ancestors and its subtree, with the same checks, the same six durable writes and unchanged file bytes and revisions. With 31,000 live and 70,000 archived tasks a title edit over the API went from 169 ms to 98 ms. A rollback now keeps a valid archive that another program wrote during the edit, instead of restoring the older one.
+
 ## [1.27.2] - 2026-12-15
 
 ### Features
