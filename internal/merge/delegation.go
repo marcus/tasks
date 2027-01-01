@@ -62,7 +62,10 @@ func chooseDelegation(base, ours, theirs DelegationSide) delegationChoice {
 				return delegationChoice{conflict: true, reason: ReasonRemovalWins}
 			}
 		case offered != nil && (accepted == nil || *accepted != *offered):
-			return delegationChoice{marker: done.Marker, conflict: true, reason: ReasonCompleted}
+			// A copy of the base's result is one this side moved on from, not a
+			// competing answer.
+			return delegationChoice{marker: done.Marker, reason: ReasonCompleted,
+				conflict: !sameDelegation(open.Marker, base.Marker)}
 		case delegationClaimed(done.Marker) && !sameClaim(ours.Marker, theirs.Marker):
 			return delegationChoice{marker: done.Marker, reason: ReasonCompleted,
 				conflict: !sameDelegation(open.Marker, base.Marker)}

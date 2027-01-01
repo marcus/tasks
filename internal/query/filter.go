@@ -345,11 +345,12 @@ func (filter Filter) InProject(sectionID string) Filter {
 }
 
 // HidesUnavailable reports the default open read: open tasks that can be
-// worked now, with the ones held behind a start date or a hold left out. No
+// worked now, with the ones held behind a start date or a hold left out. The
+// results waiting for review are never held back, and no
 // other scope and none of the availability refinements hide anything.
 func (filter Filter) HidesUnavailable() bool {
 	return filter.scope == ScopeOpen && !filter.deferredOnly && !filter.unavailableOnly &&
-		!filter.somedayOnly
+		!filter.somedayOnly && !filter.awaitingReview
 }
 
 // Unavailable is the same filter turned to the open tasks HidesUnavailable

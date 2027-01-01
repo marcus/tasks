@@ -76,7 +76,7 @@ func (s *Store) planProgress(target *record.Record, request DelegationRequest) d
 		}
 		if last, err := time.Parse(time.RFC3339, now.Progress.At); err == nil {
 			if since := s.now().Sub(last); since.Abs() < ProgressInterval {
-				wait := min(ProgressInterval-since, ProgressInterval)
+				wait := ProgressInterval - since
 				return delegationPlan{status: MutationOK, noChange: true,
 					retryAfter: int((wait + time.Second - 1) / time.Second)}
 			}

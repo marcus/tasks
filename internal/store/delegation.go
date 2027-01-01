@@ -475,7 +475,14 @@ func (s *Store) planRelease(target *record.Record, worker string, force bool) de
 	fileResult(target)
 	released := existing.clone()
 	released.endClaim()
-	released.set("at", s.markerStamp(existing))
+	// On a clock that is behind, later than the claim it ends, so a retry from it
+	// cannot match the next one. Within the claim's own second the stamp stays
+	// what every Tasks before this one wrote.
+	stamp := DelegationStamp(s.now())
+	if stamp < existing.text("at") {
+		stamp = record.StampAfter(stamp, existing.text("at"))
+	}
+	released.set("at", stamp)
 	target.Set(DelegationField, orderedDelegation(released, markerOrder(*target)))
 	return delegationPlan{status: MutationOK, label: "release: " + target.String("title")}
 }

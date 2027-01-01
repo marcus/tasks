@@ -165,7 +165,7 @@ func TestProgressIsThrottledAndBounded(t *testing.T) {
 		t.Fatal("a throttled line was written")
 	}
 	*now = now.Add(-6 * time.Second) // a clock a little behind is no way around it
-	if got := say(MutationNoChange, "Still too soon"); got.Summary.RetryAfter != 15 {
+	if got := say(MutationNoChange, "Still too soon"); got.Summary.RetryAfter != 17 {
 		t.Fatalf("retry after = %d", got.Summary.RetryAfter)
 	}
 	*now = now.Add(17 * time.Second)
@@ -335,6 +335,38 @@ func TestAnEndedClaimIsNeverNamedAgain(t *testing.T) {
 		}
 		write(t, store, MutationOK, DelegationRequest{Verb: VerbClaim, Worker: worker})
 		write(t, store, MutationConflict, DelegationRequest{Verb: VerbResult, Text: "First", Worker: worker})
+	}
+}
+
+// The same, when the worker releases on a clock that is behind.
+func TestAReleasedClaimIsNeverNamedAgain(t *testing.T) {
+	store, now := handoverStore(t, claimedMarker, "")
+	*now, _ = time.Parse(time.RFC3339, claimedAt)
+	*now = now.Add(-5 * time.Minute)
+	write(t, store, MutationOK, DelegationRequest{Verb: VerbRelease, Worker: worker})
+	*now = now.Add(time.Minute)
+	write(t, store, MutationOK, DelegationRequest{Verb: VerbClaim, Worker: worker})
+	write(t, store, MutationConflict, DelegationRequest{Verb: VerbResult, Text: "Old", Worker: worker})
+}
+
+// One device goes through a second round and accepts it; the other, still on
+// the first result, only renames the task. Nothing there needs a person.
+func TestAnOldResultIsNotACompetingOne(t *testing.T) {
+	store, _ := handoverStore(t, claimedMarker, "")
+	write(t, store, MutationOK, DelegationRequest{Verb: VerbResult, Text: "First", Worker: worker})
+	base := store.SyncLibrary(nil).Pair
+	other, _ := writerFixture(t, base.Live)
+	write(t, store, MutationOK, DelegationRequest{Verb: VerbSendBack, Text: "More"})
+	write(t, store, MutationOK, DelegationRequest{Verb: VerbClaim, Worker: worker})
+	write(t, store, MutationOK, DelegationRequest{Verb: VerbResult, Text: "Second", Worker: worker,
+		ClaimedAt: delegationMarker(row(t, store)).text("at")})
+	patch(t, store, handoverID, FieldState, TextValue("DONE"))
+	patch(t, other, handoverID, FieldTitle, TextValue("Renamed"))
+	got := store.SyncLibrary(&SyncMerge{ExpectedRevision: store.SyncLibrary(nil).Pair.Revision, Base: &base,
+		Remote: other.SyncLibrary(nil).Pair})
+	if got.Status != MutationOK || field(t, store, "title") != "Renamed" || handoverOf(row(t, store)).Result.Text != "Second" ||
+		strings.Count(field(t, store, "body"), "First") != 1 {
+		t.Fatalf("%v: %s", got.Status, readStore(t, store))
 	}
 }
 

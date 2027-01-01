@@ -284,6 +284,7 @@ func TestHidesUnavailableIsTheDefaultOpenReadOnly(t *testing.T) {
 		{[]string{"--unavailable"}, false},
 		{[]string{"--deferred"}, false},
 		{[]string{"--someday"}, false},
+		{[]string{"--awaiting-review"}, false},
 		{[]string{"--done"}, false},
 		{[]string{"--proposed"}, false},
 		{[]string{"--archived"}, false},
