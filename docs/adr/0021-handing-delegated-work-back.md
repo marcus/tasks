@@ -11,8 +11,9 @@ see what is happening, and to accept a result or return it with a comment.
 
 ## Decision
 
-The delegation marker gains three optional objects: `progress {text, at}`,
-`result {summary, at}` and `sent_back {note, at}`. The rules are in
+The delegation marker gains three optional objects: `progress {text, at,
+worker, claimed_at}`, `result {summary, at, worker, claimed_at}` and
+`sent_back {note, at}`. The rules are in
 `docs/conventions.md`; these are the choices behind them.
 
 - **No new status.** Every released engine treats an unknown `status` as
@@ -29,7 +30,9 @@ The delegation marker gains three optional objects: `progress {text, at}`,
   line would make an open editor stale. It does not move `updated`, which
   settles field conflicts between devices. It makes no undo step: the write
   replaces the journal's current state in place, because a change the journal
-  does not know about would make the next write discard all history.
+  does not know about would make the next write discard all history. A sync that
+  brings only progress lines does the same. The state remembers the library
+  revisions it had before, so an Undo notice or a move read earlier still works.
 - **At most one line every 15 seconds per claim**, enforced in the store. Each
   line rewrites the file and goes to every device. A line sent sooner is dropped
   with success, so agents never sleep or retry.
@@ -37,9 +40,13 @@ The delegation marker gains three optional objects: `progress {text, at}`,
   files it in the task's notes first. An agent or client that knows nothing of
   the new members therefore still sees the exchange.
 - **Members count only when they belong to the current claim.** Engines before
-  1.29 leave them on a released or rolled-over marker. Comparing `at` with the
-  claim's settles that in one place, and every surface publishes only what
-  counts.
+  1.29 leave them on a released or rolled-over marker and carry them into the
+  next claim. Progress and results therefore name their claim, as the worker and
+  the claim's `at`, and every surface publishes only what matches. The worker
+  passes that `at` back when it writes, because its id alone does not tell two
+  rounds apart.
+- **A result is written once per claim.** The owner decides on what they read,
+  and two devices can never hold two versions of one answer.
 
 ## Consequences
 

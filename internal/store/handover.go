@@ -11,14 +11,6 @@ import (
 // claim. Each one rewrites the whole file and sends it to every device.
 const ProgressInterval = 15 * time.Second
 
-// day is the calendar day a filed result carries.
-func (s *Store) day(today string) string {
-	if today != "" {
-		return today
-	}
-	return s.now().Format("2006-01-02")
-}
-
 // endClaim turns a marker back into unclaimed work: no holder, and nothing the
 // last holder said about it.
 func (m marker) endClaim() {
@@ -28,16 +20,19 @@ func (m marker) endClaim() {
 	delete(m, record.ResultField)
 }
 
-// heldClaim refuses a write only the holding worker may make, or nil.
-func heldClaim(target *record.Record, existing marker, worker, what string) *delegationPlan {
+// heldClaim refuses a write that only the claim the caller names may make, or
+// nil. The worker id alone is not enough: the same agent can hold the task
+// again after a send back, and a delayed retry must not answer the new round.
+func heldClaim(target *record.Record, existing marker, request DelegationRequest, what string) *delegationPlan {
 	if existing == nil {
 		return &delegationPlan{status: MutationInvalid, errors: []string{"task is not delegated"}}
 	}
 	if plan := delegationIneligible(target, "worked on"); plan != nil {
 		return plan
 	}
+	worker, claimedAt := strings.TrimSpace(request.Worker), strings.TrimSpace(request.ClaimedAt)
 	if worker == "" || markerKind(existing) != "agent" || markerStatus(existing) != DelegationClaimed ||
-		existing.text("assignee") != worker {
+		existing.text("assignee") != worker || existing.text("at") != claimedAt {
 		return &delegationPlan{
 			status: MutationConflict, errors: []string{what + " requires a matching claim"},
 			holder: existing.text("assignee"), at: existing.text("at"),
@@ -55,19 +50,19 @@ func handoverOf(target record.Record) record.Handover {
 // is display data: not an undo step, not an edit, and written at most once per
 // ProgressInterval. A line sent sooner is dropped without an error, so an
 // agent never has to wait or retry.
-func (s *Store) planProgress(target *record.Record, text, worker string) delegationPlan {
+func (s *Store) planProgress(target *record.Record, request DelegationRequest) delegationPlan {
 	existing := delegationMarker(*target)
-	if plan := heldClaim(target, existing, strings.TrimSpace(worker), "progress"); plan != nil {
+	if plan := heldClaim(target, existing, request, "progress"); plan != nil {
 		return *plan
 	}
-	text = strings.TrimSpace(text)
+	text := strings.TrimSpace(request.Text)
 	if problems := record.HandoverErrors(record.ProgressField, text); len(problems) > 0 {
 		return delegationPlan{status: MutationInvalid, errors: problems}
 	}
 	now := handoverOf(*target)
 	if now.Result != nil {
 		return delegationPlan{status: MutationInvalid,
-			errors: []string{"a result is waiting for review; hand in a new result instead"}}
+			errors: []string{"a result is waiting for review"}}
 	}
 	if now.Progress != nil {
 		if now.Progress.Text == text {
@@ -83,20 +78,22 @@ func (s *Store) planProgress(target *record.Record, text, worker string) delegat
 	}
 	candidate := existing.clone()
 	candidate[record.ProgressField] = record.HandoverRaw(record.ProgressField, record.HandoverNote{
-		Text: text, At: record.HandoverStamp(s.now(), existing.text("at"), now.Progress)})
+		Text: text, At: record.HandoverStamp(s.now(), existing.text("at"), now.Progress),
+		Worker: existing.text("assignee"), ClaimedAt: existing.text("at")})
 	target.Set(DelegationField, orderedDelegation(candidate, markerOrder(*target)))
 	return delegationPlan{status: MutationOK, ephemeral: true}
 }
 
 // planResult hands the work in. The claim stays, and the task waits for its
-// owner to complete it, send it back, or undelegate it. A worker may replace a
-// result that is still waiting.
-func (s *Store) planResult(target *record.Record, summary, workRef, worker string) delegationPlan {
+// owner to complete it, send it back, or undelegate it. A claim hands in once:
+// the owner may already be reading the result, so a worker that wants it back
+// releases and claims again.
+func (s *Store) planResult(target *record.Record, request DelegationRequest) delegationPlan {
 	existing := delegationMarker(*target)
-	if plan := heldClaim(target, existing, strings.TrimSpace(worker), "a result"); plan != nil {
+	if plan := heldClaim(target, existing, request, "a result"); plan != nil {
 		return *plan
 	}
-	summary, workRef = strings.TrimSpace(summary), strings.TrimSpace(workRef)
+	summary, workRef := strings.TrimSpace(request.Text), strings.TrimSpace(request.WorkRef)
 	if problems := record.HandoverErrors(record.ResultField, summary); len(problems) > 0 {
 		return delegationPlan{status: MutationInvalid, errors: problems}
 	}
@@ -105,16 +102,20 @@ func (s *Store) planResult(target *record.Record, summary, workRef, worker strin
 			return delegationPlan{status: MutationInvalid, errors: problems[:1]}
 		}
 	}
-	now := handoverOf(*target)
-	if now.Result != nil && now.Result.Text == summary && (workRef == "" || workRef == existing.text("work_ref")) {
-		return delegationPlan{status: MutationOK, noChange: true}
+	if waiting := handoverOf(*target).Result; waiting != nil {
+		if waiting.Text == summary && (workRef == "" || workRef == existing.text("work_ref")) {
+			return delegationPlan{status: MutationOK, noChange: true}
+		}
+		return delegationPlan{status: MutationInvalid,
+			errors: []string{"a result is already waiting for review; release the claim to take it back"}}
 	}
 	candidate := existing.clone()
 	if workRef != "" {
 		candidate.set("work_ref", workRef)
 	}
 	candidate[record.ResultField] = record.HandoverRaw(record.ResultField, record.HandoverNote{
-		Text: summary, At: record.HandoverStamp(s.now(), existing.text("at"), now.Result)})
+		Text: summary, At: record.HandoverStamp(s.now(), existing.text("at"), nil),
+		Worker: existing.text("assignee"), ClaimedAt: existing.text("at")})
 	target.Set(DelegationField, orderedDelegation(candidate, markerOrder(*target)))
 	return delegationPlan{status: MutationOK, label: "result: " + target.String("title")}
 }
@@ -122,7 +123,7 @@ func (s *Store) planResult(target *record.Record, summary, workRef, worker strin
 // planSendBack returns a result to the agent that handed it in. The task is
 // ready again, which is what every agent already looks for, and reserved for
 // that agent, because the note answers it.
-func (s *Store) planSendBack(target *record.Record, note, today string) delegationPlan {
+func (s *Store) planSendBack(target *record.Record, note string) delegationPlan {
 	existing := delegationMarker(*target)
 	if plan := delegationIneligible(target, "sent back"); plan != nil {
 		return *plan
@@ -134,8 +135,8 @@ func (s *Store) planSendBack(target *record.Record, note, today string) delegati
 	if problems := record.HandoverErrors(record.SentBackField, note); len(problems) > 0 {
 		return delegationPlan{status: MutationInvalid, errors: problems}
 	}
-	fileResult(target, today)
-	appendNote(target, "- Sent back ["+today+"]: "+note)
+	fileResult(target)
+	appendNote(target, "- Sent back: "+note)
 
 	candidate := existing.clone()
 	if candidate.text("agent") == "" {
@@ -144,7 +145,9 @@ func (s *Store) planSendBack(target *record.Record, note, today string) delegati
 		}
 	}
 	candidate.endClaim()
-	stamp := record.HandoverStamp(s.now(), existing.text("at"), nil)
+	// Later than the claim it ends, so neither that claim's identity nor the
+	// `ready` stamp a wake looks for can come round again.
+	stamp := record.HandoverStamp(s.now(), "", &record.HandoverNote{At: existing.text("at")})
 	candidate.set("at", stamp)
 	candidate[record.SentBackField] = record.HandoverRaw(record.SentBackField, record.HandoverNote{Text: note, At: stamp})
 	target.Set(DelegationField, orderedDelegation(candidate, markerOrder(*target)))
@@ -152,17 +155,18 @@ func (s *Store) planSendBack(target *record.Record, note, today string) delegati
 }
 
 // fileResult copies a waiting result into the task's notes. Every write that
-// takes one off the marker calls it first, so a result is never lost.
-func fileResult(target *record.Record, today string) {
+// takes one off the marker calls it first, so a result is never lost. The entry
+// has no date, so that every device writes the same text for the same result.
+func fileResult(target *record.Record) {
 	result := handoverOf(*target).Result
 	if result == nil {
 		return
 	}
-	worker := delegationMarker(*target).text("assignee")
+	worker := result.Worker
 	if name := record.AgentFromIdentity(worker); name != "" {
 		worker = name
 	}
-	appendNote(target, "- Result from "+worker+" ["+today+"]: "+result.Text)
+	appendNote(target, "- Result from "+worker+": "+result.Text)
 }
 
 // appendNote adds one list entry to the notes, its later lines indented under

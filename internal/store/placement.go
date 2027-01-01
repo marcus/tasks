@@ -24,14 +24,14 @@ const RootParent = "root"
 type Placement struct {
 	ParentID      string // A task or section ID, or RootParent.
 	BeforeID      string
-	StoreRevision string // Optional pin over the exact live and archive bytes.
+	StoreRevision string // Optional pin over the live and archive files.
 }
 
 // Value keeps the destination and its precondition together across adapters.
 func (p Placement) Value() PatchValue { return PatchValue{kind: kindPlacement, placement: p} }
 
-func (p Placement) stale(before journal.Snapshot) bool {
-	return p.StoreRevision != "" && p.StoreRevision != revisionOfSnapshot(before)
+func (s *Store) placementStale(p Placement, before journal.Snapshot) bool {
+	return p.StoreRevision != "" && !s.revisionHolds(p.StoreRevision, before)
 }
 
 // Appends reports the no-anchor spelling: land at the end of the parent's

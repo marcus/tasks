@@ -26,7 +26,7 @@ func (s *Store) withHistoryAt(label, expected string, body func() bool) Mutation
 	if err := s.withLock(func() error {
 		s.clearRollback()
 		before := s.fileSnapshot()
-		if expected != "" && revisionOfSnapshot(before) != expected {
+		if expected != "" && !s.revisionHolds(expected, before) {
 			status = MutationStale
 			return nil
 		}
@@ -136,7 +136,7 @@ func (s *Store) CreateProjectAt(title, expected string) MutationResult {
 			result = *refusal
 			return nil
 		}
-		if expected != "" && revisionOfSnapshot(before) != expected {
+		if expected != "" && !s.revisionHolds(expected, before) {
 			result = MutationResult{Status: MutationStale}
 			return nil
 		}

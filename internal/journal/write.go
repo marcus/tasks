@@ -6,8 +6,10 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/marcus/tasks/internal/atomic"
 	"github.com/marcus/tasks/internal/record"
@@ -117,7 +119,10 @@ func (j *Journal) Record(label string, before, after Snapshot, coalesceKey strin
 // that is not worth an undo of its own: undo and redo keep their labels and
 // order. When `before` is not the recorded state nothing is written, and the
 // next Record starts afresh as it does after any edit made outside the journal.
-func (j *Journal) Amend(before, after Snapshot) bool {
+//
+// revision is the library revision `before` had. The state remembers it, so a
+// caller still holding it can be told apart from one whose facts are stale.
+func (j *Journal) Amend(before, after Snapshot, revision string) bool {
 	index := j.Load()
 	if len(index.States) == 0 || !j.stateMatchesSnapshot(index.States[index.Cursor], before) {
 		return false
@@ -127,8 +132,25 @@ func (j *Journal) Amend(before, after Snapshot) bool {
 		return false
 	}
 	states := append([]State{}, index.States...)
-	states[index.Cursor].OrgSHA, states[index.Cursor].ArchiveSHA = state.OrgSHA, state.ArchiveSHA
+	current := &states[index.Cursor]
+	current.OrgSHA, current.ArchiveSHA = state.OrgSHA, state.ArchiveSHA
+	current.Amended = append(append([]string{}, current.Amended...), revision)
+	if extra := len(current.Amended) - amendedLimit; extra > 0 {
+		current.Amended = current.Amended[extra:]
+	}
 	return j.persist(index.Cursor, states, true)
+}
+
+// amendedLimit bounds the revisions a state remembers. They serve what is on
+// screen now: an Undo notice, a move or a preview, seconds to minutes old.
+const amendedLimit = 32
+
+// AmendedFrom reports that `current` is the recorded state and that revision
+// named it before Amend replaced its bytes.
+func (j *Journal) AmendedFrom(current Snapshot, revision string) bool {
+	index := j.Load()
+	return len(index.States) > 0 && slices.Contains(index.States[index.Cursor].Amended, revision) &&
+		j.stateMatchesSnapshot(index.States[index.Cursor], current)
 }
 
 // Barrier establishes a schema barrier: the current files become the only
@@ -239,6 +261,13 @@ func (j *Journal) renderIndex(cursor int, states []State) string {
 		}
 		if state.CoalesceScope != nil && *state.CoalesceScope != "" {
 			members = append(members, [2]string{"coalesce_scope", quote(*state.CoalesceScope)})
+		}
+		if len(state.Amended) > 0 {
+			quoted := make([]string, len(state.Amended))
+			for position, revision := range state.Amended {
+				quoted[position] = quote(revision)
+			}
+			members = append(members, [2]string{"amended", "[" + strings.Join(quoted, ", ") + "]"})
 		}
 		for position, member := range members {
 			if position > 0 {

@@ -40,7 +40,7 @@ func (s *Store) ChangeChain(change ChainChange, today temporal.Date) MutationRes
 			result = *refusal
 			return nil
 		}
-		if change.ExpectedRevision != revisionOfSnapshot(before) {
+		if !s.revisionHolds(change.ExpectedRevision, before) {
 			result = MutationResult{Status: MutationStale, Errors: []string{"the task list changed. Reload before editing the chain."}}
 			return nil
 		}

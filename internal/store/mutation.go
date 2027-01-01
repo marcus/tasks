@@ -484,7 +484,7 @@ func (s *Store) commitUnlisted(before journal.Snapshot, records []record.Record)
 		original = parsedRecords(s.org, snapshotBytes(before.Org))
 	}
 	return s.commitWith(before, readSource{records: original}, records, func(after journal.Snapshot) {
-		s.journal().Amend(before, after)
+		s.journal().Amend(before, after, revisionOfSnapshot(before))
 	})
 }
 

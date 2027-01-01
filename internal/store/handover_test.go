@@ -28,13 +28,14 @@ func handoverStore(t *testing.T, marker, more string) (*Store, *time.Time) {
 const (
 	claimedMarker = `{"kind":"agent","mode":"research","status":"claimed","assignee":"clara/opus/1","at":"2026-03-14T15:00:00Z","note":"Three quotes"}`
 	worker        = "clara/opus/1"
+	claimedAt     = "2026-03-14T15:00:00Z"
 )
 
 func write(t *testing.T, store *Store, want MutationStatus, request DelegationRequest) MutationResult {
 	t.Helper()
 	request.ID = handoverID
-	if request.Today == "" {
-		request.Today = "2026-03-14"
+	if request.ClaimedAt == "" {
+		request.ClaimedAt = claimedAt
 	}
 	result := store.WriteDelegation(request)
 	if result.Status != want {
@@ -71,7 +72,7 @@ func TestHandoverRoundTrip(t *testing.T) {
 	*now = now.Add(time.Minute)
 	write(t, store, MutationOK, DelegationRequest{Verb: VerbResult, Text: "Go with two.\n\nIt has a warranty.", WorkRef: "https://x.y/z", Worker: worker})
 	want := `{"kind":"agent","mode":"research","status":"claimed","assignee":"clara/opus/1","at":"2026-03-14T15:00:00Z","work_ref":"https://x.y/z","note":"Three quotes",` +
-		`"progress":{"text":"Reading the first quote","at":"2026-03-14T15:09:26Z"},"result":{"summary":"Go with two.\n\nIt has a warranty.","at":"2026-03-14T15:10:26Z"}}`
+		`"progress":{"text":"Reading the first quote","at":"2026-03-14T15:09:26Z","worker":"clara/opus/1","claimed_at":"2026-03-14T15:00:00Z"},"result":{"summary":"Go with two.\n\nIt has a warranty.","at":"2026-03-14T15:10:26Z","worker":"clara/opus/1","claimed_at":"2026-03-14T15:00:00Z"}}`
 	if got := field(t, store, DelegationField); got != want {
 		t.Fatalf("marker\n got %s\nwant %s", got, want)
 	}
@@ -85,7 +86,7 @@ func TestHandoverRoundTrip(t *testing.T) {
 	if got := field(t, store, DelegationField); got != want {
 		t.Fatalf("sent back\n got %s\nwant %s", got, want)
 	}
-	body := "Call first.\n- Result from clara [2026-03-14]: Go with two.\n\n  It has a warranty.\n- Sent back [2026-03-14]: How long is it?"
+	body := "Call first.\n- Result from clara: Go with two.\n\n  It has a warranty.\n- Sent back: How long is it?"
 	if got := field(t, store, "body"); got != body {
 		t.Fatalf("notes\n got %q\nwant %q", got, body)
 	}
@@ -134,12 +135,12 @@ func TestOnlyTheHoldingWorkerReports(t *testing.T) {
 	store, _ := handoverStore(t, claimedMarker, "")
 	write(t, store, MutationOK, DelegationRequest{Verb: VerbResult, Text: "Done", Worker: worker})
 	write(t, store, MutationInvalid, DelegationRequest{Verb: VerbProgress, Text: "More", Worker: worker})
-	write(t, store, MutationOK, DelegationRequest{Verb: VerbResult, Text: "Done, better", Worker: worker})
-	write(t, store, MutationNoChange, DelegationRequest{Verb: VerbResult, Text: "Done, better", Worker: worker})
+	write(t, store, MutationNoChange, DelegationRequest{Verb: VerbResult, Text: "Done", Worker: worker})
+	write(t, store, MutationInvalid, DelegationRequest{Verb: VerbResult, Text: "Done, better", Worker: worker})
 	if got := patch(t, store, handoverID, FieldState, TextValue("DONE")); got.Status != MutationOK {
 		t.Fatalf("accept: %v %v", got.Status, got.Errors)
 	}
-	if got := handoverOf(row(t, store)); got.Result == nil || got.Result.Text != "Done, better" {
+	if got := handoverOf(row(t, store)); got.Result == nil || got.Result.Text != "Done" {
 		t.Fatalf("an accepted result is kept with the task: %+v", got)
 	}
 	write(t, store, MutationInvalid, DelegationRequest{Verb: VerbProgress, Text: "More", Worker: worker})
@@ -226,8 +227,8 @@ func TestProgressLeavesRevisionStampAndUndoAlone(t *testing.T) {
 
 // Whatever takes a waiting result off the marker files it in the notes once.
 func TestAResultIsNeverDropped(t *testing.T) {
-	result := claimedMarker[:len(claimedMarker)-1] + `,"result":{"summary":"Go with two","at":"2026-03-14T15:05:00Z"}}`
-	const filed = "- Result from clara [2026-03-14]: Go with two"
+	result := claimedMarker[:len(claimedMarker)-1] + `,"result":{"summary":"Go with two","at":"2026-03-14T15:05:00Z","worker":"clara/opus/1","claimed_at":"2026-03-14T15:00:00Z"}}`
+	const filed = "- Result from clara: Go with two"
 	for _, verb := range []DelegationRequest{{Verb: VerbUndelegate}, {Verb: VerbRelease, Worker: worker}, {Verb: VerbRelease, Force: true}} {
 		store, _ := handoverStore(t, result, "")
 		write(t, store, MutationOK, verb)
@@ -240,7 +241,7 @@ func TestAResultIsNeverDropped(t *testing.T) {
 	if got := patch(t, store, handoverID, FieldState, TextValue("DONE")); got.Status != MutationOK {
 		t.Fatal(got)
 	}
-	if got := field(t, store, "body"); got != "- Did [2026-06-10].\n- Result from clara [2026-06-10]: Go with two" {
+	if got := field(t, store, "body"); got != "- Did [2026-06-10].\n- Result from clara: Go with two" {
 		t.Errorf("rollover notes = %q", got)
 	}
 	if got := field(t, store, DelegationField); got != `{"kind":"agent","mode":"research","status":"ready","at":"2026-03-14T15:09:26Z","note":"Three quotes"}` {
@@ -252,14 +253,14 @@ func TestAResultIsNeverDropped(t *testing.T) {
 // on a released marker.
 func TestMembersAnOlderTasksRewrote(t *testing.T) {
 	strung := claimedMarker[:len(claimedMarker)-1] +
-		`,"progress":"{\"text\":\"Reading\",\"at\":\"2026-03-14T15:04:00Z\",\"step\":2}","result":"{\"summary\":\"Two\",\"at\":\"2026-03-14T15:05:00Z\"}","later":{"x":1}}`
+		`,"progress":"{\"text\":\"Reading\",\"at\":\"2026-03-14T15:04:00Z\",\"worker\":\"clara/opus/1\",\"claimed_at\":\"2026-03-14T15:00:00Z\",\"step\":2}","result":"{\"summary\":\"Two\",\"at\":\"2026-03-14T15:05:00Z\",\"worker\":\"clara/opus/1\",\"claimed_at\":\"2026-03-14T15:00:00Z\"}","later":{"x":1}}`
 	store, _ := handoverStore(t, strung, "")
 	if got := handoverOf(row(t, store)); got.Progress == nil || got.Result == nil || got.Result.Text != "Two" {
 		t.Fatalf("string spelling: %+v", got)
 	}
 	write(t, store, MutationOK, DelegationRequest{Verb: VerbWorkRef, WorkRef: "pr/1"})
 	if got := field(t, store, DelegationField); !strings.HasSuffix(got,
-		`"progress":{"text":"Reading","at":"2026-03-14T15:04:00Z","step":2},"result":{"summary":"Two","at":"2026-03-14T15:05:00Z"},"later":{"x":1}}`) {
+		`"progress":{"text":"Reading","at":"2026-03-14T15:04:00Z","worker":"clara/opus/1","claimed_at":"2026-03-14T15:00:00Z","step":2},"result":{"summary":"Two","at":"2026-03-14T15:05:00Z","worker":"clara/opus/1","claimed_at":"2026-03-14T15:00:00Z"},"later":{"x":1}}`) {
 		t.Fatalf("rewritten as %s", got)
 	}
 
@@ -279,7 +280,7 @@ func TestMembersAnOlderTasksRewrote(t *testing.T) {
 
 // A member nobody can read is a warning and absent. It never blocks a write.
 func TestMalformedMembersNeverBlockTheLibrary(t *testing.T) {
-	for _, bad := range []string{`"progress":"Reading"`, `"progress":["x"]`, `"result":{"summary":"x"}`, `"result":{"summary":5,"at":"2026-03-14T15:05:00Z"}`, `"sent_back":{"note":"x","at":"today"}`} {
+	for _, bad := range []string{`"progress":"Reading"`, `"progress":["x"]`, `"result":{"summary":"x"}`, `"result":{"summary":5,"at":"2026-03-14T15:05:00Z","worker":"clara/opus/1","claimed_at":"2026-03-14T15:00:00Z"}`, `"result":{"summary":"x","at":"2026-03-14T15:05:00Z"}`, `"sent_back":{"note":"x","at":"today"}`} {
 		store, _ := handoverStore(t, claimedMarker[:len(claimedMarker)-1]+","+bad+"}", "")
 		result := check.CheckText([]byte(readStore(t, store)))
 		if !result.OK() || len(result.Warnings) != 1 {
@@ -289,5 +290,114 @@ func TestMalformedMembersNeverBlockTheLibrary(t *testing.T) {
 			t.Errorf("%s counts: %+v", bad, got)
 		}
 		write(t, store, MutationOK, DelegationRequest{Verb: VerbResult, Text: "Fine", Worker: worker})
+	}
+}
+
+// The worker id can hold the task twice. A retry from the first round must not
+// speak for the second, even when every write falls in one second.
+func TestALateRetryDoesNotAnswerTheNextRound(t *testing.T) {
+	store, now := handoverStore(t, claimedMarker, "")
+	*now = now.Add(-time.Hour) // a clock far behind the marker's
+	write(t, store, MutationOK, DelegationRequest{Verb: VerbResult, Text: "First", Worker: worker})
+	write(t, store, MutationOK, DelegationRequest{Verb: VerbSendBack, Text: "More"})
+	if got := delegationMarker(row(t, store)).text("at"); got != "2026-03-14T15:00:01Z" {
+		t.Fatalf("sent back at %s, want a second after the claim", got)
+	}
+	write(t, store, MutationOK, DelegationRequest{Verb: VerbClaim, Worker: worker})
+	again := delegationMarker(row(t, store)).text("at")
+	if again != "2026-03-14T15:00:01Z" {
+		t.Fatalf("claimed again at %s", again)
+	}
+	for _, verb := range []DelegationVerb{VerbProgress, VerbResult} {
+		write(t, store, MutationConflict, DelegationRequest{Verb: verb, Text: "First", Worker: worker})
+		write(t, store, MutationOK, DelegationRequest{Verb: verb, Text: "Second", Worker: worker, ClaimedAt: again})
+	}
+}
+
+// An Undo notice, a move or a list edit made on a list that was read before a
+// progress line arrived still works, whichever device wrote the line.
+func TestProgressLeavesLibraryRevisionsUsable(t *testing.T) {
+	arrive := map[string]func(*testing.T, *Store, *time.Time){
+		"local": func(t *testing.T, store *Store, now *time.Time) {
+			*now = now.Add(time.Minute)
+			write(t, store, MutationOK, DelegationRequest{Verb: VerbProgress, Text: now.Format(time.RFC3339), Worker: worker})
+		},
+		"sync": func(t *testing.T, store *Store, now *time.Time) {
+			*now = now.Add(time.Minute)
+			base := store.SyncLibrary(nil).Pair
+			other, _ := writerFixture(t, base.Live)
+			other.options.Now = store.options.Now
+			write(t, other, MutationOK, DelegationRequest{Verb: VerbProgress, Text: now.Format(time.RFC3339), Worker: worker})
+			result := store.SyncLibrary(&SyncMerge{ExpectedRevision: base.Revision, Base: &base, Remote: other.SyncLibrary(nil).Pair})
+			if result.Status != MutationOK || !strings.Contains(result.Pair.Live, now.Format(time.RFC3339)) {
+				t.Fatalf("sync: %v", result.Status)
+			}
+		},
+	}
+	for name, line := range arrive {
+		t.Run(name, func(t *testing.T) {
+			store, now := handoverStore(t, claimedMarker, "")
+			patch(t, store, handoverID, FieldTitle, TextValue("Compare three quotes"))
+			read := revisionOfSnapshot(store.FileSnapshot())
+			line(t, store, now)
+			line(t, store, now)
+			if !store.StoreRevisionHolds(read) {
+				t.Fatal("two progress lines made the revision stale")
+			}
+			// Sync itself still compares the exact bytes.
+			if got := store.SyncLibrary(&SyncMerge{ExpectedRevision: read, Remote: store.SyncLibrary(nil).Pair}); got.Status != MutationStale {
+				t.Fatalf("sync accepted an older revision: %v", got.Status)
+			}
+			if step := store.GuardedHistoryStep(-1, read); step.Outcome != HistoryOK || field(t, store, "title") != "Compare quotes" {
+				t.Fatalf("undo from the old notice: %+v, %q", step, field(t, store, "title"))
+			}
+			if store.StoreRevisionHolds(read) {
+				t.Fatal("the revision outlived an edit")
+			}
+		})
+	}
+}
+
+// A sync that brings anything besides progress is still a checkpoint.
+func TestSyncWithProgressAndAnEditBlocksUndo(t *testing.T) {
+	store, _ := handoverStore(t, claimedMarker, "")
+	patch(t, store, handoverID, FieldTitle, TextValue("Compare three quotes"))
+	base := store.SyncLibrary(nil).Pair
+	other, _ := writerFixture(t, base.Live)
+	write(t, other, MutationOK, DelegationRequest{Verb: VerbProgress, Text: "Reading", Worker: worker})
+	patch(t, other, "1a2b3c03", FieldTitle, TextValue("Another"))
+	if got := store.SyncLibrary(&SyncMerge{ExpectedRevision: base.Revision, Base: &base, Remote: other.SyncLibrary(nil).Pair}); got.Status != MutationOK {
+		t.Fatal(got.Status)
+	}
+	if outcome, _ := store.HistoryStep(-1); outcome != HistoryEmpty || store.StoreRevisionHolds(base.Revision) {
+		t.Fatalf("undo crossed the sync: %v", outcome)
+	}
+}
+
+// Completing a task accepts the result that was read, and nothing newer.
+func TestCompletingGuardsTheResultRead(t *testing.T) {
+	store, now := handoverStore(t, claimedMarker, "")
+	baseline := func() string {
+		rows := freshRecords(store.org)
+		digest, err := lifecycleFingerprint(rows, locateStableIndex(rows, handoverID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return digest
+	}
+	start := baseline()
+	write(t, store, MutationOK, DelegationRequest{Verb: VerbProgress, Text: "Reading", Worker: worker})
+	if baseline() != start {
+		t.Fatal("a progress line changed the completion baseline")
+	}
+	write(t, store, MutationOK, DelegationRequest{Verb: VerbResult, Text: "Two", Worker: worker})
+	first := baseline()
+	write(t, store, MutationOK, DelegationRequest{Verb: VerbSendBack, Text: "More"})
+	*now = now.Add(time.Minute)
+	write(t, store, MutationOK, DelegationRequest{Verb: VerbClaim, Worker: worker})
+	again := delegationMarker(row(t, store)).text("at")
+	write(t, store, MutationOK, DelegationRequest{Verb: VerbResult, Text: "Two", Worker: worker, ClaimedAt: again})
+	if first == start || baseline() == first {
+		t.Fatal("the completion baseline ignores the result")
 	}
 }

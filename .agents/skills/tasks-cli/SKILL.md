@@ -110,8 +110,8 @@ tasks undelegate "<ref>"         # clear the marker; revokes any live claim
 tasks workref "<ref>" <url|off>  # where the work happened; off/none clears
 tasks claim "<ref>" --worker <id> --json # atomic single-winner pickup; "reserved for <name>" if not yours
 tasks release "<ref>" --worker <id> --note "blocked: why" # hand a claim back
-tasks progress "<ref>" "Comparing quotes" --worker <id> # one line the owner sees; too soon is skipped, never retry
-tasks result "<ref>" "Answer first" --worker <id> [--work-ref <url>] # hand in for review (--file - for stdin), then stop
+tasks progress "<ref>" "Comparing quotes" --worker <id> --claimed-at <at> # one line the owner sees; too soon is skipped, never retry
+tasks result "<ref>" "Answer first" --worker <id> --claimed-at <at> [--work-ref <url>] # hand in for review (--file - for stdin), then stop
 tasks list --awaiting-review --json # results the owner has not decided
 tasks send-back "<ref>" --note "what to change" # owner's decision; accepting a result is `done`
 tasks done "<ref>"               # mark DONE + closed date (cascades to open subtasks)
@@ -254,7 +254,8 @@ To pick up delegated work: read `list --agent-ready --json`, `claim` one task
 naming the holder), take your authority from the `mode` and your instructions
 from the `note` on the task the claim returns (and from `sent_back`, when the owner
 returned your last result). Say what you are doing with `progress` when the step
-changes, then hand in with `result` and stop, or `release` it with a blocker note.
+changes, then hand in once with `result` and stop (both take the `delegation.at` the claim
+returned as `--claimed-at`), or `release` it with a blocker note.
 Do not complete a delegated task yourself unless its briefing says to: accepting
 the result is the owner's. Do not rewrite the `note` you were
 given: it is the owner's instruction, and `delegate --note` is an owner verb. There are no

@@ -162,10 +162,17 @@ func TestAgentQueueListClaimReleaseParity(t *testing.T) {
 			`{"summary":"Tested.","worker":"clara"}`},
 		{[]string{"undelegate", "ccee0013"}, "POST", "/api/v1/tasks/ccee0013/undelegate", ""},
 	} {
+		id := strings.Split(step.path, "/")[4]
+		if verb := step.argv[0]; verb == "progress" || verb == "result" {
+			// Both name the claim they belong to, as the claim returned it.
+			marker := httpCall("GET", "/api/v1/tasks/"+id, "", "").body["data"].(map[string]any)["delegation"].(map[string]any)
+			at := marker["at"].(string)
+			step.argv = append(step.argv, "--claimed-at", at)
+			step.body = strings.TrimSuffix(step.body, "}") + `,"claimed_at":"` + at + `"}`
+		}
 		if result := runCLIAs(viaCLI, step.argv...); result.status != 0 {
 			t.Fatalf("%v: exit %d %q", step.argv, result.status, result.stderr)
 		}
-		id := strings.Split(step.path, "/")[4]
 		if answer := httpCall(step.method, step.path, step.body, etag(id)); answer.code != 200 {
 			t.Fatalf("%s %s: %d %v", step.method, step.path, answer.code, answer.body)
 		}

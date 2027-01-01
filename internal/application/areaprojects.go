@@ -98,7 +98,7 @@ func (a *Application) PlaceAllInArea(areaID string, preview bool, operation *Ope
 		}
 		return Outcome{MutationResult: store.MutationResult{Status: status, Errors: entryMessages(read.Errors)}}
 	}
-	if expected := operation.expectedProjectRevision(); expected != "" && expected != read.StoreRevision {
+	if expected := operation.expectedProjectRevision(); expected != "" && expected != read.StoreRevision && !a.StoreRevisionHolds(expected) {
 		return Outcome{MutationResult: store.MutationResult{Status: store.MutationStale}}
 	}
 	if read.Data.refusal != nil {

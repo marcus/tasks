@@ -944,25 +944,32 @@ worker-match precondition.
 **Handing work in and sending it back.** The worker holding a claim can say what
 it is doing and hand its work in; the owner then accepts it or returns it.
 
-- `progress <ref> "<line>" --worker <id>` keeps one line, the latest. At most one
+- Both writes name the claim they belong to: `--worker`, and `--claimed-at` with the
+  `delegation.at` the claim returned. The same worker can hold the task again after
+  a send back, and a late retry must not answer the new round. Either one not
+  matching is a `conflict`.
+- `progress <ref> "<line>" --worker <id> --claimed-at <stamp>` keeps one line, the latest. At most one
   is written every 15 seconds per claim, because each rewrites the file and goes
   to every device. One sent sooner exits 0 without writing and says when the next
   will be taken (`"written": false, "retry_after_seconds": n`). Nobody needs to
   wait or retry. It makes no undo step and changes neither the task's revision
   nor `updated`, so an open editor is not disturbed. Refused once a result waits.
-- `result <ref> "<summary>" --worker <id>` stores the result and leaves the task
+- `result <ref> "<summary>" --worker <id> --claimed-at <stamp>` stores the result and leaves the task
   open and `claimed`. That is the awaiting review state; there is no fourth
-  status. The worker may replace a result that still waits. Sending the same one
-  again writes nothing.
-- The owner **accepts** with `done`, like any other task. A one-time task keeps
+  status. A claim hands in once: sending the same result again writes nothing, and a
+  different one is refused. A worker takes a result back with `release`.
+- The owner **accepts** with `done`, like any other task. The result and its claim
+  are part of the state baseline `done` checks, so a result that changed since it
+  was read is not accepted unseen. A one-time task keeps
   the result on its marker into the archive.
 - `send-back <ref> --note "<text>"` returns the marker to `ready` with the note in
   `delegation.sent_back`, a fresh `at`, no `assignee`, and a reservation for the
   agent that did the work (an existing reservation is kept). One undo step.
   Refused when no result is waiting.
 - A result is never dropped silently. `send-back`, `undelegate`, `release` and a
-  recurring completion add `- Result from <agent> [<day>]: <summary>` to the
-  notes, and `send-back` adds `- Sent back [<day>]: <note>`.
+  recurring completion add `- Result from <agent>: <summary>` to the
+  notes, and `send-back` adds `- Sent back: <note>`. The
+  entries have no date, so two devices filing one result write the same text.
 - The next claim keeps `sent_back`, so the worker reads it beside the briefing.
   A new `delegate` to the same kind keeps it too; one to a person drops it.
 
@@ -2165,8 +2172,8 @@ The TUI editor offers Start / Deadline beside a repeat with both dates.
 | `workref <ref> <url-or-id\|off\|none>` | `work-ref` | ✅ | Record the single reference to where the work lives (ticket, PR, brief, session); setting overwrites, and `off` or `none` (either word, case-insensitive, on every surface) clears it. At most 500 characters, one line, no control characters. The owner may always write it; an agent adds `--worker <id>` to prove its claim still matches (deliberately **not** defaulted from `TASKS_WORKER_ID`, so an exported worker id cannot silently change who is writing). Survives completion and archival. |
 | `claim <ref> --worker <id> [--json]` | | ✅ | Atomic compare-and-set from `ready` to `claimed` under the store mutation lock — exactly one worker can ever hold a task. `--worker` defaults from `TASKS_WORKER_ID`; the flag always wins, and missing both is a usage error (exit 1). A lost race exits 1 with `conflict: already claimed by <holder> at <ts>` on stderr — `<ts>` in the reader's own zone and clock format, as every human print of `delegation.at` is — plus a `{"error":"conflict","action":"claim","id","holder","at","message"}` object on stdout under `--json`, whose `at` and `message` both keep the stored UTC instant. A task reserved for another named agent exits 1 with `conflict: reserved for <agent>`, and under `--json` `{"error":"conflict","action":"claim","id","holder":null,"at","reserved_for","message"}`. Success prints `claimed by <id>: <title>`; `--json` re-emits the **full canonical task resource** (the `show --json` shape) so an agent claims and reads its authority in one step. |
 | `release <ref> --worker <id> [--note "text"] [--force]` | | ✅ | Hand a claim back (`claimed → ready`, assignee dropped, `work_ref` kept). Requires the worker id matching the live claim unless `--force` (the owner override, which needs no worker). `--note` appends a blocker line to the body through the ordinary note seam, folded into the **same undo step** as the release. A worker mismatch exits 1 with `conflict: claim is held by <holder>, not "<id>"`. Prints `released → agent-ready (<mode>): <title>`. |
-| `progress <ref> "<line>" --worker <id>` | | ✅ | Say what the holding worker is doing now: one line, at most 200 characters, replacing the last. `--worker` defaults from `TASKS_WORKER_ID`. Written at most every 15 seconds per claim; one sent sooner exits 0 with `progress not written, …` (`--json`: `"written": false, "retry_after_seconds": n`). No undo step, no revision change. Exits 1 with a `conflict` when the claim is not this worker's, and 1 once a result waits. |
-| `result <ref> "<summary>" \| --file <path\|-> [--work-ref <url-or-id>] --worker <id>` | | ✅ | Hand the work in for review. At most 2000 characters, paragraphs allowed; lists show the first line. The task stays open and claimed until the owner runs `done` or `send-back`. |
+| `progress <ref> "<line>" --worker <id> --claimed-at <stamp>` | | ✅ | Say what the holding worker is doing now: one line, at most 200 characters, replacing the last. `--worker` defaults from `TASKS_WORKER_ID`; `--claimed-at` is the `delegation.at` the claim returned and has no default. Written at most every 15 seconds per claim; one sent sooner exits 0 with `progress not written, …` (`--json`: `"written": false, "retry_after_seconds": n`). No undo step, no revision change. Exits 1 with a `conflict` when that is not the live claim, and 1 once a result waits. |
+| `result <ref> "<summary>" \| --file <path\|-> [--work-ref <url-or-id>] --worker <id> --claimed-at <stamp>` | | ✅ | Hand the work in for review, once per claim. At most 2000 characters, paragraphs allowed; lists show the first line. The task stays open and claimed until the owner runs `done` or `send-back`. |
 | `send-back <ref> --note "<text>" \| --note-file <path\|->` | | ✅ | Return a waiting result to the agent that handed it in: agent-ready again, reserved for it, with the note on the marker. The result and the note are added to the task's notes in the same undo step. Exits 1 when no result is waiting. Prints `sent back to <agent>: <title>`. |
 | `move <ref> ("Section" \| --under <ref> \| --top)` | | ✅ | Relocate a task's whole subtree by re-pointing its `parent`. Exactly one destination: a positional **section** name (out of `Inbox` into `Work`), `--under <ref>` to **nest** below another task, or `--top` to **unnest** to the section level. A section name resolves in the same widening tiers as `capture --project` (exact top-level, exact any-level, substring top-level, substring any-level; case-insensitive), so a **nested project sub-section** — e.g. a project under the "Projects" root — is a valid destination, not just a top-level heading. Section and `--top` moves are never depth-checked; `--under` is capped at `max_depth` (over-cap exits 1 with a depth message). Nesting under itself or a descendant exits 1 (cycle). `--top` on an already-top-level task prints "already at top level" (exit 0, no-op). Resolves accepted open tasks and PROPOSED tasks: filing a proposal is a location change, not a decision, so the task stays PROPOSED and the destination refs may name a proposal only when the moving subtree is itself proposed (accepted work under an undecided proposal is refused — exit 2 at ref resolution, or exit 1 from the store backstop when `--include-done` widens the ref scope). See Nesting. |
 | `move <ref> ["Section" \| --under <ref> \| --root] [--before <ref>] [--store-revision REV]` | | ✅ | Place the whole subtree before a sibling or append to an explicit destination. A lone anchor infers its parent. Use `--root` for unfiled tasks. A store pin guards the displayed order. See Manual sibling placement for the exact forms and output. |

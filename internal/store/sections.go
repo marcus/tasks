@@ -31,7 +31,7 @@ func (s *Store) CreateAreaAt(title, expected string, reserved func(string) bool)
 			result = *refusal
 			return nil
 		}
-		if expected != "" && revisionOfSnapshot(before) != expected {
+		if expected != "" && !s.revisionHolds(expected, before) {
 			result = MutationResult{Status: MutationStale}
 			return nil
 		}
@@ -89,7 +89,7 @@ func (s *Store) RemoveEmptySectionAt(id, expected string) MutationResult {
 	err := s.withLock(func() error {
 		s.clearRollback()
 		before := s.fileSnapshot()
-		if expected != "" && revisionOfSnapshot(before) != expected {
+		if expected != "" && !s.revisionHolds(expected, before) {
 			result = MutationResult{Status: MutationStale}
 			return nil
 		}
@@ -137,7 +137,7 @@ func (s *Store) MoveSectionAt(id, targetID string, after bool, expected string) 
 	err := s.withLock(func() error {
 		s.clearRollback()
 		before := s.fileSnapshot()
-		if expected != "" && revisionOfSnapshot(before) != expected {
+		if expected != "" && !s.revisionHolds(expected, before) {
 			result = MutationResult{Status: MutationStale}
 			return nil
 		}

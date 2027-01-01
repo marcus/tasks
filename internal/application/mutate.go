@@ -387,6 +387,16 @@ func (a *Application) StoreRevision() (string, error) {
 	return checked.StoreRevision, nil
 }
 
+// StoreRevisionHolds reports whether a library revision a caller read can still
+// guard an edit: it is current, or only progress lines were written since.
+func (a *Application) StoreRevisionHolds(expected string) bool {
+	if reader, ok := a.store().(interface{ StoreRevisionHolds(string) bool }); ok {
+		return reader.StoreRevisionHolds(expected)
+	}
+	current, err := a.StoreRevision()
+	return err == nil && current == expected
+}
+
 // UpdateTask applies several field changes to one task ATOMICALLY, guarded by
 // the revision the caller read.
 //

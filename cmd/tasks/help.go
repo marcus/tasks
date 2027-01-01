@@ -240,12 +240,16 @@ var helpTemplate = "tasks — a plain-text GTD CLI over tasks.jsonl. Every comma
 	"  release <ref> --worker <id>     hand a claim back to agent-ready" + "\n" +
 	"                                  --note \"blocker\" appends a note in the same" + "\n" +
 	"                                  undo step · --force is the owner override" + "\n" +
-	"  progress <ref> \"<one line>\" --worker <id>   what the holding worker is doing" + "\n" +
+	"  progress <ref> \"<one line>\" --worker <id> --claimed-at <stamp>" + "\n" +
+	"                                  what the holding worker is doing" + "\n" +
 	"                                  now (200 chars). One line is kept, and no undo" + "\n" +
 	"                                  step is made. A line within 15 s of the last is" + "\n" +
 	"                                  skipped without an error; never wait or retry" + "\n" +
-	"  result <ref> \"<summary>\" --worker <id>   hand the work in for review; the" + "\n" +
-	"                                  owner then uses done or send-back. Put the" + "\n" +
+	"  result <ref> \"<summary>\" --worker <id> --claimed-at <stamp>" + "\n" +
+	"                                  hand the work in for review, once per claim;" + "\n" +
+	"                                  the owner then uses done or send-back. Both" + "\n" +
+	"                                  take the delegation.at the claim returned as" + "\n" +
+	"                                  --claimed-at. Put the" + "\n" +
 	"                                  answer in the first line (2000 chars max;" + "\n" +
 	"                                  --file <path|-> reads it from a file or stdin)" + "\n" +
 	"                                  --work-ref <url-or-id> links longer work" + "\n" +
@@ -404,8 +408,8 @@ var helpCommands = []helpCommand{
 	{name: "workref", aliases: []string{"work-ref"}, json: true, gate: true},
 	{name: "claim", json: true, gate: true},
 	{name: "release", json: true, gate: true},
-	{name: "progress", usage: "tasks progress <ref> <one line> --worker <id> [--json]", json: true, gate: true},
-	{name: "result", usage: "tasks result <ref> <summary>|--file <path|-> [--work-ref <url-or-id>] --worker <id> [--json]", json: true, gate: true},
+	{name: "progress", usage: "tasks progress <ref> <one line> --worker <id> --claimed-at <stamp> [--json]", json: true, gate: true},
+	{name: "result", usage: "tasks result <ref> <summary>|--file <path|-> [--work-ref <url-or-id>] --worker <id> --claimed-at <stamp> [--json]", json: true, gate: true},
 	{name: "send-back", usage: "tasks send-back <ref> --note <text>|--note-file <path|-> [--json]", json: true, gate: true},
 	{name: "delegation-targets", usage: "tasks delegation-targets [--json]", json: true, gate: true},
 	{name: "done", aliases: []string{"complete", "close", "d"}, json: true, gate: true},

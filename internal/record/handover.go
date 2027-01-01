@@ -30,8 +30,10 @@ var handoverText = map[string]string{
 // IsHandoverField reports a delegation member that is one of the three objects.
 func IsHandoverField(key string) bool { return handoverText[key] != "" }
 
-// HandoverNote is one of the three members: what was said and when.
-type HandoverNote struct{ Text, At string }
+// HandoverNote is one of the three members: what was said and when, and for
+// progress and a result the claim it was said under, as the worker id and the
+// marker's `at` at the time.
+type HandoverNote struct{ Text, At, Worker, ClaimedAt string }
 
 // Handover is what a marker says about the work right now.
 type Handover struct{ Progress, Result, SentBack *HandoverNote }
@@ -70,6 +72,12 @@ func HandoverRaw(key string, note HandoverNote) json.RawMessage {
 	encodeString(&out, note.Text)
 	out.WriteString(`,"at":`)
 	encodeString(&out, note.At)
+	if key != SentBackField {
+		out.WriteString(`,"worker":`)
+		encodeString(&out, note.Worker)
+		out.WriteString(`,"claimed_at":`)
+		encodeString(&out, note.ClaimedAt)
+	}
 	out.WriteByte('}')
 	return out.Bytes()
 }
@@ -103,20 +111,18 @@ func canonicalHandover(key string, raw json.RawMessage) (json.RawMessage, *Hando
 			continue
 		}
 		seen[field.Key] = true
-		switch field.Key {
-		case handoverText[key]:
-			if json.Unmarshal(field.Value, &note.Text) != nil {
-				return nil, nil, false
-			}
-		case "at":
-			if json.Unmarshal(field.Value, &note.At) != nil {
-				return nil, nil, false
-			}
-		default:
+		into := map[string]*string{handoverText[key]: &note.Text, "at": &note.At}
+		if key != SentBackField {
+			into["worker"], into["claimed_at"] = &note.Worker, &note.ClaimedAt
+		}
+		if target := into[field.Key]; target == nil {
 			extra = append(extra, field)
+		} else if json.Unmarshal(field.Value, target) != nil {
+			return nil, nil, false
 		}
 	}
-	if len(HandoverErrors(key, note.Text)) > 0 || !DelegationTimestamp(note.At) {
+	if len(HandoverErrors(key, note.Text)) > 0 || !DelegationTimestamp(note.At) ||
+		key != SentBackField && (note.Worker == "" || !DelegationTimestamp(note.ClaimedAt)) {
 		return nil, nil, false
 	}
 	encoded := HandoverRaw(key, note)
@@ -138,10 +144,10 @@ func canonicalHandover(key string, raw json.RawMessage) (json.RawMessage, *Hando
 
 // HandoverOf reads what a stored marker says now.
 //
-// Progress and a result count only on a claimed marker and only when written
-// during that claim. A Tasks before 1.29 leaves them behind on a released or
-// rolled-over marker, and a later claim must not inherit them. A malformed
-// member counts as absent.
+// Progress and a result count only on a marker held by the claim they name. A
+// Tasks before 1.29 leaves them behind on a released or rolled-over marker and
+// carries them into the next claim, where one worker's answer would pass as
+// another's. A malformed member counts as absent.
 func HandoverOf(raw json.RawMessage) Handover {
 	out := Handover{}
 	if len(raw) == 0 || !bytes.Contains(raw, []byte(`"progress"`)) && !bytes.Contains(raw, []byte(`"result"`)) &&
@@ -173,9 +179,8 @@ func HandoverOf(raw json.RawMessage) Handover {
 	if text["status"] != "claimed" {
 		return out
 	}
-	// The one timestamp spelling sorts as time does.
 	current := func(note *HandoverNote) *HandoverNote {
-		if note == nil || note.At < text["at"] {
+		if note == nil || note.Worker != text["assignee"] || note.ClaimedAt != text["at"] {
 			return nil
 		}
 		return note
@@ -273,7 +278,7 @@ func handoverWarnings(object map[string]any) []string {
 			}
 		}
 		warnings = append(warnings, fmt.Sprintf(
-			"delegation.%s is not {%s, at}; it is ignored and the record is kept as it is", key, handoverText[key]))
+			"delegation.%s is not a usable {%s, at} object; it is ignored and the record is kept as it is", key, handoverText[key]))
 	}
 	return warnings
 }

@@ -308,6 +308,9 @@ type DelegationCommand struct {
 	Mode     string
 	Assignee string
 	Worker   string
+	// ClaimedAt is the `delegation.at` the worker's claim returned. Progress and
+	// a result name the claim they belong to with it and Worker.
+	ClaimedAt string
 
 	// WorkRef is the reference to record. An empty string CLEARS it — that is
 	// the same instruction Ruby spells as nil, `off`, or `none`, and the two

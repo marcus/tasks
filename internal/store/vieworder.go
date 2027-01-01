@@ -101,7 +101,7 @@ func (s *Store) rewriteRanks(expected, label string,
 	err := s.withLock(func() error {
 		s.clearRollback()
 		before := s.fileSnapshot()
-		if expected != "" && revisionOfSnapshot(before) != expected {
+		if expected != "" && !s.revisionHolds(expected, before) {
 			result = MutationResult{Status: MutationStale}
 			return nil
 		}

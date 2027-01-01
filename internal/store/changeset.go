@@ -351,7 +351,7 @@ func (s *Store) applyChangeset(changeset Changeset, ordered []Change, prepare fu
 			}
 			// The task revision cannot see another parent's child order.
 			// Check the caller's snapshot before resolving even an append or no-op.
-			if placement.stale(before) {
+			if s.placementStale(placement, before) {
 				result = MutationResult{Status: MutationStale}
 				return nil
 			}

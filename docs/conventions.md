@@ -423,23 +423,26 @@ holds the next action. Absent means not delegated; there is no neutral value.
   it checks the marker it writes against its vocabulary; its other writes and
   `undelegate` work.
 
-- **`progress`** `{text, at}`, **`result`** `{summary, at}` and **`sent_back`**
-  `{note, at}` (Tasks 1.29): what is said while work is handed over and back.
+- **`progress`** `{text, at, worker, claimed_at}`, **`result`** `{summary, at,
+  worker, claimed_at}` and **`sent_back`** `{note, at}` (Tasks 1.29): what is said while work is handed over and back.
   Agent delegations only. `progress` is one line of at most 200 characters,
   the other two at most 2000 with paragraphs, all under the `note`'s control
   character rule.
 
   There is **no new status**. A result on a claimed marker of an open task *is*
   the awaiting review state, and `status` stays `claimed`. `progress` and
-  `result` count only on a `claimed` marker and only when their `at` is not
-  before the claim's; `sent_back` counts on any agent marker. Anything else is
+  `result` name the claim they were written under, `worker` and `claimed_at`
+  being the marker's `assignee` and `at` at the time, and count only while the
+  marker is held by exactly that claim. `sent_back` counts on any agent marker. Anything else is
   left over from an older writer, is published nowhere, and goes with the next
   delegation write. A member that is not the object described is a `check`
   warning and treated as absent, never an error: a bad progress line must not
   make a library unwritable.
 
   `progress` is display data. It is not in the task's revision, does not move
-  `updated` and makes no undo step.
+  `updated` and makes no undo step. The library revision does change, because
+  sync compares exact bytes; every other check of a library revision a caller
+  holds still accepts the one from before the line.
 
   A Tasks from 1.22 to 1.28 keeps the members on ordinary writes, but its
   claim, work reference and briefing writes turn each object into a string

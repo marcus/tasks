@@ -48,14 +48,7 @@ func (s *surfaceContext) release(args []string) int {
 	// its journal entry and never an unrelated neighbouring edit.
 	coalesceKey := s.delegationCoalesceKey("release")
 	writer := s.writeStore()
-	today, status := s.today()
-	if status != 0 {
-		return status
-	}
-	result := writer.WriteDelegation(store.DelegationRequest{
-		ID: item.ID, Verb: store.VerbRelease, Worker: worker, Force: flags["--force"],
-		Today: today, CoalesceKey: coalesceKey,
-	})
+	result := writer.Release(item.ID, worker, flags["--force"], coalesceKey)
 	if status := s.delegationFailed(result, args, "release"); status != 0 {
 		return status
 	}

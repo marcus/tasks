@@ -2,6 +2,7 @@ package store
 
 import (
 	"os"
+	"strings"
 
 	"github.com/marcus/tasks/internal/check"
 	"github.com/marcus/tasks/internal/journal"
@@ -240,9 +241,48 @@ func (s *Store) installSync(before, after journal.Snapshot) bool {
 	}
 	// Before replacing the local library with remote changes, the host
 	// requires a recoverable undo. Restore both files if it cannot be kept.
-	if s.postWriteFailure() != "" || !s.journal().Record(journal.SyncCheckpoint, before, after, "", false) {
+	//
+	// Progress lines alone are no change undo has to protect, so they amend the
+	// current state as a local line does, and the last edit stays undoable.
+	failed := s.postWriteFailure() != ""
+	if !failed && !(progressOnly(before, after) && s.journal().Amend(before, after, revisionOfSnapshot(before))) {
+		failed = !s.journal().Record(journal.SyncCheckpoint, before, after, "", false)
+	}
+	if failed {
 		_ = s.restore(before)
 		return false
+	}
+	return true
+}
+
+// progressOnly reports two libraries that differ in nothing but progress lines:
+// the same records in the same order, and the same archive bytes.
+func progressOnly(before, after journal.Snapshot) bool {
+	if before.Org == nil || after.Org == nil || !equalOptionalText(before.Archive, after.Archive) {
+		return false
+	}
+	left, right := strings.Split(*before.Org, "\n"), strings.Split(*after.Org, "\n")
+	if len(left) != len(right) {
+		return false
+	}
+	plain := func(line string) string {
+		rows := record.Parse([]byte(line)).Records
+		if len(rows) != 1 {
+			return line
+		}
+		if raw, present := rows[0].Get(DelegationField); present {
+			rows[0].Set(DelegationField, record.WithoutProgress(raw))
+		}
+		text, err := record.DumpRecord(rows[0])
+		if err != nil {
+			return line
+		}
+		return text
+	}
+	for index := range left {
+		if left[index] != right[index] && plain(left[index]) != plain(right[index]) {
+			return false
+		}
 	}
 	return true
 }

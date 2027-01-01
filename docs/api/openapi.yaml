@@ -2504,8 +2504,8 @@ paths:
       operationId: reportTaskProgress
       summary: Say what the holding worker is doing now.
       description: |
-        One line on a claimed task, replacing the last one. Only the worker holding
-        the claim may write it (`409` otherwise), and not once a result is waiting
+        One line on a claimed task, replacing the last one. Only the claim that
+        `worker` and `claimed_at` name may write it (`409` otherwise), and not once a result is waiting
         (`422`). `If-Match: *` is accepted, because the matching claim is the
         precondition.
 
@@ -2521,7 +2521,7 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/ProgressRequest" }
-            example: { text: "Reading the three quotes", worker: "clara/claude-opus-5/9a11d0c2" }
+            example: { text: "Reading the three quotes", worker: "clara/claude-opus-5/9a11d0c2", claimed_at: "2026-12-30T09:12:04Z" }
       responses:
         "200":
           description: The task with its progress line.
@@ -2554,8 +2554,9 @@ paths:
       summary: Hand the work in for review.
       description: |
         Stores the result on the claim and leaves the task open and `claimed`, so it
-        waits for its owner (`awaiting_review`). Only the worker holding the claim may
-        write it (`409` otherwise), and it may replace a result that is still waiting.
+        waits for its owner (`awaiting_review`). Only the claim that `worker`
+        and `claimed_at` name may write it (`409` otherwise), and only once: the same
+        result again changes nothing and a different one is `422`.
         `If-Match: *` is accepted, because the matching claim is the precondition.
 
         The owner completes the task to accept it, or sends it back with
@@ -2568,7 +2569,7 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/ResultRequest" }
-            example: { summary: "Go with the second quote.\n\nIt is 12% dearer and includes the permit.", work_ref: "https://example.com/brief", worker: "clara/claude-opus-5/9a11d0c2" }
+            example: { summary: "Go with the second quote.\n\nIt is 12% dearer and includes the permit.", work_ref: "https://example.com/brief", worker: "clara/claude-opus-5/9a11d0c2", claimed_at: "2026-12-30T09:12:04Z" }
       responses:
         "200":
           description: The task, now awaiting review.
@@ -8331,20 +8332,24 @@ components:
             enforced only when every writer runs 1.26 or later.
         progress:
           type: object
-          required: [text, at]
+          required: [text, at, worker, claimed_at]
           properties:
             text: { type: string, maxLength: 200 }
             at: { type: string, description: UTC stamp of the line. }
+            worker: { type: string, description: The worker that wrote it. }
+            claimed_at: { type: string, description: The `at` of the claim it was written under. }
           description: |
             What the holding agent last said it is doing. Only while `claimed`.
             Display data: writing it changes neither the task's `revision` nor
             its `updated` stamp, and makes no undo step.
         result:
           type: object
-          required: [summary, at]
+          required: [summary, at, worker, claimed_at]
           properties:
             summary: { type: string, maxLength: 2000 }
             at: { type: string, description: UTC stamp of the result. }
+            worker: { type: string, description: The worker that wrote it. }
+            claimed_at: { type: string, description: The `at` of the claim it was written under. }
           description: |
             The work the holding agent handed in. Its presence on an open task
             means it waits for the owner (`awaiting_review`); `status` stays
@@ -8641,7 +8646,7 @@ components:
 
     ProgressRequest:
       type: object
-      required: [text, worker]
+      required: [text, worker, claimed_at]
       additionalProperties: false
       properties:
         text:
@@ -8653,10 +8658,13 @@ components:
           type: string
           maxLength: 200
           description: The worker id holding the claim.
+        claimed_at:
+          type: string
+          description: The `delegation.at` your claim returned (`YYYY-MM-DDTHH:MM:SSZ`).
 
     ResultRequest:
       type: object
-      required: [summary, worker]
+      required: [summary, worker, claimed_at]
       additionalProperties: false
       properties:
         summary:
@@ -8674,6 +8682,9 @@ components:
           type: string
           maxLength: 200
           description: The worker id holding the claim.
+        claimed_at:
+          type: string
+          description: The `delegation.at` your claim returned (`YYYY-MM-DDTHH:MM:SSZ`).
 
     SendBackRequest:
       type: object

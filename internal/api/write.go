@@ -639,8 +639,8 @@ var (
 	workRefFields        = []string{"work_ref", "worker"}
 	delegationNoteFields = []string{"note"}
 	sendBackFields       = []string{"note"}
-	progressFields       = []string{"text", "worker"}
-	resultFields         = []string{"summary", "work_ref", "worker"}
+	progressFields       = []string{"text", "worker", "claimed_at"}
+	resultFields         = []string{"summary", "work_ref", "worker", "claimed_at"}
 )
 
 func (s *Server) delegationAction(request *http.Request, id, action, requestID string) (response, error) {
@@ -909,6 +909,11 @@ func (s *Server) putHandover(request *http.Request, id, member, requestID string
 		return response{}, validationError(reason("worker", "must be a worker id"))
 	}
 	command.Worker = worker
+	claimedAt, ok := body.text("claimed_at")
+	if !ok || !record.DelegationTimestamp(claimedAt) {
+		return response{}, validationError(reason("claimed_at", "must be the delegation.at your claim returned"))
+	}
+	command.ClaimedAt = claimedAt
 	if body.has("work_ref") && !body.isNull("work_ref") {
 		reference, ok := body.text("work_ref")
 		if !ok {
@@ -1040,7 +1045,7 @@ func (s *Server) projectOperation(request *http.Request, requestID string) (*app
 	if len(headers) != 1 || match == nil {
 		return nil, errorWith(422, "validation_failed", "If-Match must contain one quoted store revision.")
 	}
-	if match[1] != read.Revision {
+	if match[1] != read.Revision && !s.options.App.StoreRevisionHolds(match[1]) {
 		return nil, staleProjectRevision()
 	}
 	operation, err := s.operationContext(requestID)

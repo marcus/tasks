@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"unicode/utf8"
 )
 
@@ -25,6 +26,9 @@ type State struct {
 	Repair        *bool   `json:"repair,omitempty"`
 	CoalesceKey   *string `json:"coalesce_key,omitempty"`
 	CoalesceScope *string `json:"coalesce_scope,omitempty"`
+	// Amended lists the library revisions this state had before Amend replaced
+	// its bytes, oldest first.
+	Amended []string `json:"amended,omitempty"`
 }
 
 // Index is the whole timeline plus the cursor into it — the state that matches
@@ -236,7 +240,8 @@ func equalState(left, right State) bool {
 		!equalOptional(left.ArchiveSHA, right.ArchiveSHA) ||
 		!equalOptional(left.Label, right.Label) ||
 		!equalOptional(left.CoalesceKey, right.CoalesceKey) ||
-		!equalOptional(left.CoalesceScope, right.CoalesceScope) {
+		!equalOptional(left.CoalesceScope, right.CoalesceScope) ||
+		!slices.Equal(left.Amended, right.Amended) {
 		return false
 	}
 	if (left.Repair == nil) != (right.Repair == nil) {

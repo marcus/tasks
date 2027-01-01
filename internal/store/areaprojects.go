@@ -31,7 +31,7 @@ func (s *Store) sectionWrite(expected string, body func(records []record.Record)
 			result = *refusal
 			return nil
 		}
-		if expected != "" && revisionOfSnapshot(before) != expected {
+		if expected != "" && !s.revisionHolds(expected, before) {
 			result = MutationResult{Status: MutationStale}
 			return nil
 		}

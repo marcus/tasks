@@ -105,9 +105,9 @@ type DelegationRequest struct {
 	WorkRef string
 	// Text is the progress line, the result, or the send-back note.
 	Text string
-	// Today is the owner's calendar day, which dates a result filed in the
-	// task's notes. Empty means the store clock's own day.
-	Today string
+	// ClaimedAt is the marker's `at` as the worker's own claim returned it. With
+	// Worker it names the claim a progress line or a result belongs to.
+	ClaimedAt string
 	// Force is the owner override on release.
 	Force bool
 
@@ -171,12 +171,12 @@ func (s *Store) WriteDelegation(request DelegationRequest) MutationResult {
 	case VerbDelegate:
 		plan = func(target *record.Record) delegationPlan { return s.planDelegate(target, request) }
 	case VerbUndelegate:
-		plan = func(target *record.Record) delegationPlan { return planUndelegate(target, s.day(request.Today)) }
+		plan = func(target *record.Record) delegationPlan { return planUndelegate(target) }
 	case VerbClaim:
 		plan = func(target *record.Record) delegationPlan { return s.planClaim(target, request.Worker) }
 	case VerbRelease:
 		plan = func(target *record.Record) delegationPlan {
-			return s.planRelease(target, request.Worker, request.Force, s.day(request.Today))
+			return s.planRelease(target, request.Worker, request.Force)
 		}
 	case VerbWorkRef:
 		plan = func(target *record.Record) delegationPlan {
@@ -188,15 +188,15 @@ func (s *Store) WriteDelegation(request DelegationRequest) MutationResult {
 		}
 	case VerbProgress:
 		plan = func(target *record.Record) delegationPlan {
-			return s.planProgress(target, request.Text, request.Worker)
+			return s.planProgress(target, request)
 		}
 	case VerbResult:
 		plan = func(target *record.Record) delegationPlan {
-			return s.planResult(target, request.Text, request.WorkRef, request.Worker)
+			return s.planResult(target, request)
 		}
 	case VerbSendBack:
 		plan = func(target *record.Record) delegationPlan {
-			return s.planSendBack(target, request.Text, s.day(request.Today))
+			return s.planSendBack(target, request.Text)
 		}
 	default:
 		return MutationResult{Status: MutationInvalid,
@@ -442,12 +442,12 @@ func (s *Store) planDelegationNote(target *record.Record, note string) delegatio
 	return delegationPlan{status: MutationOK, label: label}
 }
 
-func planUndelegate(target *record.Record, today string) delegationPlan {
+func planUndelegate(target *record.Record) delegationPlan {
 	existing, present := target.Get(DelegationField)
 	if !present {
 		return delegationPlan{status: MutationOK, noChange: true}
 	}
-	fileResult(target, today)
+	fileResult(target)
 	target.Delete(DelegationField)
 	return delegationPlan{
 		status: MutationOK, label: "undelegate: " + target.String("title"),
@@ -455,7 +455,7 @@ func planUndelegate(target *record.Record, today string) delegationPlan {
 	}
 }
 
-func (s *Store) planRelease(target *record.Record, worker string, force bool, today string) delegationPlan {
+func (s *Store) planRelease(target *record.Record, worker string, force bool) delegationPlan {
 	worker = strings.TrimSpace(worker)
 	existing := delegationMarker(*target)
 	if existing == nil || markerKind(existing) != "agent" || markerStatus(existing) != DelegationClaimed {
@@ -472,7 +472,7 @@ func (s *Store) planRelease(target *record.Record, worker string, force bool, to
 			holder: existing.text("assignee"), at: existing.text("at"),
 		}
 	}
-	fileResult(target, today)
+	fileResult(target)
 	released := existing.clone()
 	released.endClaim()
 	released.set("at", DelegationStamp(s.now()))
@@ -675,7 +675,9 @@ func (s *Store) planClaim(target *record.Record, worker string) delegationPlan {
 	claimed.endClaim()
 	claimed.set("status", DelegationClaimed)
 	claimed.set("assignee", worker)
-	claimed.set("at", DelegationStamp(s.now()))
+	// Never before the marker it takes: a slow clock must not repeat the
+	// identity of an earlier claim.
+	claimed.set("at", record.HandoverStamp(s.now(), existing.text("at"), nil))
 	target.Set(DelegationField, orderedDelegation(claimed, markerOrder(*target)))
 	return delegationPlan{status: MutationOK, label: "claim: " + target.String("title")}
 }

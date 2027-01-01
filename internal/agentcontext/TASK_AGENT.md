@@ -460,7 +460,8 @@ If you are a worker picking up delegated work rather than managing the list:
    `TASKS_WORKER_ID` supplies it when the flag is omitted. Its first segment
    is your agent name, from your display name (`Claude Code` is
    `claude-code`; see docs/agent-slug.md), which is how the owner's pickers
-   learn to offer you.
+   learn to offer you. Keep the `delegation.at` it returns: that stamp names
+   your claim in steps 6 and 7.
 4. Read your authority from the `mode` on the task the claim returns, not from
    memory, and your instructions from its `note`. If it carries `sent_back`,
    the owner read your last result and wants that changed: start there, and
@@ -468,14 +469,15 @@ If you are a worker picking up delegated work rather than managing the list:
    for you means your judgment (see Mode open above).
 5. Do only what that mode permits, within what that note asks for.
 6. When the step you are on changes, say so in a few words:
-   `tasks progress "<ref>" "Comparing the three quotes" --worker <id>`. The
-   owner sees that line on the task. One sent within 15 seconds of the last is
+   `tasks progress "<ref>" "Comparing the three quotes" --worker <id> --claimed-at <at>`.
+   The owner sees that line on the task. One sent within 15 seconds of the last is
    skipped; never wait or retry.
-7. Hand in: `tasks result "<ref>" "<summary>" --worker <id>`, with
+7. Hand in: `tasks result "<ref>" "<summary>" --worker <id> --claimed-at <at>`, with
    `--work-ref <url-or-id>` when the work lives elsewhere and `--file -` for a
    long summary. Put the answer in the first line, under 80 characters: it is
    what the owner sees in the list. Then stop. The task waits for the owner,
-   who accepts it or sends it back. **Do not complete a delegated task
+   who accepts it or sends it back. A claim hands in once, so check it first. A
+   `conflict` means the claim is no longer yours: stop. **Do not complete a delegated task
    yourself** unless its briefing says to. If you are blocked instead:
    `tasks release "<ref>" --worker <id> --note "why it's blocked"`.
 8. Never recursively delegate, promote your own mode, or hold more than you

@@ -136,7 +136,7 @@ func (a *Application) runDelegation(command DelegationCommand, operation *Operat
 	// delegation set is cleared when the agent pool replaces that person.
 	previous := a.markerOf(command.ID)
 
-	result := a.invokeDelegation(command, coalesceKey, operation)
+	result := a.invokeDelegation(command, coalesceKey)
 	if !result.OK() {
 		return a.finish(result, command, Outcome{}, previous, operation)
 	}
@@ -161,7 +161,7 @@ func (c DelegationCommand) storeRequest(coalesceKey string) store.DelegationRequ
 	}
 	switch c.Action {
 	case ActionProgress, ActionResult, ActionSendBack:
-		request.Text = c.Note
+		request.Text, request.ClaimedAt = c.Note, c.ClaimedAt
 	}
 	if c.Action == ActionDelegate {
 		request.Agent, request.SetAgent = c.normalizedAgent(), c.SetAgent
@@ -178,18 +178,15 @@ func (a *Application) refuse(command DelegationCommand, outcome Outcome) Outcome
 	return outcome
 }
 
-func (a *Application) invokeDelegation(command DelegationCommand, coalesceKey string,
-	operation *OperationContext) Outcome {
+func (a *Application) invokeDelegation(command DelegationCommand, coalesceKey string) Outcome {
 	target := a.store()
 	// One store call carries every part of the command, so a three-part delegate
 	// is ONE write and therefore one undo step. Composing it here — delegate,
 	// then write the note — would be two writes, and the second could fail after
 	// the first landed.
 	if writer, ok := target.(DelegationWriter); ok {
-		request := command.storeRequest(coalesceKey)
-		// The reader's day: a result taken off the marker is filed under it.
-		request.Today = a.today(operation)
-		return Outcome{MutationResult: writer.WriteDelegation(request)}
+		return Outcome{MutationResult: writer.WriteDelegation(
+			command.storeRequest(coalesceKey))}
 	}
 	switch command.Action {
 	case ActionDelegate:

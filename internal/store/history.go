@@ -134,6 +134,23 @@ func (s *Store) StoreRevision() (string, error) {
 	return revision, nil
 }
 
+// revisionHolds reports whether a library revision a caller read still describes
+// the files for deciding an edit: it is their exact revision, or only progress
+// lines were written since. Sync compares exact revisions instead.
+func (s *Store) revisionHolds(expected string, current journal.Snapshot) bool {
+	return expected == revisionOfSnapshot(current) || s.journal().AmendedFrom(current, expected)
+}
+
+// StoreRevisionHolds is revisionHolds over the files as they are now.
+func (s *Store) StoreRevisionHolds(expected string) bool {
+	holds := false
+	err := s.withSharedLock(func() error {
+		holds = s.revisionHolds(expected, s.FileSnapshot())
+		return nil
+	})
+	return err == nil && holds
+}
+
 // revisionOfSnapshot is StoreRevisionForContents over a captured snapshot. An
 // absent half stays nil and an empty file stays a present empty slice, because
 // the digest distinguishes the two exactly as the checked read does.
@@ -193,8 +210,8 @@ func (s *Store) GuardedHistoryStep(delta int, expectedRevision string) HistorySt
 			return nil
 		}
 		if expectedRevision != "" {
-			if current := revisionOfSnapshot(s.FileSnapshot()); current != expectedRevision {
-				outcome, revision = HistoryStale, current
+			if current := s.FileSnapshot(); !s.revisionHolds(expectedRevision, current) {
+				outcome, revision = HistoryStale, revisionOfSnapshot(current)
 				return nil
 			}
 		}

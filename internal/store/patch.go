@@ -1117,7 +1117,7 @@ func (s *Store) Patch(request PatchRequest) MutationResult {
 			result = *refusal
 			return nil
 		}
-		if placed && request.Field == FieldLocation && placement.stale(before) {
+		if placed && request.Field == FieldLocation && s.placementStale(placement, before) {
 			result = MutationResult{Status: MutationStale}
 			return nil
 		}

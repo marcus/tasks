@@ -665,7 +665,7 @@ func rollDelegationForward(target *record.Record, context patchContext) {
 		target.Delete(DelegationField)
 		return
 	}
-	fileResult(target, context.today.ISO())
+	fileResult(target)
 	rolled := existing.clone()
 	if kind == "human" {
 		rolled.set("status", DelegationDelegated)

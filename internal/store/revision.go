@@ -420,6 +420,11 @@ func lifecycleFingerprint(records []record.Record, index int) (string, error) {
 			// completion log distinguishes them even in a state-only baseline.
 			fields = append(fields, fieldRaw(child, "chain"), jsonString(child.String("body")))
 		}
+		// Completing a task accepts the result waiting on it, so a result or a
+		// claim that changed since is a different decision.
+		if result := record.HandoverJSON(fieldRaw(child, DelegationField), record.ResultField); result != nil {
+			fields = append(fields, jsonArray(jsonString(record.ResultField), result))
+		}
 		if !first {
 			buffer = append(buffer, ',')
 		}

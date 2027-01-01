@@ -126,7 +126,8 @@ func (s *Store) RestoreArchived(request RestoreRequest) RestoreResult {
 			return nil
 		}
 		revision := StoreRevisionForContents(live.raw, archive.raw)
-		if (!request.Preview || request.ExpectedRevision != "") && request.ExpectedRevision != revision {
+		if (!request.Preview || request.ExpectedRevision != "") && request.ExpectedRevision != revision &&
+			!s.revisionHolds(request.ExpectedRevision, s.FileSnapshot()) {
 			result.Status = MutationStale
 			return nil
 		}

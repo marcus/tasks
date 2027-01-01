@@ -339,10 +339,10 @@ the human-readable tour of that contract.
   reads its authority in one step.
 - `tasks release --worker <id>` hands a claim back. `--note` records
   the blocker in the same undo. `--force` is the owner override.
-- `tasks progress <ref> "…" --worker <id>` shows the owner the one line an
-  agent is on. It makes no undo step and disturbs no open editor.
-- `tasks result <ref> "…" --worker <id>` hands the work in. The task
-  waits for its owner, who accepts it with `tasks done` or returns it
+- `tasks progress <ref> "…" --worker <id> --claimed-at <at>` shows the
+  owner the one line an agent is on. It makes no undo step and disturbs no open editor.
+- `tasks result <ref> "…" --worker <id> --claimed-at <at>` hands the work
+  in, once per claim. The task waits for its owner, who accepts it with `tasks done` or returns it
   with `tasks send-back <ref> --note "…"` to the same agent.
   `tasks list --awaiting-review` is that queue. Results and send-back
   notes end up in the task's notes, so the exchange is kept.

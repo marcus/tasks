@@ -36,7 +36,7 @@ func (s *Store) DeleteTaskAt(id string, cascade bool, expectedRevision, historyL
 			result = *refusal
 			return nil
 		}
-		if expectedStoreRevision != "" && expectedStoreRevision != revisionOfSnapshot(before) {
+		if expectedStoreRevision != "" && !s.revisionHolds(expectedStoreRevision, before) {
 			result = MutationResult{Status: MutationStale}
 			return nil
 		}

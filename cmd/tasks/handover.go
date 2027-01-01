@@ -21,10 +21,15 @@ func workerID(flag string) string {
 	return strings.TrimSpace(env.Get("TASKS_WORKER_ID"))
 }
 
+// A worker id outlives a claim: the same agent may hold the task again after a
+// send back, so what it writes has to say which claim it means.
+const claimedAtHint = "missing --claimed-at: pass the delegation.at your claim returned (claim --json, list --delegated --json)"
+
 // progress writes the one line the holding worker says about its work.
 func (s *surfaceContext) progress(args []string) int {
-	const usage = `usage: tasks progress <ref> "<one line>" --worker <id> [--json]`
+	const usage = `usage: tasks progress <ref> "<one line>" --worker <id> --claimed-at <stamp> [--json]`
 	worker, rest, _ := extractValue(args, "--worker")
+	claimedAt, rest, _ := extractValue(rest, "--claimed-at")
 	flags, rest, err := takeFlags(rest, "--json")
 	if err != nil {
 		return abort(err.Error())
@@ -35,8 +40,11 @@ func (s *surfaceContext) progress(args []string) int {
 	if worker = workerID(worker); worker == "" {
 		return abort("missing worker id — " + workerHint)
 	}
+	if strings.TrimSpace(claimedAt) == "" {
+		return abort(claimedAtHint)
+	}
 	return s.handover(args, rest[0], flags["--json"], store.DelegationRequest{
-		Verb: store.VerbProgress, Text: strings.Join(rest[1:], " "), Worker: worker,
+		Verb: store.VerbProgress, Text: strings.Join(rest[1:], " "), Worker: worker, ClaimedAt: claimedAt,
 	}, func(result store.MutationResult) string {
 		switch wait := result.Summary.RetryAfter; {
 		case wait > 0:
@@ -53,8 +61,9 @@ func (s *surfaceContext) progress(args []string) int {
 // --file exists for the reason --note-file does: a result is prose, and the
 // agent writing one should not have to fight shell quoting.
 func (s *surfaceContext) result(args []string) int {
-	const usage = `usage: tasks result <ref> "<summary>"|--file <path|-> [--work-ref <url-or-id>] --worker <id> [--json]`
+	const usage = `usage: tasks result <ref> "<summary>"|--file <path|-> [--work-ref <url-or-id>] --worker <id> --claimed-at <stamp> [--json]`
 	worker, rest, _ := extractValue(args, "--worker")
+	claimedAt, rest, _ := extractValue(rest, "--claimed-at")
 	workRef, rest, _ := extractValue(rest, "--work-ref")
 	file, rest, hasFile := extractValue(rest, "--file")
 	flags, rest, err := takeFlags(rest, "--json")
@@ -66,6 +75,9 @@ func (s *surfaceContext) result(args []string) int {
 	}
 	if worker = workerID(worker); worker == "" {
 		return abort("missing worker id — " + workerHint)
+	}
+	if strings.TrimSpace(claimedAt) == "" {
+		return abort(claimedAtHint)
 	}
 	text := strings.Join(rest[1:], " ")
 	if hasFile {
@@ -81,7 +93,7 @@ func (s *surfaceContext) result(args []string) int {
 		text = string(content)
 	}
 	return s.handover(args, rest[0], flags["--json"], store.DelegationRequest{
-		Verb: store.VerbResult, Text: normalizeNoteLineEndings(text), WorkRef: workRef, Worker: worker,
+		Verb: store.VerbResult, Text: normalizeNoteLineEndings(text), WorkRef: workRef, Worker: worker, ClaimedAt: claimedAt,
 	}, func(store.MutationResult) string { return "result handed in, waiting for review: " })
 }
 
@@ -123,11 +135,11 @@ func (s *surfaceContext) handover(args []string, ref string, asJSON bool,
 	if code != 0 {
 		return code
 	}
-	today, status := s.today()
-	if status != 0 {
-		return status
+	request.ID = item.ID
+	if request.Verb == store.VerbSendBack {
+		// The decision is about the result this command found.
+		request.ExpectedRevision = queries.Snapshot().RevisionFor(item)
 	}
-	request.ID, request.Today = item.ID, today
 	request.CoalesceKey = s.delegationCoalesceKey(action)
 	result := s.writeStore().WriteDelegation(request)
 	if status := s.delegationFailed(result, args, action); status != 0 {
