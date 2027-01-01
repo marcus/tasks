@@ -34,8 +34,8 @@ const (
 	ReasonLaterRound = "later_round"
 	// One claim, edited differently on both sides.
 	ReasonSameClaim = "same_claim"
-	// The task was completed with this result, whatever the other side did.
-	ReasonAcceptedResult = "accepted_result"
+	// The other side completed the task, which settles the worker and the result.
+	ReasonCompleted = "completed"
 
 	ResultFiled = "result_filed"
 

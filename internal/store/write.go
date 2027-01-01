@@ -666,17 +666,19 @@ func rollDelegationForward(target *record.Record, context patchContext) {
 		return
 	}
 	fileResult(target)
-	rolled := existing.clone()
+	rolled, stamp := existing.clone(), max(context.stamp, existing.text("at"))
 	if kind == "human" {
 		rolled.set("status", DelegationDelegated)
 	} else {
 		if markerStatus(existing) == DelegationClaimed {
+			// Later than the claim it ends, like a send back.
+			stamp = record.StampAfter(stamp, existing.text("at"))
 			rolled.nextRound()
 		}
 		rolled.endClaim()
 		delete(rolled, record.SentBackField)
 	}
-	rolled.set("at", context.stamp)
+	rolled.set("at", stamp)
 	rolled.set("work_ref", "")
 	target.Set(DelegationField, orderedDelegation(rolled, markerOrder(*target)))
 }

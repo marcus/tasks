@@ -934,7 +934,8 @@ func (q *Queries) deferredMatch(item store.Item, filter query.Filter) bool {
 		}
 		return q.Deferred(item)
 	}
-	if filter.Scope() == query.ScopeOpen {
+	// A result waits for its owner whenever the task itself is due.
+	if filter.Scope() == query.ScopeOpen && !filter.AwaitingReview() {
 		return q.AvailabilityFor(item).Available()
 	}
 	return true

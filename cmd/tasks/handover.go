@@ -79,6 +79,11 @@ func (s *surfaceContext) result(args []string) int {
 	if strings.TrimSpace(claimedAt) == "" {
 		return abort(claimedAtHint)
 	}
+	for flag, value := range map[string]string{"--work-ref": workRef, "--file": file} {
+		if err := refuseFlagAsValue(flag, value); err != nil {
+			return abort(err.Error())
+		}
+	}
 	text := strings.Join(rest[1:], " ")
 	if hasFile {
 		var content []byte
@@ -93,7 +98,7 @@ func (s *surfaceContext) result(args []string) int {
 		text = string(content)
 	}
 	return s.handover(args, rest[0], flags["--json"], store.DelegationRequest{
-		Verb: store.VerbResult, Text: normalizeNoteLineEndings(text), WorkRef: workRef, Worker: worker, ClaimedAt: claimedAt,
+		Verb: store.VerbResult, Text: normalizeNoteLineEndings(text), WorkRef: clearedWorkRef(strings.TrimSpace(workRef)), Worker: worker, ClaimedAt: claimedAt,
 	}, func(store.MutationResult) string { return "result handed in, waiting for review: " })
 }
 

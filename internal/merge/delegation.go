@@ -47,22 +47,26 @@ func chooseDelegation(base, ours, theirs DelegationSide) delegationChoice {
 	oursChanged := !sameDelegation(ours.Marker, base.Marker)
 	theirsChanged := !sameDelegation(theirs.Marker, base.Marker)
 
-	// A completed task keeps the result that was accepted, and its worker. Only
-	// a removal overrides that, and it contradicts the acceptance.
+	// Completing a task decides on what that side held: the worker, and the
+	// result or the lack of one. Nothing the other side brings may be credited
+	// with it. Only a removal overrides that, and it contradicts an acceptance.
 	for _, pair := range [][2]DelegationSide{{ours, theirs}, {theirs, ours}} {
 		done, open := pair[0], pair[1]
-		if base.State == "" || terminalStates[base.State] || !terminalStates[done.State] || terminalStates[open.State] ||
-			record.HandoverOf(done.Marker).Result == nil || nilValue(base.Marker) && nilValue(open.Marker) {
+		if base.State == "" || terminalStates[base.State] || !terminalStates[done.State] || terminalStates[open.State] {
 			continue
 		}
-		if nilValue(open.Marker) {
-			return delegationChoice{conflict: true, reason: ReasonRemovalWins}
+		accepted, offered := liveResult(done.Marker), liveResult(open.Marker)
+		switch {
+		case nilValue(open.Marker):
+			if !nilValue(base.Marker) && accepted != nil {
+				return delegationChoice{conflict: true, reason: ReasonRemovalWins}
+			}
+		case offered != nil && (accepted == nil || *accepted != *offered):
+			return delegationChoice{marker: done.Marker, conflict: true, reason: ReasonCompleted}
+		case delegationClaimed(done.Marker) && !sameClaim(ours.Marker, theirs.Marker):
+			return delegationChoice{marker: done.Marker, reason: ReasonCompleted,
+				conflict: !sameDelegation(open.Marker, base.Marker)}
 		}
-		if sameClaim(ours.Marker, theirs.Marker) {
-			break
-		}
-		return delegationChoice{marker: done.Marker, reason: ReasonAcceptedResult,
-			conflict: !sameDelegation(open.Marker, base.Marker)}
 	}
 
 	switch {
@@ -100,6 +104,8 @@ func DelegationSettled(base, ours, theirs DelegationSide, merged json.RawMessage
 	}
 	return sameValue(record.LiveDelegation(merged), record.LiveDelegation(choice.marker))
 }
+
+func liveResult(marker json.RawMessage) *record.HandoverNote { return record.HandoverOf(marker).Result }
 
 // sameDelegation compares two live markers apart from their progress lines.
 func sameDelegation(left, right json.RawMessage) bool {

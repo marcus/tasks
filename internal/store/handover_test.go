@@ -164,7 +164,11 @@ func TestProgressIsThrottledAndBounded(t *testing.T) {
 	if readStore(t, store) != before {
 		t.Fatal("a throttled line was written")
 	}
-	*now = now.Add(11 * time.Second)
+	*now = now.Add(-6 * time.Second) // a clock a little behind is no way around it
+	if got := say(MutationNoChange, "Still too soon"); got.Summary.RetryAfter != 15 {
+		t.Fatalf("retry after = %d", got.Summary.RetryAfter)
+	}
+	*now = now.Add(17 * time.Second)
 	say(MutationOK, "Next")
 	if got := say(MutationNoChange, "Next"); got.Summary.RetryAfter != 0 {
 		t.Fatalf("repeating a line asked for a retry in %d", got.Summary.RetryAfter)
@@ -315,6 +319,48 @@ func TestALateRetryDoesNotAnswerTheNextRound(t *testing.T) {
 	}
 }
 
+// Neither a briefing edit on a slow clock nor the next occurrence leads back to
+// the identity of a claim that has ended.
+func TestAnEndedClaimIsNeverNamedAgain(t *testing.T) {
+	for _, more := range []string{"", `,"scheduled":"2026-03-14","recur":"+1w"`} {
+		store, now := handoverStore(t, claimedMarker, more)
+		*now, _ = time.Parse(time.RFC3339, claimedAt)
+		write(t, store, MutationOK, DelegationRequest{Verb: VerbResult, Text: "First", Worker: worker})
+		if more == "" {
+			write(t, store, MutationOK, DelegationRequest{Verb: VerbSendBack, Text: "More"})
+			write(t, store, MutationOK, DelegationRequest{Verb: VerbDelegationNote, Note: "Clarified"})
+			write(t, store, MutationOK, DelegationRequest{Verb: VerbDelegate, Kind: "agent", Mode: "implement"})
+		} else if got := patch(t, store, handoverID, FieldState, TextValue("DONE")); got.Status != MutationOK {
+			t.Fatal(got)
+		}
+		write(t, store, MutationOK, DelegationRequest{Verb: VerbClaim, Worker: worker})
+		write(t, store, MutationConflict, DelegationRequest{Verb: VerbResult, Text: "First", Worker: worker})
+	}
+}
+
+// What an older Tasks wrote as strings is respelled by the next write, which
+// may be a progress line and must not move the revision.
+func TestProgressRespellsWithoutMovingTheRevision(t *testing.T) {
+	store, _ := handoverStore(t, claimedMarker[:len(claimedMarker)-1]+`,"round":"1"}`, "")
+	digest := func() string {
+		snapshot, err := store.ReadSnapshot(false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range snapshot.Items() {
+			if item.ID == handoverID {
+				return snapshot.RevisionFor(item)
+			}
+		}
+		return ""
+	}
+	before := digest()
+	write(t, store, MutationOK, DelegationRequest{Verb: VerbProgress, Text: "Reading", Worker: worker})
+	if digest() != before {
+		t.Fatal("the revision moved")
+	}
+}
+
 // An Undo notice, a move or a list edit made on a list that was read before a
 // progress line arrived still works, whichever device wrote the line.
 func TestProgressLeavesLibraryRevisionsUsable(t *testing.T) {
@@ -444,6 +490,7 @@ func TestSyncOfHandedWork(t *testing.T) {
 		{"accept, send back", accept, sendBack, MutationConflict, ""},
 		{"accept, release", accept, release, MutationConflict, ""},
 		{"accept, keep open", accept, keepOpen, MutationConflict, ""},
+		{"finished unseen, a result", nil, nil, MutationConflict, ""},
 		{"send back, progress", sendBack, line, MutationOK, `"round":1`},
 		{"send back, other fields", sendBack, rename, MutationOK, `"sent_back":{"note":"More"`},
 		{"send back, work reference", sendBack, reference, MutationConflict, ""},
@@ -452,6 +499,12 @@ func TestSyncOfHandedWork(t *testing.T) {
 		{"work reference, progress", reference, line, MutationOK, `"work_ref":"pr/1"`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			base := base
+			if c.left == nil {
+				before, _ := handoverStore(t, claimedMarker, "")
+				base = before.SyncLibrary(nil).Pair
+				c.left, c.right = accept, do(DelegationRequest{Verb: VerbResult, Text: "Two", Worker: worker})
+			}
 			for _, sides := range [][2]device{{c.left, c.right}, {c.right, c.left}} {
 				stores := [2]*Store{}
 				for index, change := range sides {

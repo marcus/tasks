@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -9,6 +10,14 @@ import (
 // They normalize HERE, once, rather than at each surface: when the CLI kept its
 // own list it stored the literal string "none" while the TUI cleared.
 var workRefClearWords = []string{"off", "none"}
+
+// clearedWorkRef is the reference, or "" for a word that means there is none.
+func clearedWorkRef(reference string) string {
+	if slices.ContainsFunc(workRefClearWords, func(word string) bool { return strings.EqualFold(reference, word) }) {
+		return ""
+	}
+	return reference
+}
 
 // workref records where the work lives — a ticket, a PR, a brief, a session.
 //
@@ -35,12 +44,7 @@ func (s *surfaceContext) workref(args []string) int {
 	if !utf8.ValidString(reference) {
 		return abort("work reference is not valid UTF-8 text")
 	}
-	for _, word := range workRefClearWords {
-		if strings.EqualFold(reference, word) {
-			reference = ""
-			break
-		}
-	}
+	reference = clearedWorkRef(reference)
 
 	queries, status := s.readQueries(args, "workref")
 	if status != 0 {

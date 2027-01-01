@@ -3,6 +3,7 @@ package application
 import (
 	"encoding/json"
 	"os"
+	"strings"
 	"sync"
 
 	"github.com/marcus/tasks/internal/record"
@@ -65,7 +66,7 @@ func capableFactory() (func(*store.Store) Store, *capableStore) {
 // -- capabilities -------------------------------------------------------------
 
 func (c *capableStore) PatchesField(field store.PatchField) bool {
-	return field == store.FieldPriority || field == store.FieldState || field == FieldBody ||
+	return field == store.FieldPriority || field == store.FieldState || field == store.FieldBodyAppend ||
 		field == store.FieldDeferred || field == store.FieldContexts || field == store.FieldTags
 }
 
@@ -80,9 +81,9 @@ func (c *capableStore) Patch(request store.PatchRequest) store.MutationResult {
 
 func (c *capableStore) PatchTaskCoalesced(id string, field store.PatchField, value, expected, label, today, coalesceKey string) store.MutationResult {
 	c.record(recordedCall{verb: "patch:" + string(field), id: id, coalesceKey: coalesceKey, detail: value})
-	if field == FieldBody {
+	if field == store.FieldBodyAppend {
 		return c.edit(id, func(target *record.Record) bool {
-			target.SetString("body", value)
+			target.SetString("body", strings.TrimPrefix(target.String("body")+"\n"+value, "\n"))
 			return true
 		})
 	}

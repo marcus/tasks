@@ -55,8 +55,8 @@ worker, claimed_at}`, `result {summary, at, worker, claimed_at}` and
   holders. `round` counts the owner's decisions inside the value itself, so the
   order still needs no base. Two copies of one claim merge member by member,
   because nothing in them can change the holder.
-- **Accepting is final in a merge.** A task closed with a result keeps that result
-  and worker against anything but an `undelegate`.
+- **Completing is final in a merge.** A closed task keeps the worker and the result
+  it was closed with, or no result, against anything but an `undelegate`.
 
 ## Consequences
 

@@ -171,7 +171,7 @@ func (s *Store) WriteDelegation(request DelegationRequest) MutationResult {
 	case VerbDelegate:
 		plan = func(target *record.Record) delegationPlan { return s.planDelegate(target, request) }
 	case VerbUndelegate:
-		plan = func(target *record.Record) delegationPlan { return planUndelegate(target) }
+		plan = planUndelegate
 	case VerbClaim:
 		plan = func(target *record.Record) delegationPlan { return s.planClaim(target, request.Worker) }
 	case VerbRelease:
@@ -431,7 +431,7 @@ func (s *Store) planDelegationNote(target *record.Record, note string) delegatio
 	// as a conflict. For a claim the byte tiebreak already resolves in the
 	// note-bearing marker's favour, which is the outcome we want.
 	if markerStatus(candidate) != DelegationClaimed {
-		candidate.set("at", DelegationStamp(s.now()))
+		candidate.set("at", s.markerStamp(existing))
 	}
 	encoded := orderedDelegation(candidate, markerOrder(*target))
 	target.Set(DelegationField, encoded)
@@ -475,7 +475,7 @@ func (s *Store) planRelease(target *record.Record, worker string, force bool) de
 	fileResult(target)
 	released := existing.clone()
 	released.endClaim()
-	released.set("at", DelegationStamp(s.now()))
+	released.set("at", s.markerStamp(existing))
 	target.Set(DelegationField, orderedDelegation(released, markerOrder(*target)))
 	return delegationPlan{status: MutationOK, label: "release: " + target.String("title")}
 }
@@ -606,7 +606,7 @@ func (s *Store) planDelegate(target *record.Record, request DelegationRequest) d
 	candidate := marker{}
 	for key, value := range map[string]string{
 		"kind": kind, "mode": mode, "assignee": assignee,
-		"at": DelegationStamp(s.now()), "status": status, "work_ref": retained,
+		"at": s.markerStamp(existing), "status": status, "work_ref": retained,
 		"note": retainedNote, "agent": retainedAgent,
 	} {
 		candidate.set(key, value)
@@ -680,11 +680,15 @@ func (s *Store) planClaim(target *record.Record, worker string) delegationPlan {
 	claimed.endClaim()
 	claimed.set("status", DelegationClaimed)
 	claimed.set("assignee", worker)
-	// Never before the marker it takes: a slow clock must not repeat the
-	// identity of an earlier claim.
-	claimed.set("at", record.HandoverStamp(s.now(), existing.text("at"), nil))
+	claimed.set("at", s.markerStamp(existing))
 	target.Set(DelegationField, orderedDelegation(claimed, markerOrder(*target)))
 	return delegationPlan{status: MutationOK, label: "claim: " + target.String("title")}
+}
+
+// markerStamp is now, but never before the marker it replaces. A claim is named
+// by its instant, so a slow clock must not lead back to an earlier one.
+func (s *Store) markerStamp(existing marker) string {
+	return max(DelegationStamp(s.now()), existing.text("at"))
 }
 
 // reservedFor reports whether a worker id may claim work reserved for agent.

@@ -235,6 +235,11 @@ func taskRevision(records []record.Record, index int, siblings siblingIndex) (st
 		raw := fieldRaw(parsed, field)
 		if field == record.DelegationField {
 			// A progress line must not make an editor someone has open stale.
+			// Nor may the respelling that comes with it, of what an older Tasks
+			// wrote as strings.
+			if text, err := record.NestedCanonical(field, raw); err == nil {
+				raw = json.RawMessage(text)
+			}
 			raw = record.WithoutProgress(raw)
 		}
 		value, err := revisionValue(raw)

@@ -237,9 +237,6 @@ var supportedPatchFields = map[store.PatchField]bool{
 	store.FieldState:    true,
 }
 
-// FieldBody is the body patch the release-note composition needs.
-const FieldBody = store.FieldBody
-
 // FieldPatcher is a store that publishes its own patchable field set. A store
 // that implements it is believed over the default above, which is what lets the
 // vocabulary widen from the side that owns it — as *store.Store now does,

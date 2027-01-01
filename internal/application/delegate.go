@@ -308,12 +308,8 @@ func (a *Application) releaseNoteFollowUp(command DelegationCommand, coalesceKey
 	if !found {
 		return Outcome{}
 	}
-	body := strings.Join(queries.Body(item), "\n")
-	value := note
-	if body != "" {
-		value = body + "\n" + note
-	}
-	return a.patchField(command.ID, FieldBody, value, "release: "+item.Title, coalesceKey, operation)
+	// An append, never a new body: the release may just have filed a result.
+	return a.patchField(command.ID, store.FieldBodyAppend, note, "release: "+item.Title, coalesceKey, operation)
 }
 
 // patchField is the composed half of a delegation, written through the store's

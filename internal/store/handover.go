@@ -75,8 +75,8 @@ func (s *Store) planProgress(target *record.Record, request DelegationRequest) d
 			return delegationPlan{status: MutationOK, noChange: true}
 		}
 		if last, err := time.Parse(time.RFC3339, now.Progress.At); err == nil {
-			if since := s.now().Sub(last); since >= 0 && since < ProgressInterval {
-				wait := ProgressInterval - since
+			if since := s.now().Sub(last); since.Abs() < ProgressInterval {
+				wait := min(ProgressInterval-since, ProgressInterval)
 				return delegationPlan{status: MutationOK, noChange: true,
 					retryAfter: int((wait + time.Second - 1) / time.Second)}
 			}
@@ -154,7 +154,7 @@ func (s *Store) planSendBack(target *record.Record, note string) delegationPlan 
 	candidate.nextRound()
 	// Later than the claim it ends, so neither that claim's identity nor the
 	// `ready` stamp a wake looks for can come round again.
-	stamp := record.HandoverStamp(s.now(), "", &record.HandoverNote{At: existing.text("at")})
+	stamp := record.StampAfter(DelegationStamp(s.now()), existing.text("at"))
 	candidate.set("at", stamp)
 	candidate[record.SentBackField] = record.HandoverRaw(record.SentBackField, record.HandoverNote{Text: note, At: stamp})
 	target.Set(DelegationField, orderedDelegation(candidate, markerOrder(*target)))

@@ -7,7 +7,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/marcus/tasks/internal/store"
-	"github.com/marcus/tasks/internal/taskquery"
 )
 
 // release hands a claim back to the agent-ready queue: claimed → ready, with the
@@ -57,7 +56,7 @@ func (s *surfaceContext) release(args []string) int {
 	// release never leaves a stray blocker line behind. A failed note never
 	// turns a successful release into a failure — it is reported alongside.
 	if hasNote && note != "" {
-		if reason := s.appendReleaseNote(writer, queries, item, note, coalesceKey); reason != "" {
+		if reason := s.appendReleaseNote(writer, item, note, coalesceKey); reason != "" {
 			fmt.Fprintln(os.Stderr, "note was not appended: "+reason)
 		} else if fresh, ok := s.reReadAfterNote(item.ID); ok {
 			result.ReadSnapshot = fresh
@@ -78,11 +77,14 @@ func (s *surfaceContext) release(args []string) int {
 // appendReleaseNote is the composed half of a release, written through the
 // store's own single-field transaction under the release's coalesce key.
 //
+// It is an append, never a new body: the release may just have filed a result in
+// the notes.
+//
 // It returns the reason it did not apply, or "" on success. Unusable text
 // degrades to a stated "not applied" rather than to a panic on top of a
 // completed write.
-func (s *surfaceContext) appendReleaseNote(writer *store.Store, queries *taskquery.Queries,
-	item store.Item, note, coalesceKey string) string {
+func (s *surfaceContext) appendReleaseNote(writer *store.Store, item store.Item,
+	note, coalesceKey string) string {
 
 	if !utf8.ValidString(note) {
 		return "release note is not valid UTF-8 text"
@@ -91,21 +93,12 @@ func (s *surfaceContext) appendReleaseNote(writer *store.Store, queries *taskque
 	if trimmed == "" {
 		return ""
 	}
-	fresh, ok := queries.FindLive(item.ID)
-	if !ok {
-		fresh = item
-	}
-	body := strings.Join(queries.Body(fresh), "\n")
-	value := trimmed
-	if body != "" {
-		value = body + "\n" + trimmed
-	}
 	today, status := s.today()
 	if status != 0 {
 		return "task store unavailable"
 	}
-	result := writer.PatchTaskCoalesced(item.ID, store.FieldBody, value,
-		patchBaseline(writer, item.ID, store.FieldBody), "release: "+item.Title, today, coalesceKey)
+	result := writer.PatchTaskCoalesced(item.ID, store.FieldBodyAppend, trimmed,
+		patchBaseline(writer, item.ID, store.FieldBodyAppend), "release: "+item.Title, today, coalesceKey)
 	if result.OK() {
 		return ""
 	}

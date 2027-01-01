@@ -256,9 +256,10 @@ order:
 1. **removal absorbs**: if either side dropped a marker the base carried, the
    merge drops it. Owner `undelegate` is the always-wins override and the
    escape hatch for every rule below;
-2. **an accepted result stays accepted**: when one side closed a task with a
-   waiting result and the other still has a marker, the closing side's marker is
-   kept, so a completion never credits another worker or an answer nobody read;
+2. **a completion settles the claim**: when one side closed a claimed task and the
+   other still has a marker, the closing side's marker is kept with its result, or
+   without one, so a completion never credits another worker or an answer nobody
+   read;
 3. the **higher `round`**: a send back, or the accepted occurrence of a recurring
    task, beats the claim it ended and every earlier one;
 4. a **`claimed`** marker beats any non-claimed one, so a live claim is never
@@ -288,6 +289,7 @@ conflict.
 | --- | --- | --- | --- |
 | accept | progress, or other fields | done, accepted result | no |
 | accept | sent back, released, claimed again, or a new result | done, accepted result; any other result in the notes | yes |
+| completed with no result | a result for it | done without it; the result in the notes | yes |
 | accept | `undelegate` | done, no delegation, result in the notes | yes |
 | send back | progress, or other fields | sent back | no |
 | send back | briefing or work reference changed | sent back | yes |
@@ -312,7 +314,7 @@ and names the claim.
 
 Choosing the holder is a maximum over one total order, so orders of merging that
 report no conflict agree. A merge event names the reason: `removal_wins`,
-`accepted_result`, `later_round`, `claim_holds`, `earlier_claim`, `later_intent` or
+`completed`, `later_round`, `claim_holds`, `earlier_claim`, `later_intent` or
 `same_claim`, with `result_filed` when a result was added to the notes. Afterwards
 the marker is reconciled with the rest of the merged record, which can
 additionally clear it with `cleared_on_non_task`, `cleared_on_proposal`, or

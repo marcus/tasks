@@ -484,7 +484,7 @@ func TestReleaseNoteIsAppendedUnderTheReleaseCoalesceKey(t *testing.T) {
 		switch call.verb {
 		case "release":
 			releaseKey = call.coalesceKey
-		case "patch:body":
+		case "patch:body_append":
 			noteKey = call.coalesceKey
 		}
 	}
@@ -558,7 +558,7 @@ func TestABlankReleaseNoteIsNoNote(t *testing.T) {
 		t.Fatalf("status = %q", result.Status)
 	}
 	for _, call := range double.log() {
-		if call.verb == "patch:body" {
+		if call.verb == "patch:body_append" {
 			t.Fatal("a blank note must not produce a write")
 		}
 	}

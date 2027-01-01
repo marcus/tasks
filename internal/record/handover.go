@@ -137,13 +137,9 @@ func canonicalHandover(key string, raw json.RawMessage) (json.RawMessage, *Hando
 	if err != nil {
 		return nil, nil, false
 	}
-	note, seen := HandoverNote{}, map[string]bool{}
+	note := HandoverNote{}
 	extra := []Field{}
 	for _, field := range fields {
-		if seen[field.Key] {
-			continue
-		}
-		seen[field.Key] = true
 		into := map[string]*string{handoverText[key]: &note.Text, "at": &note.At}
 		if key != SentBackField {
 			into["worker"], into["claimed_at"] = &note.Worker, &note.ClaimedAt
@@ -327,14 +323,17 @@ func ObjectRaw(fields []Field) json.RawMessage {
 // it belongs to and always after the value it replaces, so a slow clock cannot
 // hide a newer line behind an older one.
 func HandoverStamp(now time.Time, claimedAt string, previous *HandoverNote) string {
-	stamp := DelegationStamp(now)
-	if stamp < claimedAt {
-		stamp = claimedAt
+	stamp := max(DelegationStamp(now), claimedAt)
+	if previous != nil {
+		stamp = StampAfter(stamp, previous.At)
 	}
-	if previous != nil && stamp <= previous.At {
-		if last, err := time.Parse(delegationStampLayout, previous.At); err == nil {
-			stamp = DelegationStamp(last.Add(time.Second))
-		}
+	return stamp
+}
+
+// StampAfter is stamp, or the second after previous when that is later.
+func StampAfter(stamp, previous string) string {
+	if last, err := time.Parse(delegationStampLayout, previous); err == nil && stamp <= previous {
+		return DelegationStamp(last.Add(time.Second))
 	}
 	return stamp
 }

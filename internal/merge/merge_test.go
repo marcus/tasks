@@ -656,7 +656,7 @@ func TestALiveClaimOutranksAConcurrentReleaseAndKeepsItsProvenance(t *testing.T)
 	if forward.Text != reverse.Text {
 		t.Fatalf("not commutative")
 	}
-	if forward.Events[0].Delegation.Reason != ReasonClaimHolds {
+	if forward.Events[0].Delegation.Reason != ReasonCompleted {
 		t.Fatalf("reason = %v", forward.Events[0].Delegation.Reason)
 	}
 }

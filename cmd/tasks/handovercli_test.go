@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -52,4 +53,18 @@ func TestHandoverOnTheCommandLine(t *testing.T) {
 	says(do(0, "show", "ffff0002"), "sent back: How long?", "Result from clara: Go with two.", "Sent back: How long?")
 	says(do(0, "list", "--agent-ready", "--agent", "clara"), "sent back: How long?")
 	says(do(1, "send-back", "ffff0002", "--note", "Again"), "no result is waiting for review")
+
+	// A release files the waiting result, and its note goes below it.
+	do(0, "claim", "ffff0002", "--worker", "clara/1")
+	var task map[string]any
+	if err := json.Unmarshal([]byte(do(0, "show", "ffff0002", "--json").stdout), &task); err != nil {
+		t.Fatal(err)
+	}
+	again := task["delegation"].(map[string]any)["at"].(string)
+	says(do(1, "result", "ffff0002", "Two years.", "--worker", "clara/1", "--claimed-at", again, "--work-ref", "--json"), "expects a value")
+	do(0, "result", "ffff0002", "Two years.", "--worker", "clara/1", "--claimed-at", again, "--work-ref", "off")
+	do(0, "defer", "ffff0002", "2099-01-01")
+	says(do(0, "list", "--awaiting-review"), "result: Two years.")
+	do(0, "release", "ffff0002", "--worker", "clara/1", "--note", "Blocked.")
+	says(do(0, "show", "ffff0002"), "Result from clara: Two years.", "Blocked.", "pr/1")
 }

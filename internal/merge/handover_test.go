@@ -82,6 +82,8 @@ func TestHandingBackMergesByTheTable(t *testing.T) {
 	})
 	keepOpen := start.with(func(s *task) { s.marker, s.body = nil, resultNote })
 	progress := start.with(func(s *task) { s.marker["progress"] = said("progress", "Late line", 4, "clara/1", 1) })
+	working := start.with(func(s *task) { delete(s.marker, "result") })
+	finished := working.with(func(s *task) { s.state = "DONE" })
 	title := start.with(func(s *task) { s.title = "Book a car" })
 	brief := start.with(func(s *task) { s.marker["note"] = "New brief" })
 	reference := start.with(func(s *task) { s.marker["work_ref"] = "pr/1" })
@@ -105,10 +107,11 @@ func TestHandingBackMergesByTheTable(t *testing.T) {
 		{"accept, progress", accept, progress, "DONE", progress.marker, nil, false, "", ""},
 		{"accept, other fields", accept, title, "DONE", held, nil, false, "", ""},
 		{"accept, work reference", accept, reference, "DONE", reference.marker, nil, false, "", ""},
-		{"accept, sent back", accept, sendBack, "DONE", held, []string{resultNote}, true, ReasonAcceptedResult, "clara/1"},
-		{"accept, released", accept, released, "DONE", held, []string{resultNote}, true, ReasonAcceptedResult, "clara/1"},
-		{"accept, another result", accept, claimedAgain, "DONE", held, []string{"- Result from wren: Three"}, true, ReasonAcceptedResult, "clara/1"},
+		{"accept, sent back", accept, sendBack, "DONE", held, []string{resultNote}, true, ReasonCompleted, "clara/1"},
+		{"accept, released", accept, released, "DONE", held, []string{resultNote}, true, ReasonCompleted, "clara/1"},
+		{"accept, another result", accept, claimedAgain, "DONE", held, []string{"- Result from wren: Three"}, true, ReasonCompleted, "clara/1"},
 		{"accept, keep open", accept, keepOpen, "DONE", nil, []string{resultNote}, true, ReasonRemovalWins, ""},
+		{"completed without a result, a result", finished, start, "DONE", working.marker, []string{resultNote}, true, ReasonCompleted, "clara/1"},
 		{"send back, progress", sendBack, progress, "NEXT", sendBack.marker, []string{resultNote}, false, "", ""},
 		{"send back, other fields", sendBack, title, "NEXT", sendBack.marker, []string{resultNote}, false, "", ""},
 		{"send back, briefing", sendBack, brief, "NEXT", sendBack.marker, []string{resultNote}, true, ReasonLaterRound, ""},
@@ -123,7 +126,11 @@ func TestHandingBackMergesByTheTable(t *testing.T) {
 			brief.with(func(s *task) { s.marker["work_ref"] = "pr/1" }).marker, nil, false, "", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			base := start.doc(baseRecords(), homeStamp)
+			from := start
+			if c.left.marker != nil && c.left.marker["result"] == nil && c.left.state == "DONE" {
+				from = working
+			}
+			base := from.doc(baseRecords(), homeStamp)
 			left, right := c.left.doc(base, homeStamp), c.right.doc(base, workStamp)
 			merged, result := mergeDocs(t, base, left, right)
 			if reverse := Merge(base.text(t), right.text(t), left.text(t)); reverse.Text != result.Text {
@@ -212,12 +219,14 @@ type history struct {
 	text    []string
 	before  []map[int]bool // ancestors, itself included
 	results []string
-	clash   []bool // a merge behind this commit reported a conflict
-	log     []string
+	// accepted is every result a completion was made with.
+	accepted map[string]bool
+	clash    []bool // a merge behind this commit reported a conflict
+	log      []string
 }
 
 func newHistory(t *testing.T, start task) *history {
-	h := &history{t: t}
+	h := &history{t: t, accepted: map[string]bool{}}
 	h.add(start, false)
 	return h
 }
@@ -283,11 +292,15 @@ func (h *history) check(heads [3]int) (clean int, orders []task) {
 		}
 		end := h.commits[at]
 		orders = append(orders, end)
+		raw, _ := json.Marshal(end.marker)
+		now := record.HandoverOf(raw).Result
+		if end.state == "DONE" && now != nil && !h.accepted[now.Text] {
+			h.t.Fatalf("completed with result %s, which nobody accepted: %s", now.Text, strings.Join(h.log, " "))
+		}
 		if h.clash[at] {
 			continue
 		}
 		clean++
-		raw, _ := json.Marshal(end.marker)
 		held := ""
 		if end.marker != nil {
 			held = canonical(record.WithoutProgress(raw))
@@ -298,7 +311,7 @@ func (h *history) check(heads [3]int) (clean int, orders []task) {
 			h.t.Fatalf("two orders without a conflict disagree:\n%s\n%s\n%s", agreed, got, strings.Join(h.log, " "))
 		}
 		for _, result := range h.results {
-			if now := record.HandoverOf(raw).Result; !strings.Contains(end.body, ": "+result) && (now == nil || now.Text != result) {
+			if !strings.Contains(end.body, ": "+result) && (now == nil || now.Text != result) {
 				h.t.Fatalf("result %s vanished without a conflict: %s", result, strings.Join(h.log, " "))
 			}
 		}
@@ -327,7 +340,7 @@ func TestReviewedHistoriesAgreeInEveryOrder(t *testing.T) {
 	t.Run("accept, send back and a work reference", func(t *testing.T) {
 		start := claimedStart().with(func(s *task) { s.marker["result"] = said("result", "R0", 2, "al/1", 1) })
 		h := newHistory(t, start)
-		h.results = []string{"R0"}
+		h.results, h.accepted = []string{"R0"}, map[string]bool{"R0": true}
 		accepted := h.add(start.with(func(s *task) { s.state = "DONE" }), false, 0)
 		returned := h.add(start.with(func(s *task) {
 			s.marker, s.body = ready(map[string]any{"at": stampAt(4), "sent_back": sentBack("More", 4), "round": 1}), "- Result from al: R0"
@@ -506,6 +519,9 @@ func (h *history) act(now task, rng *lcg, device, step, minute int) (string, tas
 	chosen := actions[rng.intn(len(actions))]
 	if chosen.name == "result" {
 		h.results = append(h.results, "R"+label)
+	}
+	if chosen.name == "done" && result != nil {
+		h.accepted[result.Text] = true
 	}
 	return chosen.name, now.with(chosen.do)
 }
