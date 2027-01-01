@@ -82,6 +82,27 @@ func (a *Application) SetDelegationNote(command DelegationCommand, operation *Op
 	return a.runDelegation(command, operation)
 }
 
+// ReportProgress writes the one line the holding worker says about its work.
+// A line sent too soon after the last is dropped as a no_change whose
+// Summary.RetryAfter says when the next one will be taken.
+func (a *Application) ReportProgress(command DelegationCommand, operation *OperationContext) Outcome {
+	command.Action = ActionProgress
+	return a.runDelegation(command, operation)
+}
+
+// SubmitResult hands the holding worker's work in, with an optional WorkRef.
+// The task then waits for its owner to complete it or send it back.
+func (a *Application) SubmitResult(command DelegationCommand, operation *OperationContext) Outcome {
+	command.Action = ActionResult
+	return a.runDelegation(command, operation)
+}
+
+// SendBack returns a waiting result to the agent that handed it in.
+func (a *Application) SendBack(command DelegationCommand, operation *OperationContext) Outcome {
+	command.Action = ActionSendBack
+	return a.runDelegation(command, operation)
+}
+
 func (a *Application) runDelegation(command DelegationCommand, operation *OperationContext) Outcome {
 	if messages := command.validate(); len(messages) > 0 {
 		return a.refuse(command, invalid(messages...))
@@ -115,7 +136,7 @@ func (a *Application) runDelegation(command DelegationCommand, operation *Operat
 	// delegation set is cleared when the agent pool replaces that person.
 	previous := a.markerOf(command.ID)
 
-	result := a.invokeDelegation(command, coalesceKey)
+	result := a.invokeDelegation(command, coalesceKey, operation)
 	if !result.OK() {
 		return a.finish(result, command, Outcome{}, previous, operation)
 	}
@@ -138,6 +159,10 @@ func (c DelegationCommand) storeRequest(coalesceKey string) store.DelegationRequ
 	if c.Action == ActionDelegate || c.Action == ActionDelegationNote {
 		request.Note, request.SetNote = c.normalizedNote(), c.SetNote
 	}
+	switch c.Action {
+	case ActionProgress, ActionResult, ActionSendBack:
+		request.Text = c.Note
+	}
 	if c.Action == ActionDelegate {
 		request.Agent, request.SetAgent = c.normalizedAgent(), c.SetAgent
 	}
@@ -153,15 +178,18 @@ func (a *Application) refuse(command DelegationCommand, outcome Outcome) Outcome
 	return outcome
 }
 
-func (a *Application) invokeDelegation(command DelegationCommand, coalesceKey string) Outcome {
+func (a *Application) invokeDelegation(command DelegationCommand, coalesceKey string,
+	operation *OperationContext) Outcome {
 	target := a.store()
 	// One store call carries every part of the command, so a three-part delegate
 	// is ONE write and therefore one undo step. Composing it here — delegate,
 	// then write the note — would be two writes, and the second could fail after
 	// the first landed.
 	if writer, ok := target.(DelegationWriter); ok {
-		return Outcome{MutationResult: writer.WriteDelegation(
-			command.storeRequest(coalesceKey))}
+		request := command.storeRequest(coalesceKey)
+		// The reader's day: a result taken off the marker is filed under it.
+		request.Today = a.today(operation)
+		return Outcome{MutationResult: writer.WriteDelegation(request)}
 	}
 	switch command.Action {
 	case ActionDelegate:

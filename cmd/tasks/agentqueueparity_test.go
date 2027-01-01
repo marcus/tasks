@@ -18,7 +18,8 @@ import (
 
 // The three operations an assistant needs to work its own queue, which
 // Daymark's MCP tools are built on: list what is reserved for it (and the
-// unreserved pool), claim, and release. The CLI and the API agree on each:
+// unreserved pool), claim, and release; then the hand-over: report, hand in,
+// send back. The CLI and the API agree on each:
 // the same tasks in the same order, and the same bytes and history entry
 // after a claim or a release.
 const agentQueueFixture = `{"type":"meta","version":2}
@@ -151,6 +152,15 @@ func TestAgentQueueListClaimReleaseParity(t *testing.T) {
 		{[]string{"release", "ccee0012", "--worker", "clara", "--note", "Needs Marcus."}, "POST", "/api/v1/tasks/ccee0012/release",
 			`{"worker":"clara","note":"Needs Marcus."}`},
 		{[]string{"claim", "ccee0013", "--worker", "clara"}, "POST", "/api/v1/tasks/ccee0013/claim", `{"worker":"clara"}`},
+		{[]string{"progress", "ccee0013", "Reading the brief", "--worker", "clara"}, "PUT", "/api/v1/tasks/ccee0013/progress",
+			`{"text":"Reading the brief","worker":"clara"}`},
+		{[]string{"result", "ccee0013", "Done.", "--work-ref", "pr/7", "--worker", "clara"}, "PUT", "/api/v1/tasks/ccee0013/result",
+			`{"summary":"Done.","work_ref":"pr/7","worker":"clara"}`},
+		{[]string{"send-back", "ccee0013", "--note", "Add a test."}, "POST", "/api/v1/tasks/ccee0013/send_back", `{"note":"Add a test."}`},
+		{[]string{"claim", "ccee0013", "--worker", "clara"}, "POST", "/api/v1/tasks/ccee0013/claim", `{"worker":"clara"}`},
+		{[]string{"result", "ccee0013", "Tested.", "--worker", "clara"}, "PUT", "/api/v1/tasks/ccee0013/result",
+			`{"summary":"Tested.","worker":"clara"}`},
+		{[]string{"undelegate", "ccee0013"}, "POST", "/api/v1/tasks/ccee0013/undelegate", ""},
 	} {
 		if result := runCLIAs(viaCLI, step.argv...); result.status != 0 {
 			t.Fatalf("%v: exit %d %q", step.argv, result.status, result.stderr)

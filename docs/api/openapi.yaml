@@ -214,6 +214,7 @@ paths:
                         project_filter: true
                         approve_delegate: true
                         named_agents: true
+                        agent_results: true
                     meta:
                       store_revision: "s1.6f2a9c0b"
         "503":
@@ -390,9 +391,10 @@ paths:
             recently archived, declined within the last 30 days, newest decline
             first — the HTTP mirror of `tasks list --rejected`.
 
-            `delegated` and `agent_ready` are delegation refinements of
+            `delegated`, `agent_ready` and `awaiting_review` are delegation refinements of
             the default open-live slice, mirroring `tasks list --delegated`
-            (under its default `--open`) and `tasks list --agent-ready`:
+            (under its default `--open`), `tasks list --agent-ready` and
+            `tasks list --awaiting-review`:
 
             - `delegated` — the documented shorthand for
               `scope=open&delegated=true`: every open live *and effectively
@@ -409,13 +411,18 @@ paths:
               scope is open-only by construction — a closed task is not
               claimable — and combining it with `delegated` or with a closed
               `state` is `422`, never a silently empty collection.
+            - `awaiting_review` — results agents handed in and their owner has
+              not decided: every open live task whose `awaiting_review` is true,
+              in the same order. Complete it to accept, or
+              `POST /tasks/{id}/send_back`. Combining it with `delegated` or a
+              closed `state` is `422`.
 
-            Other filters compose with both. `available=false` remains valid only
+            Other filters compose with all three. `available=false` remains valid only
             with `scope=open`.
           required: false
           schema:
             type: string
-            enum: [open, proposed, done, archived, all, rejected, delegated, agent_ready]
+            enum: [open, proposed, done, archived, all, rejected, delegated, agent_ready, awaiting_review]
             default: open
         - name: delegated
           in: query
@@ -433,8 +440,8 @@ paths:
             `false` and omitted are equivalent (no delegation filter).
             `scope=delegated` implies `delegated=true`, so pairing it with
             `delegated=false` is `422`; pairing this parameter with
-            `scope=agent_ready` is `422` because that scope is already a
-            delegation slice.
+            `scope=agent_ready` or `scope=awaiting_review` is `422` because those
+            scopes are already delegation slices.
           required: false
           schema: { type: boolean }
         - name: agent
@@ -520,8 +527,8 @@ paths:
             Restrict to one lifecycle state. Intersects with `scope`: the
             result contains only tasks whose state is in the scope's state set
             AND equals this value, so `scope=open&state=DONE` is an empty
-            collection, not an error. The two delegation scopes are the one
-            exception: `scope=delegated|agent_ready` with a non-open `state` is
+            collection, not an error. The three delegation scopes are the one
+            exception: `scope=delegated|agent_ready|awaiting_review` with a non-open `state` is
             `422` naming the query that would answer it, because an empty
             collection there is indistinguishable from "nothing is delegated".
           required: false
@@ -642,6 +649,7 @@ paths:
                             label: "acme/app#12"
                             source: "body"
                         agent_ready: false
+                        awaiting_review: false
                         proposed_by: null
                     meta:
                       store_revision: "s1.6f2a9c0b"
@@ -776,6 +784,7 @@ paths:
                       formal_links: []
                       links: []
                       agent_ready: false
+                      awaiting_review: false
                       proposed_by: null
                     meta:
                       store_revision: "s1.7a1b2c3d"
@@ -904,6 +913,7 @@ paths:
                           label: "acme/app#12"
                           source: "body"
                       agent_ready: false
+                      awaiting_review: false
                       proposed_by: null
                     meta:
                       store_revision: "s1.6f2a9c0b"
@@ -1129,6 +1139,7 @@ paths:
                       formal_links: []
                       links: []
                       agent_ready: false
+                      awaiting_review: false
                       proposed_by: null
                     meta:
                       store_revision: "s1.8b2c3d4e"
@@ -1179,6 +1190,7 @@ paths:
                       links: []
                       delegation: null
                       agent_ready: false
+                      awaiting_review: false
                       proposed_by: null
                     meta:
                       store_revision: "s1.9c3d4e5f"
@@ -1231,6 +1243,7 @@ paths:
                       links: []
                       delegation: null
                       agent_ready: false
+                      awaiting_review: false
                       proposed_by: null
                     meta:
                       store_revision: "s1.0d4e5f6a"
@@ -1837,6 +1850,7 @@ paths:
                           descendant_count: 0
                           delegation: null
                           agent_ready: false
+                          awaiting_review: false
                           proposed_by: null
                           checklist: []
                           formal_links: []
@@ -1881,6 +1895,7 @@ paths:
                           descendant_count: 0
                           delegation: null
                           agent_ready: false
+                          awaiting_review: false
                           proposed_by: null
                           checklist: []
                           formal_links: []
@@ -1996,6 +2011,7 @@ paths:
                               descendant_count: 0
                               delegation: null
                               agent_ready: false
+                              awaiting_review: false
                               proposed_by: null
                               checklist: []
                               formal_links: []
@@ -2289,6 +2305,7 @@ paths:
                         status: "ready"
                         at: "2026-07-27T18:02:00Z"
                       agent_ready: true
+                      awaiting_review: false
                       proposed_by: null
                     meta:
                       store_revision: "s1.6f2a9c0b"
@@ -2459,6 +2476,147 @@ paths:
       responses:
         "200":
           description: The released task resource, agent-ready again.
+          headers:
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/Task" }
+                  meta: { $ref: "#/components/schemas/ResponseMeta" }
+        "400": { $ref: "#/components/responses/MalformedRequest" }
+        "403": { $ref: "#/components/responses/ForbiddenOrigin" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/ClaimConflict" }
+        "412": { $ref: "#/components/responses/StaleRevision" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "428": { $ref: "#/components/responses/MissingPrecondition" }
+        "503": { $ref: "#/components/responses/StoreInvalid" }
+
+  /tasks/{id}/progress:
+    put:
+      tags: [tasks]
+      operationId: reportTaskProgress
+      summary: Say what the holding worker is doing now.
+      description: |
+        One line on a claimed task, replacing the last one. Only the worker holding
+        the claim may write it (`409` otherwise), and not once a result is waiting
+        (`422`). `If-Match: *` is accepted, because the matching claim is the
+        precondition.
+
+        A line is display data: it changes neither the task's revision nor its
+        `updated` stamp and makes no undo step. At most one is written every 15
+        seconds per claim. One sent sooner answers `200` with `changed: false` and
+        `meta.retry_after_seconds`. Needs `capabilities.agent_results`.
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProgressRequest" }
+            example: { text: "Reading the three quotes", worker: "clara/claude-opus-5/9a11d0c2" }
+      responses:
+        "200":
+          description: The task with its progress line.
+          headers:
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/Task" }
+                  meta: { $ref: "#/components/schemas/ResponseMeta" }
+        "400": { $ref: "#/components/responses/MalformedRequest" }
+        "403": { $ref: "#/components/responses/ForbiddenOrigin" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/ClaimConflict" }
+        "412": { $ref: "#/components/responses/StaleRevision" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "428": { $ref: "#/components/responses/MissingPrecondition" }
+        "503": { $ref: "#/components/responses/StoreInvalid" }
+
+  /tasks/{id}/result:
+    put:
+      tags: [tasks]
+      operationId: submitTaskResult
+      summary: Hand the work in for review.
+      description: |
+        Stores the result on the claim and leaves the task open and `claimed`, so it
+        waits for its owner (`awaiting_review`). Only the worker holding the claim may
+        write it (`409` otherwise), and it may replace a result that is still waiting.
+        `If-Match: *` is accepted, because the matching claim is the precondition.
+
+        The owner completes the task to accept it, or sends it back with
+        `/send_back`. One undo step. Needs `capabilities.agent_results`.
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResultRequest" }
+            example: { summary: "Go with the second quote.\n\nIt is 12% dearer and includes the permit.", work_ref: "https://example.com/brief", worker: "clara/claude-opus-5/9a11d0c2" }
+      responses:
+        "200":
+          description: The task, now awaiting review.
+          headers:
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/Task" }
+                  meta: { $ref: "#/components/schemas/ResponseMeta" }
+        "400": { $ref: "#/components/responses/MalformedRequest" }
+        "403": { $ref: "#/components/responses/ForbiddenOrigin" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/ClaimConflict" }
+        "412": { $ref: "#/components/responses/StaleRevision" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "428": { $ref: "#/components/responses/MissingPrecondition" }
+        "503": { $ref: "#/components/responses/StoreInvalid" }
+
+  /tasks/{id}/send_back:
+    post:
+      tags: [tasks]
+      operationId: sendTaskBack
+      summary: Return a waiting result to the agent that handed it in.
+      description: |
+        The task becomes `ready` again with the note in `delegation.sent_back`,
+        reserved for the agent that did the work. The result and the note are added to
+        the task body, so nothing said is lost. One undo step. Requires the task's
+        current ETag, so the decision applies to the result that was read. `422` when
+        no result is waiting. Needs `capabilities.agent_results`.
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SendBackRequest" }
+            example: { note: "How long is the warranty?" }
+      responses:
+        "200":
+          description: The task, agent-ready again.
           headers:
             ETag:
               schema: { type: string }
@@ -4053,6 +4211,7 @@ paths:
                           formal_links: []
                           links: []
                           agent_ready: false
+                          awaiting_review: false
                           proposed_by: null
                       groups:
                         - { block: null, key: "overdue", label: "Overdue", task_ids: [] }
@@ -4217,6 +4376,7 @@ paths:
                             links: []
                             delegation: null
                             agent_ready: false
+                            awaiting_review: false
                             proposed_by: null
                         - kind: "section"
                           id: "cccc0007"
@@ -4284,6 +4444,7 @@ paths:
                             links: []
                             delegation: null
                             agent_ready: false
+                            awaiting_review: false
                             proposed_by: null
                     meta:
                       store_revision: "s1.6f2a9c0b"
@@ -5188,12 +5349,14 @@ components:
         The opaque task `revision` (ETag) the client last saw. Required on
         PATCH, DELETE, and every task action (activate, approve, reject,
         unreject, delegate, undelegate, claim, release, work_ref,
-        delegation_note). A missing header is `428`; a stale value is `412`.
+        send_back, progress, result, delegation_note). A missing header is `428`; a stale value is `412`.
 
         One exception: a PATCH whose members are ALL delta members
         (`add_tags`, `remove_tags`, `add_contexts`, `remove_contexts`,
         `append_body`) may send `If-Match: *`, which asserts only that the task
-        exists. `*` on any other write is `428`.
+        exists. `PUT /tasks/{id}/progress` and `/result` accept it too: there
+        the worker's matching claim is the precondition. `*` on any other write
+        is `428`.
 
         `POST /proposals/decisions` decides several tasks and takes no
         `If-Match`: it carries one revision per proposal in its body.
@@ -6119,6 +6282,14 @@ components:
             means the request made no change. Omission means that this
             response does not report a receipt. A client must never infer
             an undo entry from a change in the library revision alone.
+        retry_after_seconds:
+          type: integer
+          minimum: 1
+          description: |
+            Only on `PUT /tasks/{id}/progress`, with `changed: false`: the line
+            came too soon after the last one on this claim and was not written.
+            The next one is taken after this many seconds. There is no need to
+            wait or retry; send the next line when there is one.
         effects: { $ref: "#/components/schemas/WriteEffects" }
         archived_without_origin:
           type: integer
@@ -7967,7 +8138,8 @@ components:
             Who currently holds this task, or `null` when it is not delegated —
             there is no empty delegation. Written only through the delegation
             actions (`/delegate`, `/undelegate`, `/claim`, `/release`,
-            `/work_ref`), never through `PATCH /tasks/{id}`. Retained verbatim
+            `/send_back`, `/progress`, `/result`, `/work_ref`,
+            `/delegation_note`), never through `PATCH /tasks/{id}`. Retained verbatim
             as provenance when a claimed or human-delegated task closes and is
             archived; an unclaimed agent marker is cleared on close. Completing
             a *recurring* delegated task rolls the standing intent forward
@@ -7990,6 +8162,14 @@ components:
             apply: an agent delegation with status `ready` (unclaimed), on a
             live task in an open state (INBOX, TODO, NEXT, WAITING) that is
             currently `available`.
+        awaiting_review:
+          type: boolean
+          readOnly: true
+          description: |
+            True when an agent handed in a result its owner has not decided:
+            an open live task with a `delegation.result`. Exactly the rule
+            `GET /tasks?scope=awaiting_review` applies. Servers without
+            `capabilities.agent_results` omit it.
         proposed_by:
           readOnly: true
           description: |
@@ -8096,8 +8276,8 @@ components:
       type: object
       description: |
         The task's delegation marker. Keys are emitted in the fixed order
-        `kind, mode, status, assignee, at, work_ref, note, agent`, and keys that do not apply
-        are omitted entirely rather than sent as null — the same bytes the store
+        `kind, mode, status, assignee, at, work_ref, note, agent, progress,
+        result, sent_back`, and keys that do not apply are omitted entirely rather than sent as null — the same bytes the store
         writes and `tasks show --json` prints. `mode` is required on an
         agent delegation; it is the built-in word `open` ("agent decides") on
         one reserved for a named `agent` that was left to decide how far to
@@ -8149,6 +8329,36 @@ components:
             Tasks releases before 1.26 keep the key on most rewrites, but their
             delegate drops it and their claim ignores it, so a reservation is
             enforced only when every writer runs 1.26 or later.
+        progress:
+          type: object
+          required: [text, at]
+          properties:
+            text: { type: string, maxLength: 200 }
+            at: { type: string, description: UTC stamp of the line. }
+          description: |
+            What the holding agent last said it is doing. Only while `claimed`.
+            Display data: writing it changes neither the task's `revision` nor
+            its `updated` stamp, and makes no undo step.
+        result:
+          type: object
+          required: [summary, at]
+          properties:
+            summary: { type: string, maxLength: 2000 }
+            at: { type: string, description: UTC stamp of the result. }
+          description: |
+            The work the holding agent handed in. Its presence on an open task
+            means it waits for the owner (`awaiting_review`); `status` stays
+            `claimed`. The first line is the answer. Sending back, releasing,
+            undelegating or a recurring completion files it in the task body.
+        sent_back:
+          type: object
+          required: [note, at]
+          properties:
+            note: { type: string, maxLength: 2000 }
+            at: { type: string, description: UTC stamp of the decision. }
+          description: |
+            Why the owner sent the last result back. Kept through the next claim
+            so the agent reads it with the briefing.
 
     DelegateTaskRequest:
       type: object
@@ -8428,6 +8638,53 @@ components:
                           current:
                             $ref: "#/components/schemas/Task"
                             description: On `stale_revision`, the task as it stands now.
+
+    ProgressRequest:
+      type: object
+      required: [text, worker]
+      additionalProperties: false
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: A single line without control characters.
+        worker:
+          type: string
+          maxLength: 200
+          description: The worker id holding the claim.
+
+    ResultRequest:
+      type: object
+      required: [summary, worker]
+      additionalProperties: false
+      properties:
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: |
+            The result. Lists show the first line, so put the answer there in
+            under 80 characters. Paragraphs are allowed.
+        work_ref:
+          type: [string, "null"]
+          maxLength: 500
+          description: Where longer work lives. Omitted or null keeps the current one.
+        worker:
+          type: string
+          maxLength: 200
+          description: The worker id holding the claim.
+
+    SendBackRequest:
+      type: object
+      required: [note]
+      additionalProperties: false
+      properties:
+        note:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: What the agent should change or answer.
 
     WorkRefRequest:
       type: object

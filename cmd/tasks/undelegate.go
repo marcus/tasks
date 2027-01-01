@@ -29,7 +29,14 @@ func (s *surfaceContext) undelegate(args []string) int {
 		return code
 	}
 
-	result := s.writeStore().Undelegate(item.ID, s.delegationCoalesceKey("undelegate"))
+	today, status := s.today()
+	if status != 0 {
+		return status
+	}
+	result := s.writeStore().WriteDelegation(store.DelegationRequest{
+		ID: item.ID, Verb: store.VerbUndelegate, Today: today,
+		CoalesceKey: s.delegationCoalesceKey("undelegate"),
+	})
 	if status := s.delegationFailed(result, args, "undelegate"); status != 0 {
 		return status
 	}

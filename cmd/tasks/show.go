@@ -122,12 +122,29 @@ func (s *surfaceContext) show(args []string) int {
 		// The briefing prints IN FULL and keeps its paragraphs. It is the
 		// instruction the receiver is meant to act on, so truncating it here
 		// would make `show` the one place that cannot answer what was asked.
-		if note := marker["note"]; note != "" {
-			lines := strings.Split(note, "\n")
-			out("  note:      " + lines[0])
-			for _, line := range lines[1:] {
-				out("             " + line)
+		block := func(label, text string) {
+			for index, line := range strings.Split(text, "\n") {
+				if index > 0 {
+					label = ""
+				}
+				out(fmt.Sprintf("  %-11s%s", label, line))
 			}
+		}
+		if note := marker["note"]; note != "" {
+			block("note:", note)
+		}
+		now := record.HandoverOf(item.Delegation)
+		stamped := func(note *record.HandoverNote) string {
+			return note.Text + " " + dim("("+queries.Context().StampLabel(note.At)+")")
+		}
+		if now.SentBack != nil {
+			block("sent back:", stamped(now.SentBack))
+		}
+		if now.Progress != nil {
+			block("progress:", stamped(now.Progress))
+		}
+		if now.Result != nil {
+			block("result:", stamped(now.Result))
 		}
 	}
 	if item.Scheduled != "" {

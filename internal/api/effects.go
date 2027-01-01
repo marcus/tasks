@@ -18,7 +18,7 @@ import (
 // changed comes from the transaction, even for a successful no-op. The
 // returned library revision alone may belong to a different writer.
 func writeSuccessWithEffects(w *jsonout.Writer, data func(*jsonout.Writer), revision string,
-	changed bool, effects application.Effects) {
+	changed bool, effects application.Effects, meta ...func(*jsonout.Writer)) {
 
 	w.BeginObject()
 	w.Key("data")
@@ -27,6 +27,9 @@ func writeSuccessWithEffects(w *jsonout.Writer, data func(*jsonout.Writer), revi
 	w.BeginObject()
 	w.KeyStrOrNull("store_revision", revision)
 	w.KeyBool("changed", changed)
+	for _, member := range meta {
+		member(w)
+	}
 	if effects.Any() {
 		w.Key("effects")
 		writeEffects(w, effects)
@@ -64,7 +67,12 @@ func (s *Server) taskWriteResponse(outcome application.Outcome, id string) (resp
 	}
 	w := jsonout.New()
 	writeSuccessWithEffects(w, func(w *jsonout.Writer) { resources.writeTask(w, item) }, revision,
-		outcome.Changed(), outcome.EffectsFor(id))
+		outcome.Changed(), outcome.EffectsFor(id), func(w *jsonout.Writer) {
+			// A progress line that came too soon after the last was not written.
+			if wait := outcome.Summary.RetryAfter; wait > 0 {
+				w.KeyInt("retry_after_seconds", wait)
+			}
+		})
 	return response{
 		status:  200,
 		headers: map[string]string{"etag": etag(resources.revisionFor(item))},

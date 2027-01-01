@@ -176,8 +176,9 @@ func writeAPITimeValue(w *jsonout.Writer, api taskquery.APITime) {
 	w.EndObject()
 }
 
-// writeDelegation emits the marker in canonical key order, every value spelled
-// as a string. That last part is Ruby's, not an invention: TaskView deep-copies
+// writeDelegation emits the marker in canonical key order: the three hand-over
+// members as objects, and only when they say something now, and every other
+// value spelled as a string. That last part is Ruby's, not an invention: TaskView deep-copies
 // the object through `to_s`, so a newer writer's numeric field arrives at a
 // consumer as "25000". Preserving the type here would be a nicer JSON document
 // and a different one.
@@ -202,6 +203,13 @@ func writeDelegation(w *jsonout.Writer, raw json.RawMessage) {
 		known[key] = true
 	}
 	emit := func(key string) {
+		if record.IsHandoverField(key) {
+			if value := record.HandoverJSON(raw, key); value != nil {
+				w.Key(key)
+				w.Raw(value)
+			}
+			return
+		}
 		value, present := byKey[key]
 		if !present || delegationAbsent(value) {
 			return

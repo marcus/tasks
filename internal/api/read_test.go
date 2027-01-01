@@ -161,6 +161,13 @@ func TestAdvertisedCapabilitiesAreReallyRouted(t *testing.T) {
 	assertError(t, h.get("/api/v1/tasks?scope=agent_ready&agent=%40work"), 422, "validation_failed")
 	assertStatus(t, h.get("/api/v1/tasks?scope=agent_ready&agent=clara"), 200)
 
+	// Agent results: each route refuses with its own validation.
+	for _, route := range [][2]string{{"PUT", "progress"}, {"PUT", "result"}, {"POST", "send_back"}} {
+		assertError(t, h.json(route[0], "/api/v1/tasks/"+fixPlants+"/"+route[1], `{}`,
+			map[string]string{"If-Match": `"` + h.revisionOf(fixPlants) + `"`}), 422, "validation_failed")
+	}
+	assertStatus(t, h.get("/api/v1/tasks?scope=awaiting_review"), 200)
+
 	// Every flag the server publishes is one this test proves routed above; a
 	// new flag without a probe here fails rather than passing unexamined.
 	proven := map[string]bool{
@@ -168,7 +175,7 @@ func TestAdvertisedCapabilitiesAreReallyRouted(t *testing.T) {
 		"views": true, "outline": true, "date_parse": true, "lead_explain": true,
 		"activate": true, "patch_deltas": true, "link_filter": true, "archive_fallback": true, "chains": true, "flows": true, "archive_restore": true, "snapshot": true,
 		"import": true, "area_projects": true, "snapshot_closed": true, "batch_decisions": true, "project_filter": true,
-		"approve_delegate": true, "named_agents": true,
+		"approve_delegate": true, "named_agents": true, "agent_results": true,
 	}
 	for capability, value := range capabilities {
 		if value == true && !proven[capability] {
@@ -319,7 +326,7 @@ func TestTaskRepresentationAndSourceExactLookup(t *testing.T) {
 
 	expected := []string{
 		"agent_ready", "archived", "archived_on", "availability_blocker_id", "availability_reason",
-		"available", "available_at", "body", "checklist", "child_count", "closed", "contexts", "created",
+		"available", "available_at", "awaiting_review", "body", "checklist", "child_count", "closed", "contexts", "created",
 		"deadline", "deadline_time", "deferred", "delegation", "depth", "descendant_count",
 		"formal_links", "id", "lead", "lead_human", "lead_opens", "lead_opens_at", "links",
 		"parent_id", "priority", "project", "proposed_by", "quadrant", "recur_anchor", "recurrence", "recurrence_human", "rejected",

@@ -412,6 +412,14 @@ func (s *Server) dispatch(request *http.Request, requestID string) (response, er
 		return s.delegationAction(request, id, match[2], requestID)
 	}
 
+	if match := handoverPath.FindStringSubmatch(path); match != nil && method == http.MethodPut {
+		id, err := validTaskID(match[1])
+		if err != nil {
+			return response{}, err
+		}
+		return s.putHandover(request, id, match[2], requestID)
+	}
+
 	if match := workRefPath.FindStringSubmatch(path); match != nil && method == http.MethodPut {
 		id, err := validTaskID(match[1])
 		if err != nil {
@@ -512,7 +520,8 @@ func unknownRoute() error {
 var (
 	taskPath       = regexp.MustCompile(`^/api/v1/tasks/([^/]+)$`)
 	decisionPath   = regexp.MustCompile(`^/api/v1/tasks/([^/]+)/(approve|reject|unreject)$`)
-	delegationPath = regexp.MustCompile(`^/api/v1/tasks/([^/]+)/(delegate|undelegate|claim|release)$`)
+	delegationPath = regexp.MustCompile(`^/api/v1/tasks/([^/]+)/(delegate|undelegate|claim|release|send_back)$`)
+	handoverPath   = regexp.MustCompile(`^/api/v1/tasks/([^/]+)/(progress|result)$`)
 	workRefPath    = regexp.MustCompile(`^/api/v1/tasks/([^/]+)/work_ref$`)
 	activatePath   = regexp.MustCompile(`^/api/v1/tasks/([^/]+)/activate$`)
 	// The briefing has its own route for the same reason work_ref does: an
@@ -599,7 +608,7 @@ func routeName(path string) string {
 }
 
 var (
-	actionRoute   = regexp.MustCompile(`^/api/v1/tasks/[^/]+/(delegate|undelegate|claim|release|work_ref|delegation_note|activate)$`)
+	actionRoute   = regexp.MustCompile(`^/api/v1/tasks/[^/]+/(delegate|undelegate|claim|release|send_back|progress|result|work_ref|delegation_note|activate)$`)
 	completeRoute = regexp.MustCompile(`^/api/v1/projects/[^/]+/complete$`)
 	dropRoute     = regexp.MustCompile(`^/api/v1/projects/[^/]+/drop$`)
 	reopenRoute   = regexp.MustCompile(`^/api/v1/projects/[^/]+/reopen$`)

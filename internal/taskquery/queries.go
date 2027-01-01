@@ -727,10 +727,11 @@ func (q *Queries) List(filter query.Filter) []store.Item {
 			items = append(items, item)
 		}
 	}
-	// Two scopes are QUEUES rather than browsable lists — work an agent takes
-	// from the top, and proposals a person decides from the top — so both are
-	// handed over in the shared triage order. Every other scope keeps file order.
-	if filter.AgentReadyOnly() || filter.Scope() == query.ScopeProposed {
+	// Three scopes are QUEUES rather than browsable lists — work an agent takes
+	// from the top, and results and proposals a person decides from the top — so
+	// they are handed over in the shared triage order. Every other scope keeps
+	// file order.
+	if filter.AgentReadyOnly() || filter.AwaitingReview() || filter.Scope() == query.ScopeProposed {
 		items = q.RankByPriorityThenDue(items)
 	}
 	if filter.RejectedOnly() {
@@ -855,6 +856,9 @@ func allTags(item store.Item) []string {
 // or claimed — so the owner sees every handed-off task in one list.
 // `--agent-ready` is the narrower claimable queue AgentReady defines.
 func (q *Queries) delegationMatch(item store.Item, filter query.Filter) bool {
+	if filter.AwaitingReview() {
+		return q.AwaitingReview(item)
+	}
 	if !filter.DelegatedOnly() && !filter.AgentReadyOnly() {
 		return true
 	}
@@ -891,6 +895,13 @@ func (q *Queries) AgentReady(item store.Item) bool {
 	return record.DelegationReady(decodeDelegation(item.Delegation)) &&
 		item.Source == store.SourceLive && isOpen(item.State) &&
 		q.AvailabilityFor(item).Available()
+}
+
+// AwaitingReview is the one definition of a result waiting for its owner: an
+// open live task whose holding agent has handed its work in.
+func (q *Queries) AwaitingReview(item store.Item) bool {
+	return item.Source == store.SourceLive && isOpen(item.State) &&
+		record.HandoverOf(item.Delegation).Result != nil
 }
 
 func decodeDelegation(raw json.RawMessage) any {

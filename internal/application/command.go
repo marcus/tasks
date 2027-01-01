@@ -269,11 +269,16 @@ const (
 	// note gets its own verb for the same reason work_ref has one: an owner
 	// correcting a briefing should not have to re-send the delegation.
 	ActionDelegationNote DelegationAction = "delegation_note"
+	// The hand-over verbs: the holding worker says what it is doing and hands
+	// its work in, and the owner returns it. Note carries the text of each.
+	ActionProgress DelegationAction = "progress"
+	ActionResult   DelegationAction = "result"
+	ActionSendBack DelegationAction = "send_back"
 )
 
 var delegationActions = []DelegationAction{
 	ActionDelegate, ActionUndelegate, ActionClaim, ActionRelease, ActionWorkRef,
-	ActionDelegationNote,
+	ActionDelegationNote, ActionProgress, ActionResult, ActionSendBack,
 }
 
 // workRefClearWords are the words every surface spells "clear this reference"
@@ -323,6 +328,8 @@ type DelegationCommand struct {
 	//   release — the blocker line APPENDED to the task body in the release's
 	//     own undo step. It is not stored in the marker and needs no SetNote:
 	//     an empty note simply appends nothing.
+	//   progress / result / send_back — the line, the summary and the note.
+	//     They are never empty, so no clear word applies.
 	Note    string
 	SetNote bool
 

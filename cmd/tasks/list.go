@@ -20,7 +20,7 @@ import (
 // listUsage is the list grammar as `help --json` publishes it. The scopes are
 // alternatives, and so are the two delegation refinements; everything else
 // composes, `--unavailable` with `--someday` included.
-const listUsage = `tasks list [@context] [+tag] [/text] [-A|-B|-C] [--open|--proposed|--done|--archived|--all|--rejected] [--unavailable] [--someday] [--recurring] [--delegated|--agent-ready [--agent <name|none>]] [--body] [--project <ref>] [--json]`
+const listUsage = `tasks list [@context] [+tag] [/text] [-A|-B|-C] [--open|--proposed|--done|--archived|--all|--rejected] [--unavailable] [--someday] [--recurring] [--delegated|--agent-ready [--agent <name|none>]|--awaiting-review] [--body] [--project <ref>] [--json]`
 
 // list prints the tasks a filter names, grouped by state. It is the everyday
 // read, so its defaults matter: `--open` scope, and within that only what is
@@ -105,11 +105,11 @@ func (s *surfaceContext) list(args []string) int {
 	// The delegation scopes are about who HOLDS the task, not what state it is
 	// in, so they print one flat ranked list of delegation summaries instead of
 	// the state-grouped view.
-	if filter.DelegatedOnly() || filter.AgentReadyOnly() {
+	if filter.DelegatedOnly() || filter.AgentReadyOnly() || filter.AwaitingReview() {
 		for _, item := range items {
 			out(delegationHeadline(queries, item))
-			if note := delegationNoteLine(item); note != "" {
-				out(note)
+			for _, line := range delegationPreviews(item) {
+				out(line)
 			}
 		}
 		if hidden != "" {
@@ -655,37 +655,53 @@ func delegationHeadline(queries *taskquery.Queries, item store.Item) string {
 		// only whom it waits for: `agent-ready for clara: …`.
 		return "agent-ready" + record.DelegationModeLabel(marker["mode"]) + agentSuffix(marker) + ": " + item.Title
 	case "claimed":
+		if queries.AwaitingReview(item) {
+			return fmt.Sprintf("result from %s: %s", marker["assignee"], item.Title)
+		}
 		return fmt.Sprintf("claimed by %s: %s", marker["assignee"], item.Title)
 	default:
 		return "delegated: " + item.Title
 	}
 }
 
-// delegationNoteLine is the briefing's one-line preview under a list row, or ""
-// when there is none.
+// delegationPreviews are the lines under a list row: the briefing, then what
+// has been said about the work since.
 //
-// A list is a scan, so the note is previewed rather than printed: a paragraph
-// per row would bury the rows. The full text is one `tasks show` away, and
-// `--json` carries it whole — which is what an agent heartbeat reads, and the
-// reason truncating here is safe.
-func delegationNoteLine(item store.Item) string {
-	marker := delegationFields(item.Delegation)
-	if marker == nil || marker["note"] == "" {
-		return ""
+// A list is a scan, so each is previewed rather than printed: a paragraph per
+// row would bury the rows. The full text is one `tasks show` away, and `--json`
+// carries it whole — which is what an agent heartbeat reads, and the reason
+// truncating here is safe.
+func delegationPreviews(item store.Item) []string {
+	lines := []string{}
+	add := func(label, text string) {
+		first, _, multiline := strings.Cut(text, "\n")
+		preview := []rune(strings.TrimSpace(first))
+		switch {
+		case len(preview) == 0:
+			return
+		case len(preview) > delegationNotePreview:
+			first = string(preview[:delegationNotePreview]) + "…"
+		case multiline:
+			first = string(preview) + " …"
+		default:
+			first = string(preview)
+		}
+		lines = append(lines, "    "+dim(label+": "+first))
 	}
-	note := marker["note"]
-	first, _, multiline := strings.Cut(note, "\n")
-	preview := []rune(strings.TrimSpace(first))
-	if len(preview) > delegationNotePreview {
-		return "    " + dim("note: "+string(preview[:delegationNotePreview])+"…")
+	add("note", delegationFields(item.Delegation)["note"])
+	now := record.HandoverOf(item.Delegation)
+	if now.SentBack != nil {
+		add("sent back", now.SentBack.Text)
 	}
-	if multiline {
-		return "    " + dim("note: "+string(preview)+" …")
+	if now.Result != nil {
+		add("result", now.Result.Text)
+	} else if now.Progress != nil {
+		add("progress", now.Progress.Text)
 	}
-	return "    " + dim("note: "+string(preview))
+	return lines
 }
 
-// delegationNotePreview bounds the previewed briefing. 72 runes is one
+// delegationNotePreview bounds each previewed text. 72 runes is one
 // terminal-friendly line beside the four-space indent.
 const delegationNotePreview = 72
 

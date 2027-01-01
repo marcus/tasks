@@ -274,7 +274,8 @@ func delegationMarker(request BuildRequest, item store.Item) string {
 	}
 }
 
-// delegationOf decodes the delegation marker, or nil when there is none.
+// delegationOf decodes the delegation marker, its hand-over members as their
+// text, or nil when there is none.
 func delegationOf(item store.Item) map[string]string {
 	if len(item.Delegation) == 0 {
 		return nil
@@ -285,8 +286,16 @@ func delegationOf(item store.Item) map[string]string {
 	}
 	out := map[string]string{}
 	for key, value := range raw {
-		if text, ok := value.(string); ok {
+		if text, ok := value.(string); ok && !record.IsHandoverField(key) {
 			out[key] = text
+		}
+	}
+	now := record.HandoverOf(item.Delegation)
+	for key, note := range map[string]*record.HandoverNote{
+		record.ProgressField: now.Progress, record.ResultField: now.Result, record.SentBackField: now.SentBack,
+	} {
+		if note != nil {
+			out[key] = note.Text
 		}
 	}
 	if out["status"] == "" {

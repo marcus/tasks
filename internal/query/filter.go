@@ -35,6 +35,7 @@ type Filter struct {
 	bodySearch      bool
 	delegatedOnly   bool
 	agentReadyOnly  bool
+	awaitingReview  bool
 	// agent narrows the agent-ready queue to one reservation: a named agent,
 	// AgentPool for the unreserved pool only, or "" for everything.
 	agent    string
@@ -59,6 +60,7 @@ type FilterOptions struct {
 	BodySearch      bool    `json:"body_search"`
 	DelegatedOnly   bool    `json:"delegated_only"`
 	AgentReadyOnly  bool    `json:"agent_ready_only"`
+	AwaitingReview  bool    `json:"awaiting_review,omitempty"`
 	// Agent narrows --agent-ready to the tasks reserved for one named agent;
 	// "none" (or "off", "pool") asks for the unreserved pool only, and "any"
 	// is the same as leaving it out.
@@ -91,6 +93,12 @@ func NewFilter(options FilterOptions) (Filter, error) {
 	if options.DelegatedOnly && options.AgentReadyOnly {
 		return Filter{}, fmt.Errorf("--delegated and --agent-ready are mutually exclusive")
 	}
+	if options.AwaitingReview && (options.DelegatedOnly || options.AgentReadyOnly) {
+		return Filter{}, fmt.Errorf("--awaiting-review cannot be combined with --delegated or --agent-ready")
+	}
+	if options.AwaitingReview && scope != ScopeOpen {
+		return Filter{}, fmt.Errorf("--awaiting-review is only valid with --open")
+	}
 	if options.AgentReadyOnly && scope != ScopeOpen {
 		return Filter{}, fmt.Errorf("--agent-ready is only valid with --open")
 	}
@@ -116,7 +124,8 @@ func NewFilter(options FilterOptions) (Filter, error) {
 		scope: scope, deferredOnly: options.DeferredOnly, unavailableOnly: options.UnavailableOnly,
 		somedayOnly: options.SomedayOnly, recurringOnly: options.RecurringOnly, bodySearch: options.BodySearch,
 		delegatedOnly: options.DelegatedOnly, agentReadyOnly: options.AgentReadyOnly, agent: agent,
-		contexts: copyStrings(options.Contexts), tags: copyStrings(options.Tags), priority: priority,
+		awaitingReview: options.AwaitingReview,
+		contexts:       copyStrings(options.Contexts), tags: copyStrings(options.Tags), priority: priority,
 		state: state, text: copyStrings(options.Text), project: options.Project,
 	}, nil
 }
@@ -179,6 +188,8 @@ func ParseCLI(args []string) (ParsedFilter, error) {
 			options.DelegatedOnly = true
 		case "--agent-ready":
 			options.AgentReadyOnly = true
+		case "--awaiting-review":
+			options.AwaitingReview = true
 		case "--agent":
 			if options.Agent != nil {
 				return ParsedFilter{}, fmt.Errorf("--agent names one agent; give it once")
@@ -278,6 +289,10 @@ func (filter Filter) BodySearch() bool { return filter.bodySearch }
 func (filter Filter) DelegatedOnly() bool { return filter.delegatedOnly }
 
 func (filter Filter) AgentReadyOnly() bool { return filter.agentReadyOnly }
+
+// AwaitingReview limits the selection to results an agent handed in that their
+// owner has not decided yet.
+func (filter Filter) AwaitingReview() bool { return filter.awaitingReview }
 
 // AgentPool is the Agent filter value that asks for the unreserved pool only.
 const AgentPool = "\x00pool"

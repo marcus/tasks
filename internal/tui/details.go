@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/marcus/tasks/internal/record"
 	"github.com/marcus/tasks/internal/store"
 	"github.com/marcus/tasks/internal/taskquery"
 	"github.com/marcus/tasks/internal/temporal"
@@ -570,11 +571,11 @@ func delegationLines(styler Styler, context temporal.Context, item store.Item,
 			value = styler.Paint("muted", context.StampLabel(value))
 		case "work_ref":
 			label, value = "work ref", styler.Paint("link", value)
-		case "note":
+		case "note", record.ProgressField, record.ResultField, record.SentBackField:
 			// The briefing is prose the receiver has to READ, and it may carry
 			// its own line breaks, so it wraps into the field's column instead
 			// of being cut at the panel edge like a one-word value.
-			lines = append(lines, delegationNoteLines(styler, delegation[key], usable)...)
+			lines = append(lines, delegationNoteLines(styler, strings.ReplaceAll(key, "_", " "), delegation[key], usable)...)
 			continue
 		}
 		lines = append(lines, "  "+styler.Paint("detail_label", padRight(label, 8))+" "+value)
@@ -582,11 +583,12 @@ func delegationLines(styler Styler, context temporal.Context, item store.Item,
 	return lines
 }
 
-// delegationNoteLines wraps the briefing under its own label, continuing lines
+// delegationNoteLines wraps the briefing, or what was said about the work since,
+// under its own label, continuing lines
 // aligned with the first. The label column is the same one every other
 // delegation field uses, so the block reads as one field, not as free text that
 // escaped the list.
-func delegationNoteLines(styler Styler, note string, usable int) []string {
+func delegationNoteLines(styler Styler, label, note string, usable int) []string {
 	indent := "  " + strings.Repeat(" ", 8) + " "
 	width := max(usable-len([]rune(indent)), 8)
 	out := []string{}
@@ -598,7 +600,7 @@ func delegationNoteLines(styler Styler, note string, usable int) []string {
 		for _, wrapped := range styler.Wrap(text, width) {
 			lead := indent
 			if len(out) == 0 {
-				lead = "  " + styler.Paint("detail_label", padRight("note", 8)) + " "
+				lead = "  " + styler.Paint("detail_label", padRight(label, 8)) + " "
 			}
 			out = append(out, lead+styler.Paint("description", wrapped))
 		}

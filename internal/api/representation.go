@@ -379,6 +379,7 @@ func (c *resourceContext) writeTask(w *jsonout.Writer, item store.Item) {
 	w.Key("delegation")
 	writeDelegation(w, item.Delegation)
 	w.KeyBool("agent_ready", c.queries.AgentReady(item))
+	w.KeyBool("awaiting_review", c.queries.AwaitingReview(item))
 	w.Key("proposed_by")
 	w.Raw(record.ProposerJSON(item.ProposedBy))
 	w.EndObject()
@@ -421,7 +422,8 @@ func writeAPITimeValue(w *jsonout.Writer, api taskquery.APITime) {
 	w.EndObject()
 }
 
-// writeDelegation emits the stored marker verbatim in canonical key order, with
+// writeDelegation emits the stored marker in canonical key order, its three
+// hand-over members as objects and only when they say something now, with
 // absent keys omitted — the same rendering `tasks show --json` produces, so one
 // delegation is spelled identically on disk, on the CLI, and over HTTP.
 func writeDelegation(w *jsonout.Writer, raw json.RawMessage) {
@@ -445,6 +447,13 @@ func writeDelegation(w *jsonout.Writer, raw json.RawMessage) {
 		known[key] = true
 	}
 	emit := func(key string) {
+		if record.IsHandoverField(key) {
+			if value := record.HandoverJSON(raw, key); value != nil {
+				w.Key(key)
+				w.Raw(value)
+			}
+			return
+		}
 		value, present := byKey[key]
 		if !present || absentDelegationValue(value) {
 			return

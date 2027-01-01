@@ -638,6 +638,9 @@ var (
 	releaseFields        = []string{"worker", "force", "note"}
 	workRefFields        = []string{"work_ref", "worker"}
 	delegationNoteFields = []string{"note"}
+	sendBackFields       = []string{"note"}
+	progressFields       = []string{"text", "worker"}
+	resultFields         = []string{"summary", "work_ref", "worker"}
 )
 
 func (s *Server) delegationAction(request *http.Request, id, action, requestID string) (response, error) {
@@ -710,6 +713,15 @@ func (s *Server) delegationAction(request *http.Request, id, action, requestID s
 			}
 			command.Note = note
 		}
+	case "send_back":
+		if err := rejectUnknownFields(body, sendBackFields); err != nil {
+			return response{}, err
+		}
+		note, ok := body.text("note")
+		if !ok {
+			return response{}, validationError(reason("note", "must be text"))
+		}
+		command.Note = note
 	}
 
 	if err := s.ensureStoreReady(); err != nil {
@@ -729,6 +741,8 @@ func (s *Server) delegationAction(request *http.Request, id, action, requestID s
 		outcome = s.options.App.ClaimTask(command, operation)
 	case "release":
 		outcome = s.options.App.ReleaseTask(command, operation)
+	case "send_back":
+		outcome = s.options.App.SendBack(command, operation)
 	}
 	return s.delegationResponse(outcome, id)
 }
@@ -859,6 +873,62 @@ func (s *Server) putWorkRef(request *http.Request, id, requestID string) (respon
 	return s.delegationResponse(s.options.App.SetWorkRef(command, operation), id)
 }
 
+// putHandover is what the worker holding a task says about it: the line it is
+// on, or its result.
+//
+// Both accept `If-Match: *`. The matching claim is the precondition, checked
+// under the write lock, and a worker that had to re-read the task before every
+// line would race its owner's edits for no gain.
+func (s *Server) putHandover(request *http.Request, id, member, requestID string) (response, error) {
+	if _, err := queryParams(request); err != nil {
+		return response{}, err
+	}
+	body, err := jsonBody(request)
+	if err != nil {
+		return response{}, err
+	}
+	name, fields := "text", progressFields
+	if member == "result" {
+		name, fields = "summary", resultFields
+	}
+	if err := rejectUnknownFields(body, fields); err != nil {
+		return response{}, err
+	}
+	expected, _, err := patchPrecondition(request)
+	if err != nil {
+		return response{}, err
+	}
+	command := application.DelegationCommand{ID: id, ExpectedRevision: expected}
+	text, ok := body.text(name)
+	if !ok {
+		return response{}, validationError(reason(name, "must be text"))
+	}
+	command.Note = text
+	worker, ok := body.text("worker")
+	if !ok || strings.TrimSpace(worker) == "" {
+		return response{}, validationError(reason("worker", "must be a worker id"))
+	}
+	command.Worker = worker
+	if body.has("work_ref") && !body.isNull("work_ref") {
+		reference, ok := body.text("work_ref")
+		if !ok {
+			return response{}, validationError(reason("work_ref", "must be text or null"))
+		}
+		command.WorkRef = reference
+	}
+	if err := s.ensureStoreReady(); err != nil {
+		return response{}, err
+	}
+	operation, err := s.operationContext(requestID)
+	if err != nil {
+		return response{}, err
+	}
+	if member == "result" {
+		return s.delegationResponse(s.options.App.SubmitResult(command, operation), id)
+	}
+	return s.delegationResponse(s.options.App.ReportProgress(command, operation), id)
+}
+
 // putDelegationNote rewrites the receiver-facing briefing on a delegation that
 // already exists. It is the note's own route for the same reason work_ref has
 // one: /delegate is a REPLACEMENT verb — it rebuilds the whole marker from the
@@ -904,7 +974,7 @@ func (s *Server) putDelegationNote(request *http.Request, id, requestID string) 
 	return s.delegationResponse(s.options.App.SetDelegationNote(command, operation), id)
 }
 
-// delegationResponse is the one success and refusal shape all six delegation
+// delegationResponse is the one success and refusal shape all nine delegation
 // routes share: the whole canonical task plus its ETag, so a worker that
 // claimed a task reads the authority it is working under without a second
 // round trip.

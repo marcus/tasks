@@ -28,9 +28,9 @@ var listQueryKeys = []string{
 	"deferred", "available", "recurring", "delegated", "link", "project", "agent",
 }
 
-// delegationScopes are the two open-live refinements `scope` accepts on top of
+// delegationScopes are the three open-live refinements `scope` accepts on top of
 // the lifecycle scopes.
-var delegationScopes = []string{"delegated", "agent_ready"}
+var delegationScopes = []string{"delegated", "agent_ready", "awaiting_review"}
 
 // The lifecycle vocabularies /meta publishes. They are spelled here because
 // taskquery keeps its copies unexported; a divergence would be caught by the
@@ -191,7 +191,7 @@ var metaCapabilities = []string{
 	"activate", "patch_deltas", "date_parse", "lead_explain", "outline",
 	"link_filter", "archive_fallback", "chains", "flows", "archive_restore", "snapshot",
 	"import", "area_projects", "snapshot_closed", "batch_decisions", "project_filter",
-	"approve_delegate", "named_agents",
+	"approve_delegate", "named_agents", "agent_results",
 }
 
 // metaDigest is the short digest of the /meta document and the build that
@@ -323,7 +323,7 @@ func buildFilter(params url.Values) (query.Filter, *bool, error) {
 	}
 	if !knownScope(scope) {
 		return query.Filter{}, nil, validationError(reason("scope",
-			"must be open, proposed, done, archived, all, rejected, delegated, or agent_ready"))
+			"must be open, proposed, done, archived, all, rejected, delegated, agent_ready, or awaiting_review"))
 	}
 	agentReadyOnly := scope == "agent_ready"
 	// `agent` narrows the agent-ready queue to one reservation, as the CLI's
@@ -429,7 +429,8 @@ func buildFilter(params url.Values) (query.Filter, *bool, error) {
 		UnavailableOnly: available != nil && !*available,
 		RecurringOnly:   *recurring,
 		DelegatedOnly:   delegatedOnly, AgentReadyOnly: agentReadyOnly,
-		Project: project, Agent: agent,
+		AwaitingReview: scope == "awaiting_review",
+		Project:        project, Agent: agent,
 	})
 	if buildErr != nil {
 		return query.Filter{}, nil, validationError(reason("query", safeArgumentMessage(buildErr.Error())))
@@ -447,6 +448,9 @@ func delegationScopeConflict(scope string, delegated *bool, state *string) error
 			"is not valid with scope=agent_ready, which is already the unclaimed "+
 				"agent slice; use scope=open&delegated=true for every open marker"))
 	}
+	if scope == "awaiting_review" && delegated != nil {
+		return validationError(reason("delegated", "is not valid with scope=awaiting_review"))
+	}
 	if scope == "delegated" && delegated != nil && !*delegated {
 		return validationError(reason("delegated", "false contradicts scope=delegated"))
 	}
@@ -459,6 +463,8 @@ func delegationScopeConflict(scope string, delegated *bool, state *string) error
 	hint := "use scope=all&delegated=true"
 	if agentReady {
 		hint = "only accepted live work is claimable"
+	} else if scope == "awaiting_review" {
+		hint = "only open work waits for review"
 	}
 	return validationError(reason("state",
 		*state+" is outside scope="+scope+", which lists open live tasks ("+hint+")"))

@@ -344,6 +344,20 @@ func TestLiveResponsesMatchTheirSchemas(t *testing.T) {
 	ordered := h.json("POST", "/api/v1/views/today/order", `{"task_ids":["`+fixGarden+`","`+fixPlants+`"]}`, nil)
 	check("POST", "/views/{view}/order", "/views/today/order", ordered, 200)
 	check("GET", "/tasks/{id}", "/tasks/"+fixGarden, h.get("/api/v1/tasks/"+fixGarden), 200)
+	wildcard := h.withIfMatch("*")
+	check("POST", "/tasks/{id}/delegate", "delegate", h.json("POST", "/api/v1/tasks/"+fixGarden+"/delegate",
+		`{"mode":"research"}`, h.withIfMatch(h.etagOf(fixGarden))), 200)
+	check("POST", "/tasks/{id}/claim", "claim", h.json("POST", "/api/v1/tasks/"+fixGarden+"/claim",
+		`{"worker":"clara/1"}`, h.withIfMatch(h.etagOf(fixGarden))), 200)
+	for _, line := range []string{"Written", "Too soon"} {
+		check("PUT", "/tasks/{id}/progress", "progress", h.json("PUT", "/api/v1/tasks/"+fixGarden+"/progress",
+			`{"text":"`+line+`","worker":"clara/1"}`, wildcard), 200)
+	}
+	check("PUT", "/tasks/{id}/result", "result", h.json("PUT", "/api/v1/tasks/"+fixGarden+"/result",
+		`{"summary":"Done.","worker":"clara/1"}`, wildcard), 200)
+	check("GET", "/tasks", "/tasks?scope=awaiting_review", h.get("/api/v1/tasks?scope=awaiting_review"), 200)
+	check("POST", "/tasks/{id}/send_back", "send_back", h.json("POST", "/api/v1/tasks/"+fixGarden+"/send_back",
+		`{"note":"More."}`, h.withIfMatch(h.etagOf(fixGarden))), 200)
 	check("GET", "/snapshot", "/snapshot", h.get("/api/v1/snapshot"), 200)
 	cleared := h.do(request{method: "DELETE", path: "/api/v1/views/today/order"})
 	check("DELETE", "/views/{view}/order", "/views/today/order", cleared, 200)
