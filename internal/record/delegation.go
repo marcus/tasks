@@ -11,12 +11,13 @@ import (
 
 const DelegationField = "delegation"
 
-// note and then agent are APPENDED last so every record written before they
+// note, then agent, then the three hand-over members are APPENDED last so every record written before they
 // existed keeps its exact byte layout. Older binaries preserve an unknown
 // delegation member and emit it after the known ones in source order, which
 // puts agent in exactly this place, so an old and a new writer agree byte for
 // byte.
-var DelegationKeyOrder = []string{"kind", "mode", "status", "assignee", "at", "work_ref", "note", "agent"}
+var DelegationKeyOrder = []string{"kind", "mode", "status", "assignee", "at", "work_ref", "note", "agent",
+	ProgressField, ResultField, SentBackField}
 
 const (
 	delegationAssigneeLimit = 200
@@ -62,6 +63,7 @@ func DelegationStoredErrors(value any, modes ModeVocabulary) (errors []string, w
 				"delegation.mode %s is not in the configured vocabulary %s; the record is kept as it is",
 				rubyInspect(mode), modes.Quoted()))
 		}
+		warnings = append(warnings, handoverWarnings(object)...)
 	}
 	return errors, warnings
 }

@@ -232,7 +232,12 @@ func taskRevision(records []record.Record, index int, siblings siblingIndex) (st
 	// time edit must fail exactly like a stale date edit. Stored objects only —
 	// never derived instants, so a tzdata update cannot invalidate revisions.
 	for _, field := range []string{"scheduled_time", "deadline_time", record.DelegationField} {
-		value, err := revisionValue(fieldRaw(parsed, field))
+		raw := fieldRaw(parsed, field)
+		if field == record.DelegationField {
+			// A progress line must not make an editor someone has open stale.
+			raw = record.WithoutProgress(raw)
+		}
+		value, err := revisionValue(raw)
 		if err != nil {
 			return "", err
 		}

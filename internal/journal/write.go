@@ -113,6 +113,24 @@ func (j *Journal) Record(label string, before, after Snapshot, coalesceKey strin
 	return j.persist(cursor, states, true)
 }
 
+// Amend gives the current state new bytes without adding a step, for a write
+// that is not worth an undo of its own: undo and redo keep their labels and
+// order. When `before` is not the recorded state nothing is written, and the
+// next Record starts afresh as it does after any edit made outside the journal.
+func (j *Journal) Amend(before, after Snapshot) bool {
+	index := j.Load()
+	if len(index.States) == 0 || !j.stateMatchesSnapshot(index.States[index.Cursor], before) {
+		return false
+	}
+	state, ok := j.intern(after)
+	if !ok {
+		return false
+	}
+	states := append([]State{}, index.States...)
+	states[index.Cursor].OrgSHA, states[index.Cursor].ArchiveSHA = state.OrgSHA, state.ArchiveSHA
+	return j.persist(index.Cursor, states, true)
+}
+
 // Barrier establishes a schema barrier: the current files become the only
 // journal baseline, so an ordinary undo can never restore an older schema.
 func (j *Journal) Barrier(snapshot Snapshot) bool {

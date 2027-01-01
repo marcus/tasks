@@ -93,6 +93,9 @@ type MutationSummary struct {
 	// ReservedFor is the named agent a claim was refused for: the task waits
 	// for that agent, and the claiming worker is someone else.
 	ReservedFor string
+	// RetryAfter is set when a progress line was not written because the last
+	// one is too recent: the seconds until one would be.
+	RetryAfter int
 	// From and To are a state transition's endpoints, which a proposal decision
 	// reports and the CLI prints. A move reuses them for the old and the new
 	// parent id, which is the same question asked of a different axis.
@@ -383,6 +386,10 @@ func stampSemantics(parsed record.Record) string {
 	stripped := record.Clone(parsed)
 	stripped.Delete("updated")
 	stripped.Delete(record.LineKey)
+	if marker, present := stripped.Get(DelegationField); present {
+		// An agent's progress line is not an edit of the task.
+		stripped.Set(DelegationField, record.WithoutProgress(marker))
+	}
 	text, err := record.DumpRecord(stripped)
 	if err != nil {
 		return "\x00unrepresentable"
@@ -468,7 +475,26 @@ func (s *Store) commitRepair(before journal.Snapshot, records []record.Record, l
 	return s.commitLive(before, readSource{records: original}, records, label, coalesceKey, repair)
 }
 
+// commitUnlisted is commit for a write that is not an undo step: the current
+// history state takes the new bytes in place. Leaving history alone instead
+// would make the next write find a file it doesn't know and drop every step.
+func (s *Store) commitUnlisted(before journal.Snapshot, records []record.Record) MutationResult {
+	var original []record.Record
+	if before.Org != nil {
+		original = parsedRecords(s.org, snapshotBytes(before.Org))
+	}
+	return s.commitWith(before, readSource{records: original}, records, func(after journal.Snapshot) {
+		s.journal().Amend(before, after)
+	})
+}
+
 func (s *Store) commitLive(before journal.Snapshot, live readSource, records []record.Record, label, coalesceKey string, repair bool) MutationResult {
+	return s.commitWith(before, live, records, func(after journal.Snapshot) {
+		s.journal().Record(label, before, after, coalesceKey, repair)
+	})
+}
+
+func (s *Store) commitWith(before journal.Snapshot, live readSource, records []record.Record, history func(journal.Snapshot)) MutationResult {
 	s.clearRollback()
 	// Refuse a conflicting field edit, cascade or placement before installing
 	// bytes. The usual independent post-write check still protects the file.
@@ -521,7 +547,7 @@ func (s *Store) commitLive(before journal.Snapshot, live readSource, records []r
 		}
 	}
 	after := journal.Snapshot{Org: &text, Archive: before.Archive}
-	s.journal().Record(label, before, after, coalesceKey, repair)
+	history(after)
 	return MutationResult{
 		Status: MutationOK, ReadSnapshot: snapshot, StoreRevision: revision,
 	}

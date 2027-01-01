@@ -263,6 +263,12 @@ func nestedObject(key string, raw json.RawMessage) (json.RawMessage, error) {
 		}
 		encodeString(&out, field.Key)
 		out.WriteByte(':')
+		if key == DelegationField && IsHandoverField(field.Key) {
+			// One spelling for a member an older Tasks turned into a string.
+			if object, _, ok := canonicalHandover(field.Key, field.Value); ok {
+				field.Value = object
+			}
+		}
 		if err := encodeValue(&out, field.Key, field.Value); err != nil {
 			return nil, err
 		}

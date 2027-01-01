@@ -652,6 +652,7 @@ func recurrenceAnchorField(target record.Record) string {
 // delegation keeps its assignee and goes back to awaiting the person, an agent
 // delegation returns to the unclaimed pool, and both drop the work reference,
 // because the work that reference names belongs to the occurrence just closed.
+// A result goes into the notes, as the next occurrence starts without one.
 func rollDelegationForward(target *record.Record, context patchContext) {
 	existing := delegationMarker(*target)
 	if existing == nil {
@@ -664,18 +665,16 @@ func rollDelegationForward(target *record.Record, context patchContext) {
 		target.Delete(DelegationField)
 		return
 	}
-	rolled := map[string]string{}
-	for key, value := range existing {
-		rolled[key] = value
-	}
+	fileResult(target, context.today.ISO())
+	rolled := existing.clone()
 	if kind == "human" {
-		rolled["status"] = DelegationDelegated
+		rolled.set("status", DelegationDelegated)
 	} else {
-		rolled["status"] = DelegationReady
-		rolled["assignee"] = ""
+		rolled.endClaim()
+		delete(rolled, record.SentBackField)
 	}
-	rolled["at"] = context.stamp
-	rolled["work_ref"] = ""
+	rolled.set("at", context.stamp)
+	rolled.set("work_ref", "")
 	target.Set(DelegationField, orderedDelegation(rolled, markerOrder(*target)))
 }
 

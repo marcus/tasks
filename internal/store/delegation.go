@@ -1,7 +1,9 @@
 package store
 
 import (
+	"bytes"
 	"encoding/json"
+	"maps"
 	"strings"
 	"time"
 
@@ -47,6 +49,10 @@ type delegationPlan struct {
 	// previous is the marker this plan replaced, as stored JSON. Captured by
 	// the plan, which is the only place that sees the record before and after.
 	previous string
+	// ephemeral is a write that is not an undo step of its own.
+	ephemeral bool
+	// retryAfter is the seconds until a throttled progress line would be written.
+	retryAfter int
 	// reserved is the named agent a claim was refused for.
 	reserved string
 }
@@ -94,8 +100,14 @@ type DelegationRequest struct {
 	// Worker is the claiming or releasing worker id; on work_ref it is the
 	// worker proving its claim, and empty means the owner.
 	Worker string
-	// WorkRef is the reference to record; empty clears it.
+	// WorkRef is the reference to record; empty clears it. On a result it is
+	// written with the result, and empty leaves the stored one alone.
 	WorkRef string
+	// Text is the progress line, the result, or the send-back note.
+	Text string
+	// Today is the owner's calendar day, which dates a result filed in the
+	// task's notes. Empty means the store clock's own day.
+	Today string
 	// Force is the owner override on release.
 	Force bool
 
@@ -116,7 +128,7 @@ type DelegationRequest struct {
 // DelegationVerb is the closed set of delegation writes the store performs.
 type DelegationVerb string
 
-// The six delegation writes.
+// The delegation writes.
 const (
 	VerbDelegate       DelegationVerb = "delegate"
 	VerbUndelegate     DelegationVerb = "undelegate"
@@ -124,6 +136,9 @@ const (
 	VerbRelease        DelegationVerb = "release"
 	VerbWorkRef        DelegationVerb = "work_ref"
 	VerbDelegationNote DelegationVerb = "delegation_note"
+	VerbProgress       DelegationVerb = "progress"
+	VerbResult         DelegationVerb = "result"
+	VerbSendBack       DelegationVerb = "send_back"
 )
 
 // coalescingDelegationVerbs are the verbs that carry a caller's coalescing key
@@ -156,12 +171,12 @@ func (s *Store) WriteDelegation(request DelegationRequest) MutationResult {
 	case VerbDelegate:
 		plan = func(target *record.Record) delegationPlan { return s.planDelegate(target, request) }
 	case VerbUndelegate:
-		plan = planUndelegate
+		plan = func(target *record.Record) delegationPlan { return planUndelegate(target, s.day(request.Today)) }
 	case VerbClaim:
 		plan = func(target *record.Record) delegationPlan { return s.planClaim(target, request.Worker) }
 	case VerbRelease:
 		plan = func(target *record.Record) delegationPlan {
-			return s.planRelease(target, request.Worker, request.Force)
+			return s.planRelease(target, request.Worker, request.Force, s.day(request.Today))
 		}
 	case VerbWorkRef:
 		plan = func(target *record.Record) delegationPlan {
@@ -170,6 +185,18 @@ func (s *Store) WriteDelegation(request DelegationRequest) MutationResult {
 	case VerbDelegationNote:
 		plan = func(target *record.Record) delegationPlan {
 			return s.planDelegationNote(target, request.Note)
+		}
+	case VerbProgress:
+		plan = func(target *record.Record) delegationPlan {
+			return s.planProgress(target, request.Text, request.Worker)
+		}
+	case VerbResult:
+		plan = func(target *record.Record) delegationPlan {
+			return s.planResult(target, request.Text, request.WorkRef, request.Worker)
+		}
+	case VerbSendBack:
+		plan = func(target *record.Record) delegationPlan {
+			return s.planSendBack(target, request.Text, s.day(request.Today))
 		}
 	default:
 		return MutationResult{Status: MutationInvalid,
@@ -250,7 +277,7 @@ func (s *Store) delegationMutation(id, coalesceKey, expectedRevision string,
 		}
 		if planned.noChange {
 			result = MutationResult{Status: MutationNoChange,
-				Summary: MutationSummary{Previous: planned.previous}}
+				Summary: MutationSummary{Previous: planned.previous, RetryAfter: planned.retryAfter}}
 			return nil
 		}
 		if marker, present := working[index].Get(DelegationField); present {
@@ -264,7 +291,11 @@ func (s *Store) delegationMutation(id, coalesceKey, expectedRevision string,
 			return nil
 		}
 
-		result = s.commit(before, working, planned.label, coalesceKey)
+		if planned.ephemeral {
+			result = s.commitUnlisted(before, working)
+		} else {
+			result = s.commit(before, working, planned.label, coalesceKey)
+		}
 		if result.Status == MutationOK {
 			result.TouchedIDs = []string{id}
 		}
@@ -383,16 +414,13 @@ func (s *Store) planDelegationNote(target *record.Record, note string) delegatio
 			return delegationPlan{status: MutationInvalid, errors: problems[:1]}
 		}
 	}
-	candidate := map[string]string{}
-	for key, value := range existing {
-		candidate[key] = value
-	}
-	if candidate["note"] == text {
+	candidate := existing.clone()
+	if candidate.text("note") == text {
 		// Settled: comparing BEFORE the restamp, so re-stating the same briefing
 		// is not a write and does not move the delegation's instant.
 		return delegationPlan{status: MutationOK, noChange: true}
 	}
-	candidate["note"] = text
+	candidate.set("note", text)
 	// Restamp — EXCEPT on a claim. `at` means two different things depending on
 	// status: on a delegated or ready marker it is when the owner last stated
 	// their intent, which a note IS, so it moves. On a claimed marker it is when
@@ -403,7 +431,7 @@ func (s *Store) planDelegationNote(target *record.Record, note string) delegatio
 	// as a conflict. For a claim the byte tiebreak already resolves in the
 	// note-bearing marker's favour, which is the outcome we want.
 	if markerStatus(candidate) != DelegationClaimed {
-		candidate["at"] = DelegationStamp(s.now())
+		candidate.set("at", DelegationStamp(s.now()))
 	}
 	encoded := orderedDelegation(candidate, markerOrder(*target))
 	target.Set(DelegationField, encoded)
@@ -414,11 +442,12 @@ func (s *Store) planDelegationNote(target *record.Record, note string) delegatio
 	return delegationPlan{status: MutationOK, label: label}
 }
 
-func planUndelegate(target *record.Record) delegationPlan {
+func planUndelegate(target *record.Record, today string) delegationPlan {
 	existing, present := target.Get(DelegationField)
 	if !present {
 		return delegationPlan{status: MutationOK, noChange: true}
 	}
+	fileResult(target, today)
 	target.Delete(DelegationField)
 	return delegationPlan{
 		status: MutationOK, label: "undelegate: " + target.String("title"),
@@ -426,7 +455,7 @@ func planUndelegate(target *record.Record) delegationPlan {
 	}
 }
 
-func (s *Store) planRelease(target *record.Record, worker string, force bool) delegationPlan {
+func (s *Store) planRelease(target *record.Record, worker string, force bool, today string) delegationPlan {
 	worker = strings.TrimSpace(worker)
 	existing := delegationMarker(*target)
 	if existing == nil || markerKind(existing) != "agent" || markerStatus(existing) != DelegationClaimed {
@@ -435,21 +464,18 @@ func (s *Store) planRelease(target *record.Record, worker string, force bool) de
 	if plan := delegationIneligible(target, "released"); plan != nil {
 		return *plan
 	}
-	if !force && worker != existing["assignee"] {
+	if !force && worker != existing.text("assignee") {
 		return delegationPlan{
 			status: MutationConflict,
-			errors: []string{"claim is held by " + existing["assignee"] + ", not " +
+			errors: []string{"claim is held by " + existing.text("assignee") + ", not " +
 				rubyInspectText(worker)},
-			holder: existing["assignee"], at: existing["at"],
+			holder: existing.text("assignee"), at: existing.text("at"),
 		}
 	}
-	released := map[string]string{}
-	for key, value := range existing {
-		released[key] = value
-	}
-	released["status"] = DelegationReady
-	released["assignee"] = ""
-	released["at"] = DelegationStamp(s.now())
+	fileResult(target, today)
+	released := existing.clone()
+	released.endClaim()
+	released.set("at", DelegationStamp(s.now()))
 	target.Set(DelegationField, orderedDelegation(released, markerOrder(*target)))
 	return delegationPlan{status: MutationOK, label: "release: " + target.String("title")}
 }
@@ -462,11 +488,11 @@ func planWorkRef(target *record.Record, workRef, worker string) delegationPlan {
 	if worker != "" {
 		held := strings.TrimSpace(worker)
 		if markerKind(existing) != "agent" || markerStatus(existing) != DelegationClaimed ||
-			existing["assignee"] != held {
+			existing.text("assignee") != held {
 			return delegationPlan{
 				status: MutationConflict,
 				errors: []string{"a work reference from a worker requires a matching claim"},
-				holder: existing["assignee"], at: existing["at"],
+				holder: existing.text("assignee"), at: existing.text("at"),
 			}
 		}
 	}
@@ -476,11 +502,8 @@ func planWorkRef(target *record.Record, workRef, worker string) delegationPlan {
 			return delegationPlan{status: MutationInvalid, errors: problems[:1]}
 		}
 	}
-	candidate := map[string]string{}
-	for key, value := range existing {
-		candidate[key] = value
-	}
-	candidate["work_ref"] = reference
+	candidate := existing.clone()
+	candidate.set("work_ref", reference)
 	encoded := orderedDelegation(candidate, markerOrder(*target))
 	if current, present := target.Get(DelegationField); present && string(current) == string(encoded) {
 		return delegationPlan{status: MutationOK, noChange: true}
@@ -504,8 +527,8 @@ func (s *Store) planDelegate(target *record.Record, request DelegationRequest) d
 	effectiveAgent := agent
 	if !request.SetAgent {
 		effectiveAgent = ""
-		if current := delegationMarker(*target); current != nil && current["kind"] == kind {
-			effectiveAgent = current["agent"]
+		if current := delegationMarker(*target); current != nil && current.text("kind") == kind {
+			effectiveAgent = current.text("agent")
 		}
 	}
 	if message := delegateInputErrorWith(kind, mode, assignee, effectiveAgent, s.Modes()); message != "" {
@@ -542,9 +565,9 @@ func (s *Store) planDelegate(target *record.Record, request DelegationRequest) d
 	if markerStatus(existing) == DelegationClaimed && markerKind(existing) == "agent" {
 		return delegationPlan{
 			status: MutationConflict,
-			errors: []string{"already claimed by " + existing["assignee"] + " at " + existing["at"] +
+			errors: []string{"already claimed by " + existing.text("assignee") + " at " + existing.text("at") +
 				"; undelegate to revoke the claim first"},
-			holder: existing["assignee"], at: existing["at"],
+			holder: existing.text("assignee"), at: existing.text("at"),
 		}
 	}
 
@@ -563,12 +586,12 @@ func (s *Store) planDelegate(target *record.Record, request DelegationRequest) d
 	retained := ""
 	retainedNote := ""
 	retainedAgent := ""
-	if existing != nil && existing["kind"] == kind {
-		retained = existing["work_ref"]
-		retainedNote = existing["note"]
+	if existing != nil && existing.text("kind") == kind {
+		retained = existing.text("work_ref")
+		retainedNote = existing.text("note")
 		// The reservation is intent about the same agent delegation, so a
 		// restated mode keeps it; a person replacing the pool drops it.
-		retainedAgent = existing["agent"]
+		retainedAgent = existing.text("agent")
 	}
 	if request.SetNote {
 		retainedNote = note
@@ -580,10 +603,17 @@ func (s *Store) planDelegate(target *record.Record, request DelegationRequest) d
 	if kind == "human" {
 		status = DelegationDelegated
 	}
-	candidate := map[string]string{
+	candidate := marker{}
+	for key, value := range map[string]string{
 		"kind": kind, "mode": mode, "assignee": assignee,
 		"at": DelegationStamp(s.now()), "status": status, "work_ref": retained,
 		"note": retainedNote, "agent": retainedAgent,
+	} {
+		candidate.set(key, value)
+	}
+	// What the last result was sent back with still briefs the next agent.
+	if sent := existing[record.SentBackField]; sent != nil && kind == "agent" && existing.text("kind") == kind {
+		candidate[record.SentBackField] = sent
 	}
 	// Two delegations describe the same state when only the transition stamp
 	// differs: re-delegating at the current mode must not burn an undo slot.
@@ -623,8 +653,8 @@ func (s *Store) planClaim(target *record.Record, worker string) delegationPlan {
 	if markerStatus(existing) != DelegationReady {
 		return delegationPlan{
 			status: MutationConflict,
-			errors: []string{"already claimed by " + existing["assignee"] + " at " + existing["at"]},
-			holder: existing["assignee"], at: existing["at"],
+			errors: []string{"already claimed by " + existing.text("assignee") + " at " + existing.text("at")},
+			holder: existing.text("assignee"), at: existing.text("at"),
 		}
 	}
 	// A reserved task waits for the agent it names. The worker's agent is
@@ -633,21 +663,19 @@ func (s *Store) planClaim(target *record.Record, worker string) delegationPlan {
 	// claude-code. A worker naming no agent, or another agent, is refused, so
 	// the pool cannot pick up work sent to someone in particular. Release and
 	// work_ref stay bound to the exact worker id that holds the claim.
-	if reserved := existing["agent"]; reserved != "" && !reservedFor(reserved, worker) {
+	if reserved := existing.text("agent"); reserved != "" && !reservedFor(reserved, worker) {
 		return delegationPlan{
 			status:   MutationConflict,
 			errors:   []string{"reserved for " + reserved},
-			reserved: reserved, at: existing["at"],
+			reserved: reserved, at: existing.text("at"),
 		}
 	}
 
-	claimed := map[string]string{}
-	for key, value := range existing {
-		claimed[key] = value
-	}
-	claimed["status"] = DelegationClaimed
-	claimed["assignee"] = worker
-	claimed["at"] = DelegationStamp(s.now())
+	claimed := existing.clone()
+	claimed.endClaim()
+	claimed.set("status", DelegationClaimed)
+	claimed.set("assignee", worker)
+	claimed.set("at", DelegationStamp(s.now()))
 	target.Set(DelegationField, orderedDelegation(claimed, markerOrder(*target)))
 	return delegationPlan{status: MutationOK, label: "claim: " + target.String("title")}
 }
@@ -726,9 +754,9 @@ func settleDelegationOnClose(target *record.Record) {
 	}
 }
 
-func settledDelegation(existing, candidate map[string]string) bool {
-	for _, key := range []string{"kind", "mode", "assignee", "status", "work_ref", "note", "agent"} {
-		if existing[key] != candidate[key] {
+func settledDelegation(existing, candidate marker) bool {
+	for _, key := range record.DelegationKeyOrder {
+		if key != "at" && existing.text(key) != candidate.text(key) {
 			return false
 		}
 	}
@@ -736,10 +764,7 @@ func settledDelegation(existing, candidate map[string]string) bool {
 	// difference, so an unknown forward-compatible member cannot be silently
 	// dropped by a "settled" verdict.
 	for key := range existing {
-		if key == "at" {
-			continue
-		}
-		if _, known := candidate[key]; !known {
+		if _, kept := candidate[key]; key != "at" && !kept {
 			return false
 		}
 	}
@@ -748,39 +773,51 @@ func settledDelegation(existing, candidate map[string]string) bool {
 
 // orderedDelegation is Delegation.ordered: the declared key order first with
 // absent members dropped, then any forward-compatible member in source order.
-func orderedDelegation(values map[string]string, sourceOrder []string) json.RawMessage {
+func orderedDelegation(values marker, sourceOrder []string) json.RawMessage {
 	ordered := []record.Field{}
 	emitted := map[string]bool{}
-	emit := func(key string) {
-		if emitted[key] || values[key] == "" {
-			return
+	for _, key := range append(append([]string{}, record.DelegationKeyOrder...), sourceOrder...) {
+		if emitted[key] || values.text(key) == "" {
+			continue
 		}
 		emitted[key] = true
-		ordered = append(ordered, record.Field{Key: key, Value: record.RawString(values[key])})
+		ordered = append(ordered, record.Field{Key: key, Value: values[key]})
 	}
-	for _, key := range record.DelegationKeyOrder {
-		emit(key)
-	}
-	for _, key := range sourceOrder {
-		emit(key)
-	}
-	var out strings.Builder
-	out.WriteByte('{')
-	for index, field := range ordered {
-		if index > 0 {
-			out.WriteByte(',')
-		}
-		out.Write(record.RawString(field.Key))
-		out.WriteByte(':')
-		out.Write(field.Value)
-	}
-	out.WriteByte('}')
-	return json.RawMessage(out.String())
+	return record.ObjectRaw(ordered)
 }
 
-// delegationMarker flattens a stored marker to its string members, which is all
-// the plans compare. A value that is not an object is not a marker.
-func delegationMarker(parsed record.Record) map[string]string {
+// marker is one stored delegation by member, each value as JSON. The plans read
+// and write its text members; an object member, ours or one a newer Tasks
+// added, passes through a rewrite as the object it is.
+type marker map[string]json.RawMessage
+
+// text is a string member's value, any other member's JSON, and "" when absent.
+func (m marker) text(key string) string {
+	raw := m[key]
+	var text string
+	if len(raw) > 0 && raw[0] == '"' && json.Unmarshal(raw, &text) == nil {
+		return text
+	}
+	if string(raw) == "null" {
+		return ""
+	}
+	return string(raw)
+}
+
+// set writes a text member. Empty text is absent.
+func (m marker) set(key, value string) {
+	if value == "" {
+		delete(m, key)
+		return
+	}
+	m[key] = record.RawString(value)
+}
+
+func (m marker) clone() marker { return maps.Clone(m) }
+
+// delegationMarker reads a record's marker. A value that is not an object is
+// not a marker.
+func delegationMarker(parsed record.Record) marker {
 	raw, present := parsed.Get(DelegationField)
 	if !present {
 		return nil
@@ -789,16 +826,11 @@ func delegationMarker(parsed record.Record) map[string]string {
 	if err != nil {
 		return nil
 	}
-	flat := map[string]string{}
+	members := marker{}
 	for _, field := range fields {
-		var text string
-		if json.Unmarshal(field.Value, &text) == nil {
-			flat[field.Key] = text
-			continue
-		}
-		flat[field.Key] = string(field.Value)
+		members[field.Key] = bytes.TrimSpace(field.Value)
 	}
-	return flat
+	return members
 }
 
 func markerOrder(parsed record.Record) []string {
@@ -817,8 +849,8 @@ func markerOrder(parsed record.Record) []string {
 	return order
 }
 
-func markerKind(marker map[string]string) string   { return marker["kind"] }
-func markerStatus(marker map[string]string) string { return marker["status"] }
+func markerKind(m marker) string   { return m.text("kind") }
+func markerStatus(m marker) string { return m.text("status") }
 
 // DelegationStamp is the second-resolution UTC instant every marker records.
 func DelegationStamp(instant time.Time) string { return record.DelegationStamp(instant) }
