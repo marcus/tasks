@@ -74,6 +74,8 @@ another `tasks` process holds the file — retry, and do not treat the leftover
   add `--all` to see closed provenance and deferred or blocked delegations.
 - `tasks list --agent-ready [--json]` — the claimable queue for heartbeat
   pickup, ranked; see [Delegation](#delegation-handing-work-to-a-person-or-an-agent).
+- `tasks list --awaiting-review [--json]`: results agents handed in that the
+  owner has not accepted or sent back yet.
 - `tasks list --project "<ref>"`: the tasks inside one project or area (or a
   list inside one), at any depth: by default its open tasks that are
   available now. An area includes the tasks of the projects inside it, which
@@ -169,6 +171,9 @@ task merely because it also contains task text.
   - clear delegation: `tasks undelegate "<ref>"`  (also revokes a live claim)
   - record the work:  `tasks workref "<ref>" <url-or-id>`  ("off"/"none"
                       clears; at most 500 characters)
+  - send work back:   `tasks send-back "<ref>" --note "<what to change>"`
+                      (only when the user asks: the agent that handed the
+                      result in picks it up again. Accepting is `tasks done`)
   - set a deadline:   `tasks due "<ref>" <date-or-date-time>`
   - set available from: `tasks schedule "<ref>" <date-or-date-time>`
   - remove dates:     `tasks undate "<ref>" [--kind deadline|scheduled]`
@@ -416,10 +421,10 @@ normally and is not a defect to repair.
   a durable brief linked with `workref`, and recommending a concrete next
   action. No implementation and no consequential external writes.
 - **`implement`** — everything above, plus changing code/docs/files within the
-  task's named scope, running tests and product proof, committing and pushing
-  where that repository's instructions normally require it, and completing the
-  task once its stated acceptance criteria are genuinely satisfied, with
-  `workref` pointing at the result.
+  task's named scope, running tests and product proof, and committing and
+  pushing where that repository's instructions normally require it. Hand in a
+  result once the stated acceptance criteria are genuinely satisfied, with a
+  work reference pointing at the work.
 
 `implement` never authorizes scope expansion, deployment, messaging, purchases,
 destructive external actions, credential changes, or bypassing a repository's
@@ -433,9 +438,7 @@ A task reserved for you by name (`agent` is your agent name, the first segment o
 `mode: "open"`, shown as "agent decides". That is the owner saying "handle it as you see fit": decide how far to go from
 the task, its `note`, its links and your own standing instructions. Go as far
 as the task plainly calls for and no further: tighten it, research it, or do
-it. You may complete it when it is genuinely finished and nothing is left for
-the owner to choose; "refine never completes" is a rule of the `refine` mode
-and binds you only when the mode is `refine`. Everything outside any mode still
+it. Hand in a result when you are done, as with any other mode. Everything outside any mode still
 holds: no scope expansion, deployment, messaging, purchases, destructive
 external actions or credential changes the task does not plainly ask for, and a
 repository's own instructions stay the only authority on commit and push. Say
@@ -459,18 +462,28 @@ If you are a worker picking up delegated work rather than managing the list:
    `claude-code`; see docs/agent-slug.md), which is how the owner's pickers
    learn to offer you.
 4. Read your authority from the `mode` on the task the claim returns, not from
-   memory, and your instructions from its `note`. Mode `open` on a task reserved
+   memory, and your instructions from its `note`. If it carries `sent_back`,
+   the owner read your last result and wants that changed: start there, and
+   find the result itself in the task's notes. Mode `open` on a task reserved
    for you means your judgment (see Mode open above).
 5. Do only what that mode permits, within what that note asks for.
-6. Attach progress and `tasks workref "<ref>" <url-or-id> --worker <id>`.
-7. Finish: complete the task (`implement`, or `open`, and only when it is
-   genuinely finished), or
+6. When the step you are on changes, say so in a few words:
+   `tasks progress "<ref>" "Comparing the three quotes" --worker <id>`. The
+   owner sees that line on the task. One sent within 15 seconds of the last is
+   skipped; never wait or retry.
+7. Hand in: `tasks result "<ref>" "<summary>" --worker <id>`, with
+   `--work-ref <url-or-id>` when the work lives elsewhere and `--file -` for a
+   long summary. Put the answer in the first line, under 80 characters: it is
+   what the owner sees in the list. Then stop. The task waits for the owner,
+   who accepts it or sends it back. **Do not complete a delegated task
+   yourself** unless its briefing says to. If you are blocked instead:
    `tasks release "<ref>" --worker <id> --note "why it's blocked"`.
 8. Never recursively delegate, promote your own mode, or hold more than you
    can finish in one session.
 
 There are no leases: a claim you abandon stays claimed until the owner clears
-it with `undelegate` or `release --force`. Release deliberately rather than
+it with `undelegate` or `release --force`. A claim with a `result` is waiting for
+the owner, not abandoned: leave it alone. Release deliberately rather than
 walking away.
 
 Completing a delegated **recurring** task does not end the delegation. The next

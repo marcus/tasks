@@ -1,0 +1,51 @@
+# 0021: Handing delegated work back
+
+Status: accepted (2026-12-31)
+
+## Context
+
+An agent could claim a task and then only complete it, release it or leave a
+note. The owner saw nothing while it worked, and a finished task simply
+disappeared, or sat open with the answer buried in its notes. The owner wants to
+see what is happening, and to accept a result or return it with a comment.
+
+## Decision
+
+The delegation marker gains three optional objects: `progress {text, at}`,
+`result {summary, at}` and `sent_back {note, at}`. The rules are in
+`docs/conventions.md`; these are the choices behind them.
+
+- **No new status.** Every released engine treats an unknown `status` as
+  corrupt and then refuses all writes to the library. A result on a `claimed`
+  marker of an open task is the awaiting review state instead. Engines from
+  1.22 on keep members they do not know and only warn, so the read floor stays
+  1.22.
+- **Sending back returns the task to `ready`**, reserved for the same agent. That
+  is the state agents already look for, so an agent of any version picks it up.
+- **Accepting is completing.** There is no separate verb, and the engine does not
+  stop an agent from completing a task, because a completion does not say who
+  made it. The agent contract asks it not to.
+- **Progress is display data.** It is left out of the revision digest, or each
+  line would make an open editor stale. It does not move `updated`, which
+  settles field conflicts between devices. It makes no undo step: the write
+  replaces the journal's current state in place, because a change the journal
+  does not know about would make the next write discard all history.
+- **At most one line every 15 seconds per claim**, enforced in the store. Each
+  line rewrites the file and goes to every device. A line sent sooner is dropped
+  with success, so agents never sleep or retry.
+- **A result is never dropped silently.** Whatever takes one off the marker
+  files it in the task's notes first. An agent or client that knows nothing of
+  the new members therefore still sees the exchange.
+- **Members count only when they belong to the current claim.** Engines before
+  1.29 leave them on a released or rolled-over marker. Comparing `at` with the
+  claim's settles that in one place, and every surface publishes only what
+  counts.
+
+## Consequences
+
+- Engines from 1.22 to 1.28 spell the objects as JSON strings after a claim, a
+  work reference or a briefing write. Both spellings are read.
+- Such an engine rolls a recurring task forward without filing the result.
+- A percentage, a history of progress lines and attachments were left out. An
+  agent does not know a percentage, and the work itself belongs behind
+  `work_ref`.

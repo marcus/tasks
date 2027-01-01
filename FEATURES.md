@@ -339,6 +339,13 @@ the human-readable tour of that contract.
   reads its authority in one step.
 - `tasks release --worker <id>` hands a claim back. `--note` records
   the blocker in the same undo. `--force` is the owner override.
+- `tasks progress <ref> "…" --worker <id>` shows the owner the one line an
+  agent is on. It makes no undo step and disturbs no open editor.
+- `tasks result <ref> "…" --worker <id>` hands the work in. The task
+  waits for its owner, who accepts it with `tasks done` or returns it
+  with `tasks send-back <ref> --note "…"` to the same agent.
+  `tasks list --awaiting-review` is that queue. Results and send-back
+  notes end up in the task's notes, so the exchange is kept.
 - `list --agent-ready` is the heartbeat queue, ranked. `list --delegated`
   is everything handed off.
 - Completing a delegated recurring task keeps the standing intent
@@ -446,7 +453,8 @@ the human-readable tour of that contract.
   `GET /api/v1/views/outline`: the whole tree, sections and tasks
   interleaved in file order, with `include_closed`.
 - Writes: create, patch, delete, activate, approve, reject,
-  delegate, undelegate, claim, release, work_ref, delegation_note,
+  delegate, undelegate, claim, release, progress, result, send_back,
+  work_ref, delegation_note,
   project create/rename/complete/drop/reopen/archive — the project
   actions on any section the Outline shows, bar the Inbox and
   Projects heading. The delegation writes honour the same mandatory

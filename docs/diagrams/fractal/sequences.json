@@ -1840,6 +1840,125 @@
           "kind": "call"
         }
       ]
+    },
+    {
+      "id": "hand-work-back",
+      "title": "Hand Work In, Send It Back, Accept It",
+      "description": "An agent holding a claim reports what it is doing and hands in a result. The owner sends it back with a note, the same agent picks it up again, and the owner accepts the second result by completing the task.",
+      "provenance": "Authored from internal/store/handover.go, internal/store/mutation.go, internal/journal/write.go, internal/record/handover.go and internal/store/handover_test.go.",
+      "status": "current",
+      "participants": [
+        {
+          "id": "worker",
+          "element": "developer",
+          "title": "Agent Worker"
+        },
+        {
+          "id": "owner",
+          "element": "developer",
+          "title": "Owner"
+        },
+        {
+          "id": "core",
+          "element": "store.core",
+          "title": "Store Transaction"
+        },
+        {
+          "id": "journal",
+          "element": "store.journal",
+          "title": "Undo Journal"
+        }
+      ],
+      "steps": [
+        {
+          "type": "message",
+          "id": "progress",
+          "from": "worker",
+          "to": "core",
+          "title": "progress: one line, matching claim required",
+          "kind": "call"
+        },
+        {
+          "type": "message",
+          "id": "amend",
+          "from": "core",
+          "to": "journal",
+          "title": "Replace the current state in place, no undo step",
+          "kind": "call"
+        },
+        {
+          "type": "message",
+          "id": "too-soon",
+          "from": "core",
+          "to": "worker",
+          "title": "Within 15 s of the last line: not written, no error",
+          "kind": "return"
+        },
+        {
+          "type": "message",
+          "id": "result",
+          "from": "worker",
+          "to": "core",
+          "title": "result: stored on the claim, task stays open and claimed",
+          "kind": "call"
+        },
+        {
+          "type": "message",
+          "id": "waiting",
+          "from": "core",
+          "to": "owner",
+          "title": "Listed as awaiting review",
+          "kind": "return"
+        },
+        {
+          "type": "message",
+          "id": "send-back",
+          "from": "owner",
+          "to": "core",
+          "title": "send-back with a note",
+          "kind": "call"
+        },
+        {
+          "type": "message",
+          "id": "file",
+          "from": "core",
+          "to": "core",
+          "title": "File result and note in the notes, back to ready, reserved for the agent",
+          "kind": "call"
+        },
+        {
+          "type": "message",
+          "id": "one-step",
+          "from": "core",
+          "to": "journal",
+          "title": "One entry: send back",
+          "kind": "call"
+        },
+        {
+          "type": "message",
+          "id": "again",
+          "from": "worker",
+          "to": "core",
+          "title": "claim again: the note is still on the marker",
+          "kind": "call"
+        },
+        {
+          "type": "message",
+          "id": "second",
+          "from": "worker",
+          "to": "core",
+          "title": "result",
+          "kind": "call"
+        },
+        {
+          "type": "message",
+          "id": "accept",
+          "from": "owner",
+          "to": "core",
+          "title": "done: completes the task, the result is kept with it",
+          "kind": "call"
+        }
+      ]
     }
   ]
 }

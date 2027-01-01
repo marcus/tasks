@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-labelledby="sequence-title sequence-description" data-theme="grove" data-theme-appearance="light">
+  <title id="sequence-title">Hand Work In, Send It Back, Accept It</title><desc id="sequence-description">An agent holding a claim reports what it is doing and hands in a result. The owner sends it back with a note, the same agent picks it up again, and the owner accepts the second result by completing the task.</desc><metadata>{&quot;journeyId&quot;:&quot;hand-work-back&quot;,&quot;provenance&quot;:&quot;Authored from internal/store/handover.go, internal/store/mutation.go, internal/journal/write.go, internal/record/handover.go and internal/store/handover_test.go.&quot;,&quot;hiddenLanes&quot;:[],&quot;rows&quot;:[{&quot;id&quot;:&quot;progress&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;progress&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;worker&quot;,&quot;core&quot;]},{&quot;id&quot;:&quot;amend&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;amend&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;core&quot;,&quot;journal&quot;]},{&quot;id&quot;:&quot;too-soon&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;too-soon&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;core&quot;,&quot;worker&quot;]},{&quot;id&quot;:&quot;result&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;result&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;worker&quot;,&quot;core&quot;]},{&quot;id&quot;:&quot;waiting&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;waiting&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;core&quot;,&quot;owner&quot;]},{&quot;id&quot;:&quot;send-back&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;send-back&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;owner&quot;,&quot;core&quot;]},{&quot;id&quot;:&quot;file&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;file&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;core&quot;,&quot;core&quot;]},{&quot;id&quot;:&quot;one-step&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;one-step&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;core&quot;,&quot;journal&quot;]},{&quot;id&quot;:&quot;again&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;again&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;worker&quot;,&quot;core&quot;]},{&quot;id&quot;:&quot;second&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;second&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;worker&quot;,&quot;core&quot;]},{&quot;id&quot;:&quot;accept&quot;,&quot;type&quot;:&quot;message&quot;,&quot;messageIds&quot;:[&quot;accept&quot;],&quot;hiddenMessageIds&quot;:[],&quot;participantIds&quot;:[&quot;owner&quot;,&quot;core&quot;]}]}</metadata>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#84948b"/></marker>
+    <marker id="arrow-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10" fill="none" stroke="#84948b" stroke-width="1.5"/></marker>
+  </defs>
+  <rect width="1920" height="1080" fill="#fafbf8"/>
+  <g font-family="Arial, Helvetica, sans-serif" data-export-layer="title">
+    <text x="70" y="43" font-size="11" letter-spacing="2.5" fill="#607c69">FRACTAL / SEQUENCE JOURNEY</text>
+    <text x="70" y="88" text-anchor="start" font-size="34" fill="#243b34"><tspan x="70" dy="0">Hand Work In, Send It Back, Accept It</tspan></text>
+    <text x="70" y="126" text-anchor="start" font-size="15" fill="#6e7d72"><tspan x="70" dy="0">An agent holding a claim reports what it is doing and hands in a result. The owner sends it back with a note, the same agent picks it up again, and the owner accepts the second result by completing</tspan><tspan x="70" dy="19">the task.</tspan></text>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" transform="translate(427.9188900747065 190) scale(0.8110992529348986)"><g data-column="worker" data-members="worker" data-elements="developer">
+    <rect x="102" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#759EB5" stroke-width="2"/>
+    <text x="224" y="59" text-anchor="middle" font-size="15" fill="#243b34"><tspan x="224" dy="0">Agent Worker</tspan></text>
+    <path d="M224 76V867" stroke="#dce2db" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="owner" data-members="owner" data-elements="developer">
+    <rect x="390" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#759EB5" stroke-width="2"/>
+    <text x="512" y="59" text-anchor="middle" font-size="15" fill="#243b34"><tspan x="512" dy="0">Owner</tspan></text>
+    <path d="M512 76V867" stroke="#dce2db" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="core" data-members="core" data-elements="store.core">
+    <rect x="678" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="800" y="59" text-anchor="middle" font-size="15" fill="#243b34"><tspan x="800" dy="0">Store Transaction</tspan></text>
+    <path d="M800 76V867" stroke="#dce2db" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-column="journal" data-members="journal" data-elements="store.journal">
+    <rect x="966" y="32" width="244" height="44" rx="12" fill="#ffffff" stroke="#89A579" stroke-width="2"/>
+    <text x="1088" y="59" text-anchor="middle" font-size="15" fill="#243b34"><tspan x="1088" dy="0">Undo Journal</tspan></text>
+    <path d="M1088 76V867" stroke="#dce2db" stroke-width="1.2" stroke-dasharray="5 7"/>
+  </g><g data-row-id="progress" data-message-ids="progress" data-participant-ids="worker,core" data-row-type="message" data-kind="call">
+      <rect x="332" y="118" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="512" y="141" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="512" dy="0">progress: one line, matching claim required</tspan></text>
+      
+      <path d="M224 157H792" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="amend" data-message-ids="amend" data-participant-ids="core,journal" data-row-type="message" data-kind="call">
+      <rect x="764" y="182" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="944" y="205" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="944" dy="0">Replace the current state in place, no undo step</tspan></text>
+      
+      <path d="M800 221H1080" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="too-soon" data-message-ids="too-soon" data-participant-ids="core,worker" data-row-type="message" data-kind="return">
+      <rect x="332" y="246" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="512" y="269" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="512" dy="0">Within 15 s of the last line: not written, no error</tspan></text>
+      
+      <path d="M800 285H232" fill="none" stroke="#84948b" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="result" data-message-ids="result" data-participant-ids="worker,core" data-row-type="message" data-kind="call">
+      <rect x="332" y="310" width="360" height="49" rx="7" fill="#fafbf8"/>
+      <text x="512" y="333" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="512" dy="0">result: stored on the claim, task stays open and</tspan><tspan x="512" dy="17">claimed</tspan></text>
+      
+      <path d="M224 364H792" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="waiting" data-message-ids="waiting" data-participant-ids="core,owner" data-row-type="message" data-kind="return">
+      <rect x="476" y="389" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="656" y="412" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="656" dy="0">Listed as awaiting review</tspan></text>
+      
+      <path d="M800 428H520" fill="none" stroke="#84948b" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arrow)"/>
+    </g><g data-row-id="send-back" data-message-ids="send-back" data-participant-ids="owner,core" data-row-type="message" data-kind="call">
+      <rect x="476" y="453" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="656" y="476" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="656" dy="0">send-back with a note</tspan></text>
+      
+      <path d="M512 492H792" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="file" data-message-ids="file" data-participant-ids="core,core" data-row-type="message" data-kind="call">
+      <rect x="620" y="517" width="360" height="69" rx="7" fill="#fafbf8"/>
+      <text x="800" y="540" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="800" dy="0">File result and note in the notes, back to ready,</tspan><tspan x="800" dy="17">reserved for the agent</tspan></text>
+      
+      <path d="M 800 571 H 848 Q 854 571 854 577 V 585 Q 854 591 848 591 H 808" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="one-step" data-message-ids="one-step" data-participant-ids="core,journal" data-row-type="message" data-kind="call">
+      <rect x="764" y="616" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="944" y="639" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="944" dy="0">One entry: send back</tspan></text>
+      
+      <path d="M800 655H1080" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="again" data-message-ids="again" data-participant-ids="worker,core" data-row-type="message" data-kind="call">
+      <rect x="332" y="680" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="512" y="703" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="512" dy="0">claim again: the note is still on the marker</tspan></text>
+      
+      <path d="M224 719H792" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="second" data-message-ids="second" data-participant-ids="worker,core" data-row-type="message" data-kind="call">
+      <rect x="332" y="744" width="360" height="34" rx="7" fill="#fafbf8"/>
+      <text x="512" y="767" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="512" dy="0">result</tspan></text>
+      
+      <path d="M224 783H792" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g><g data-row-id="accept" data-message-ids="accept" data-participant-ids="owner,core" data-row-type="message" data-kind="call">
+      <rect x="476" y="808" width="360" height="49" rx="7" fill="#fafbf8"/>
+      <text x="656" y="831" text-anchor="middle" font-size="13" fill="#66766d"><tspan x="656" dy="0">done: completes the task, the result is kept with</tspan><tspan x="656" dy="17">it</tspan></text>
+      
+      <path d="M512 862H792" fill="none" stroke="#84948b" stroke-width="2" marker-end="url(#arrow)"/>
+    </g></g>
+  <g font-family="Arial, Helvetica, sans-serif" data-export-layer="footer">
+    <path d="M70 992H1850" stroke="#dce2db"/>
+    <text x="70" y="1027" font-size="12" font-weight="600" letter-spacing="1" fill="#607c69">CURRENT · 11 INTERACTIONS</text>
+    <text x="620" y="1027" font-size="11" fill="#78867c">SOURCE · Authored from internal/store/handover.go, internal/store/mutation.go, internal/journal/write.go, internal/record/handover.go and internal/store/handover_test.go.</text>
+  </g>
+  </svg>

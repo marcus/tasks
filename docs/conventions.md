@@ -405,8 +405,7 @@ holds the next action. Absent means not delegated; there is no neutral value.
   member and adds no rule. A claimed marker whose `assignee` differs from
   `agent` is **not** an error: an older writer may have claimed it.
 
-  Canonical order is `kind, mode, status, assignee, at, work_ref, note, agent`.
-  `agent` is appended last, which is exactly where a Tasks before 1.26 emits it
+  `agent` was appended after `note`, which is exactly where a Tasks before 1.26 emits it
   as an unknown member it preserves, so an old and a new writer produce the
   same bytes, and an older `check` reports it as a warning rather than an
   error. An older writer is not a full participant, though: its `delegate`
@@ -423,6 +422,33 @@ holds the next action. Absent means not delegated; there is no neutral value.
   its own delegation writes (claim, note, work reference) on an `open` task, as
   it checks the marker it writes against its vocabulary; its other writes and
   `undelegate` work.
+
+- **`progress`** `{text, at}`, **`result`** `{summary, at}` and **`sent_back`**
+  `{note, at}` (Tasks 1.29): what is said while work is handed over and back.
+  Agent delegations only. `progress` is one line of at most 200 characters,
+  the other two at most 2000 with paragraphs, all under the `note`'s control
+  character rule.
+
+  There is **no new status**. A result on a claimed marker of an open task *is*
+  the awaiting review state, and `status` stays `claimed`. `progress` and
+  `result` count only on a `claimed` marker and only when their `at` is not
+  before the claim's; `sent_back` counts on any agent marker. Anything else is
+  left over from an older writer, is published nowhere, and goes with the next
+  delegation write. A member that is not the object described is a `check`
+  warning and treated as absent, never an error: a bad progress line must not
+  make a library unwritable.
+
+  `progress` is display data. It is not in the task's revision, does not move
+  `updated` and makes no undo step.
+
+  A Tasks from 1.22 to 1.28 keeps the members on ordinary writes, but its
+  claim, work reference and briefing writes turn each object into a string
+  holding that object's JSON. Both spellings are read as the same value, and
+  the next write here restores the object.
+
+  Canonical order is `kind, mode, status, assignee, at, work_ref, note, agent,
+  progress, result, sent_back`. Each release appends, for the reason given
+  under `agent`.
 
 Nested keys this binary does not know are round-tripped rather than dropped and
 reported by `check` as a warning, so a record written by a newer binary

@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Features
+
+- **Agents hand work in, and you accept it or send it back.** While it holds a task an agent says what it is doing with `tasks progress <ref> "<line>" --worker <id>`, and hands the work in with `tasks result <ref> "<summary>" --worker <id>`. The task then waits for you: `tasks done` accepts it, `tasks send-back <ref> --note "<text>"` returns it to the same agent with your note, and `tasks list --awaiting-review` lists what is waiting. Results and notes are kept in the task's own notes. Over the API: `PUT /tasks/{id}/progress`, `PUT /tasks/{id}/result`, `POST /tasks/{id}/send_back`, `GET /tasks?scope=awaiting_review`, and `awaiting_review` on every task, under the `agent_results` capability. Progress lines make no undo step and leave a task's revision alone. The agent contract now asks agents to hand in a result instead of completing a delegated task themselves.
+
 ## [1.28.0] - 2026-12-16
 
 ### Features

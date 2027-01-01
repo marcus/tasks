@@ -941,7 +941,36 @@ requires the matching worker id unless the owner forces it, and revocation
 wins: after `undelegate` a stale worker's `release`/`workref` fail their
 worker-match precondition.
 
-That last guarantee is about *this* device. Across devices the whole marker is
+**Handing work in and sending it back.** The worker holding a claim can say what
+it is doing and hand its work in; the owner then accepts it or returns it.
+
+- `progress <ref> "<line>" --worker <id>` keeps one line, the latest. At most one
+  is written every 15 seconds per claim, because each rewrites the file and goes
+  to every device. One sent sooner exits 0 without writing and says when the next
+  will be taken (`"written": false, "retry_after_seconds": n`). Nobody needs to
+  wait or retry. It makes no undo step and changes neither the task's revision
+  nor `updated`, so an open editor is not disturbed. Refused once a result waits.
+- `result <ref> "<summary>" --worker <id>` stores the result and leaves the task
+  open and `claimed`. That is the awaiting review state; there is no fourth
+  status. The worker may replace a result that still waits. Sending the same one
+  again writes nothing.
+- The owner **accepts** with `done`, like any other task. A one-time task keeps
+  the result on its marker into the archive.
+- `send-back <ref> --note "<text>"` returns the marker to `ready` with the note in
+  `delegation.sent_back`, a fresh `at`, no `assignee`, and a reservation for the
+  agent that did the work (an existing reservation is kept). One undo step.
+  Refused when no result is waiting.
+- A result is never dropped silently. `send-back`, `undelegate`, `release` and a
+  recurring completion add `- Result from <agent> [<day>]: <summary>` to the
+  notes, and `send-back` adds `- Sent back [<day>]: <note>`.
+- The next claim keeps `sent_back`, so the worker reads it beside the briefing.
+  A new `delegate` to the same kind keeps it too; one to a person drops it.
+
+The engine does not stop a worker from completing a task itself, because a
+completion does not say who made it. The agent contract does: an agent hands in a
+result and leaves the completion to the owner unless the briefing says otherwise.
+
+Single pickup is guaranteed on *this* device. Across devices the whole marker is
 merged as one atomic value under a single total order (see Multi-device Git
 merge plumbing above), and only `undelegate` — a removal — always wins there. In particular an owner's
 `release --force` racing a worker's concurrent write on another device **loses**
@@ -949,18 +978,20 @@ the merge, because a `claimed` marker outranks a non-claimed one; a one-sided
 release can be overturned when the devices meet. Use `undelegate` when you mean
 "this is no longer theirs, whatever else happened".
 
-All six operations are revision-aware typed
+All nine operations are revision-aware typed
 shared application commands (`delegate`, `undelegate`,
-`claim_task`, `release_task`, `set_work_ref`, `set_delegation_note`), journaled
-and undoable; the two composed ones (the WAITING default, a release note) fold
+`claim_task`, `release_task`, `set_work_ref`, `set_delegation_note`,
+`report_progress`, `submit_result`, `send_back`), journaled and, progress aside,
+undoable; the two composed ones (the WAITING default, a release note) fold
 their second write into the same undo step. Heartbeat agents discover work
 through `list --agent-ready --json` and read their authority from
 `claim --json`.
 
-**Over HTTP** the same six are `POST /api/v1/tasks/{id}/{delegate,undelegate,
-claim,release}`, `PUT /api/v1/tasks/{id}/work_ref`, and
-`PUT /api/v1/tasks/{id}/delegation_note`. Each requires `If-Match` like every
-other task write, and the precondition is compared inside the store's own
+**Over HTTP** the same nine are `POST /api/v1/tasks/{id}/{delegate,undelegate,
+claim,release,send_back}` and `PUT /api/v1/tasks/{id}/{work_ref,delegation_note,
+progress,result}`. Each requires `If-Match` like every
+other task write (`progress` and `result` also take `If-Match: *`, because the
+matching claim is their precondition), and the precondition is compared inside the store's own
 delegation transaction — it is honoured, not accepted and dropped. A success is
 `200` with the whole canonical task and a fresh `ETag`, so a worker claims and
 reads its authority in one round trip. A claim on a task reserved for another
@@ -1747,7 +1778,7 @@ commands that emit the error object today:
 | Command | Error codes |
 |---|---|
 | **every `--json` command** | `unsupported_schema_version` (see the schema version gate below) |
-| `claim`, `release`, `delegate`, `undelegate`, `workref` | `conflict` (lost race / worker mismatch; on `claim`, a task reserved for another agent adds `reserved_for`) |
+| `claim`, `release`, `delegate`, `undelegate`, `workref`, `progress`, `result`, `send-back` | `conflict` (lost race / worker mismatch; on `claim`, a task reserved for another agent adds `reserved_for`) |
 | `archive` | `conflict` (with `reason`: `open_descendants`, `archive_conflict`, `preview_changed`, `write_failed`) |
 | `undo`, `redo` | `empty`, `conflict` (with `reason`: `journal_conflict`, `stale_store_revision`) |
 | `history` | `unavailable` |
@@ -1812,6 +1843,7 @@ than what would be nicer.
 | `claim` | ✅ | the full canonical task resource; `conflict` error object on a lost race or a reservation for another agent |
 | `delegation-targets` | ✅ | an array of `{kind, agent, assignee, mode, at}`, newest first, at most 12 |
 | `release` | ✅ | `{touched: [task]}`; `conflict` error object on a worker mismatch |
+| `progress`, `result`, `send-back` | ✅ | `{touched: [task], written}`, and `retry_after_seconds` on a progress line that came too soon; `conflict` error object on a worker mismatch |
 | `done` | ✅ | `{touched: [task]}` |
 | `due` | ✅ | `{touched: [task]}`; `--explain`: the `/dates/parse` payload |
 | `schedule` | ✅ | `{touched: [task]}`; `--explain`: the `/dates/parse` payload |
@@ -1911,7 +1943,7 @@ and heartbeat. The CLI has no equivalent to either: a local caller reads
 
 | Command | Alias | Status | Description |
 |---|---|---|---|
-| `list [filters]` | `l` | ✅ | All tasks grouped by state. Filters compose: `@context`, `+tag`, `/text` or bare word, `-A/-B/-C`, lifecycle scope `--open/-o` (default), `--proposed` (ranked in triage order, priority, then soonest deadline-or-scheduled boundary, then file order, in both the text and `--json` forms), `--done/-d`, `--archived/-x`, `--rejected`, or `--all/-a` (mutually exclusive). `--rejected` is the declined-proposal review scope: `CANCELLED` tasks carrying the `rejected` marker, live plus recently archived, declined within the last 30 days, printed as one flat newest-first list (`<rejected date>  <headline>`, archived rows labelled) with the `tasks unreject` hint instead of the state-grouped view; ties keep the live row ahead of the archived one and otherwise file order. Effectively unavailable tasks are hidden from the default open scope; `--unavailable` (compatibility alias `--deferred/-D`) lists timed, inherited, and indefinite blockers; `--someday/--on-hold` selects tasks carrying their own indefinite marker. `--deferred` and `--someday` are mutually exclusive; `--unavailable --someday` is accepted and keeps the on-hold tasks that are unavailable. With a closed/archive scope, legacy `--deferred` and `--someday` filter the own marker; explicit `--unavailable` is rejected because every closed task is unavailable for lifecycle reasons. `--recurring/-R` lists tasks with a schedule; every list row with one shows `↻ <humanized schedule>`. `--delegated` selects tasks carrying a delegation (human or agent, ready or claimed) in file order and composes with any lifecycle scope, but only *within* that scope, so it is not "every delegated task": under the default `--open` it still inherits the open scope's availability rule, and a delegated task with a future `scheduled` date or a blocked/on-hold ancestor is hidden until you ask for it (`--all --delegated`, which also reviews closed provenance, or `--unavailable --delegated`, which lists exactly the hidden ones). `--agent-ready` lists the claimable queue, agent kind, unclaimed, accepted live state, and available under the ordinary prerequisite/ancestor rules, ranked by priority, then soonest deadline-or-scheduled boundary, then file order; it is only valid with `--open` and is mutually exclusive with `--delegated`. `--agent <name|none|any>` narrows it to one reservation (only valid with `--agent-ready`; see Named agents). Both print one flat line per task (`agent-ready (<mode>): …`, `agent-ready (<mode>) for <agent>: …`, `delegated → <email> (<STATE>): …`, `claimed by <id>: …`) instead of the state-grouped view. `--body/-b` widens text matching into notes. `--project <ref>` limits any of that to the tasks **inside one project or area, or a list inside one**, see Listing one project's tasks below. `--json` |
+| `list [filters]` | `l` | ✅ | All tasks grouped by state. Filters compose: `@context`, `+tag`, `/text` or bare word, `-A/-B/-C`, lifecycle scope `--open/-o` (default), `--proposed` (ranked in triage order, priority, then soonest deadline-or-scheduled boundary, then file order, in both the text and `--json` forms), `--done/-d`, `--archived/-x`, `--rejected`, or `--all/-a` (mutually exclusive). `--rejected` is the declined-proposal review scope: `CANCELLED` tasks carrying the `rejected` marker, live plus recently archived, declined within the last 30 days, printed as one flat newest-first list (`<rejected date>  <headline>`, archived rows labelled) with the `tasks unreject` hint instead of the state-grouped view; ties keep the live row ahead of the archived one and otherwise file order. Effectively unavailable tasks are hidden from the default open scope; `--unavailable` (compatibility alias `--deferred/-D`) lists timed, inherited, and indefinite blockers; `--someday/--on-hold` selects tasks carrying their own indefinite marker. `--deferred` and `--someday` are mutually exclusive; `--unavailable --someday` is accepted and keeps the on-hold tasks that are unavailable. With a closed/archive scope, legacy `--deferred` and `--someday` filter the own marker; explicit `--unavailable` is rejected because every closed task is unavailable for lifecycle reasons. `--recurring/-R` lists tasks with a schedule; every list row with one shows `↻ <humanized schedule>`. `--delegated` selects tasks carrying a delegation (human or agent, ready or claimed) in file order and composes with any lifecycle scope, but only *within* that scope, so it is not "every delegated task": under the default `--open` it still inherits the open scope's availability rule, and a delegated task with a future `scheduled` date or a blocked/on-hold ancestor is hidden until you ask for it (`--all --delegated`, which also reviews closed provenance, or `--unavailable --delegated`, which lists exactly the hidden ones). `--agent-ready` lists the claimable queue, agent kind, unclaimed, accepted live state, and available under the ordinary prerequisite/ancestor rules, ranked by priority, then soonest deadline-or-scheduled boundary, then file order; it is only valid with `--open` and is mutually exclusive with `--delegated`. `--agent <name|none|any>` narrows it to one reservation (only valid with `--agent-ready`; see Named agents). `--awaiting-review` lists the results agents handed in that the owner has not decided, in the same order, under the same two restrictions. All three print one flat line per task (`agent-ready (<mode>): …`, `agent-ready (<mode>) for <agent>: …`, `delegated → <email> (<STATE>): …`, `claimed by <id>: …`, `result from <id>: …`) with a one-line preview of the briefing, the send-back note and the progress or result beneath, instead of the state-grouped view. `--body/-b` widens text matching into notes. `--project <ref>` limits any of that to the tasks **inside one project or area, or a list inside one**, see Listing one project's tasks below. `--json` |
 | `agenda` | `a` | ✅ | Available dated items, soonest first. `--json` |
 | `delegation-targets` | | ✅ | Recent delegation targets, newest first, one per named agent, the unreserved pool, or person, with the mode last used; live and archived markers, at most 12. Human lines `clara · research`, `clara · agent decides`, `any agent · implement`, `pat@example.com`. `--json` is an array of `{kind, agent, assignee, mode, at}`. See Recent targets under Delegation and pickup. HTTP: `delegation_targets` in `/snapshot`. |
 | `next` | `n` | ✅ | NEXT actions by context. With none, prints a one-line empty state rather than nothing — dating lands work in `TODO`, so an empty NEXT list commonly sits beside a full agenda. The pointer at the agenda is only made when `agenda` really has rows: `No next actions. Dated work is on the agenda; mark one with: tasks state <ref> NEXT`, else `No next actions. Mark one with: tasks state <ref> NEXT`. `--json` is unaffected (an empty array). |
@@ -2133,6 +2165,9 @@ The TUI editor offers Start / Deadline beside a repeat with both dates.
 | `workref <ref> <url-or-id\|off\|none>` | `work-ref` | ✅ | Record the single reference to where the work lives (ticket, PR, brief, session); setting overwrites, and `off` or `none` (either word, case-insensitive, on every surface) clears it. At most 500 characters, one line, no control characters. The owner may always write it; an agent adds `--worker <id>` to prove its claim still matches (deliberately **not** defaulted from `TASKS_WORKER_ID`, so an exported worker id cannot silently change who is writing). Survives completion and archival. |
 | `claim <ref> --worker <id> [--json]` | | ✅ | Atomic compare-and-set from `ready` to `claimed` under the store mutation lock — exactly one worker can ever hold a task. `--worker` defaults from `TASKS_WORKER_ID`; the flag always wins, and missing both is a usage error (exit 1). A lost race exits 1 with `conflict: already claimed by <holder> at <ts>` on stderr — `<ts>` in the reader's own zone and clock format, as every human print of `delegation.at` is — plus a `{"error":"conflict","action":"claim","id","holder","at","message"}` object on stdout under `--json`, whose `at` and `message` both keep the stored UTC instant. A task reserved for another named agent exits 1 with `conflict: reserved for <agent>`, and under `--json` `{"error":"conflict","action":"claim","id","holder":null,"at","reserved_for","message"}`. Success prints `claimed by <id>: <title>`; `--json` re-emits the **full canonical task resource** (the `show --json` shape) so an agent claims and reads its authority in one step. |
 | `release <ref> --worker <id> [--note "text"] [--force]` | | ✅ | Hand a claim back (`claimed → ready`, assignee dropped, `work_ref` kept). Requires the worker id matching the live claim unless `--force` (the owner override, which needs no worker). `--note` appends a blocker line to the body through the ordinary note seam, folded into the **same undo step** as the release. A worker mismatch exits 1 with `conflict: claim is held by <holder>, not "<id>"`. Prints `released → agent-ready (<mode>): <title>`. |
+| `progress <ref> "<line>" --worker <id>` | | ✅ | Say what the holding worker is doing now: one line, at most 200 characters, replacing the last. `--worker` defaults from `TASKS_WORKER_ID`. Written at most every 15 seconds per claim; one sent sooner exits 0 with `progress not written, …` (`--json`: `"written": false, "retry_after_seconds": n`). No undo step, no revision change. Exits 1 with a `conflict` when the claim is not this worker's, and 1 once a result waits. |
+| `result <ref> "<summary>" \| --file <path\|-> [--work-ref <url-or-id>] --worker <id>` | | ✅ | Hand the work in for review. At most 2000 characters, paragraphs allowed; lists show the first line. The task stays open and claimed until the owner runs `done` or `send-back`. |
+| `send-back <ref> --note "<text>" \| --note-file <path\|->` | | ✅ | Return a waiting result to the agent that handed it in: agent-ready again, reserved for it, with the note on the marker. The result and the note are added to the task's notes in the same undo step. Exits 1 when no result is waiting. Prints `sent back to <agent>: <title>`. |
 | `move <ref> ("Section" \| --under <ref> \| --top)` | | ✅ | Relocate a task's whole subtree by re-pointing its `parent`. Exactly one destination: a positional **section** name (out of `Inbox` into `Work`), `--under <ref>` to **nest** below another task, or `--top` to **unnest** to the section level. A section name resolves in the same widening tiers as `capture --project` (exact top-level, exact any-level, substring top-level, substring any-level; case-insensitive), so a **nested project sub-section** — e.g. a project under the "Projects" root — is a valid destination, not just a top-level heading. Section and `--top` moves are never depth-checked; `--under` is capped at `max_depth` (over-cap exits 1 with a depth message). Nesting under itself or a descendant exits 1 (cycle). `--top` on an already-top-level task prints "already at top level" (exit 0, no-op). Resolves accepted open tasks and PROPOSED tasks: filing a proposal is a location change, not a decision, so the task stays PROPOSED and the destination refs may name a proposal only when the moving subtree is itself proposed (accepted work under an undecided proposal is refused — exit 2 at ref resolution, or exit 1 from the store backstop when `--include-done` widens the ref scope). See Nesting. |
 | `move <ref> ["Section" \| --under <ref> \| --root] [--before <ref>] [--store-revision REV]` | | ✅ | Place the whole subtree before a sibling or append to an explicit destination. A lone anchor infers its parent. Use `--root` for unfiled tasks. A store pin guards the displayed order. See Manual sibling placement for the exact forms and output. |
 | `recur <ref> <schedule>` | `repeat`, `every` | ✅ | Attach/replace the `recur` value on the task's date. `<schedule>` is any input form the one parser takes (see Recurrence): an interval cookie (`.+1w`/`+2d`/`++1m`) or friendly interval (`weekly`/`2w`/`every 3 days`), a calendar phrase (`every mon,wed`/`weekdays`/`the 15th`/`2nd tuesday`/`last day of the month`/`first and third monday` (each ordinal takes the weekday)/`every july 4`/`every year on feb 1 and mar 1`), or the canonical calendar grammar (`w:mon,wed`/`2w:mon`/`m:15`/`m:last`/`m:2tue`/`y:07-04`, optional `+` one-hop prefix); `off`/`none` clears it. Input is stored canonical, so two spellings of one schedule store identically. `--from schedule\|completion` picks `+`/`.+` for a bare **interval** (default `completion` → `.+`); with a calendar schedule it exits 1 naming the prefix the input lacks — bare input is told to write `+w:mon` for one-hop, `+`-prefixed input is told to drop the `+` for catch-up. `--on <date>` seeds a `deadline` when the task has no date yet (else it errors); the seed and the schedule land in **one checked transaction**, so a refused schedule leaves the file byte-unchanged and a successful one is a single `undo`. Unreadable input exits 1 with the parser's reason (quoting the input verbatim) plus an example line; a schedule that could never fire from the task's stamp is refused by the store with its reason. Success prints `↻ <humanized> (<canonical>) → next <date> (<Dow>)` above the touched headline, where `<date>` is the task's stamp after the write — the stamp *is* the next occurrence, the same convention `done` prints; `--json` carries that date as `"next"` beside `touched`. `--dry-run`/`--json`/`--include-done`. |
