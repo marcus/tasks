@@ -439,6 +439,11 @@ holds the next action. Absent means not delegated; there is no neutral value.
   warning and treated as absent, never an error: a bad progress line must not
   make a library unwritable.
 
+  **`round`** is a whole number, absent when 0: how often the owner ended a claim
+  and kept the delegation. A send back and the accepted occurrence of a
+  recurring task each add one, and a restated delegation keeps it. It exists for
+  the multi-device merge only and is published nowhere.
+
   `progress` is display data. It is not in the task's revision, does not move
   `updated` and makes no undo step. The library revision does change, because
   sync compares exact bytes; every other check of a library revision a caller
@@ -450,7 +455,7 @@ holds the next action. Absent means not delegated; there is no neutral value.
   the next write here restores the object.
 
   Canonical order is `kind, mode, status, assignee, at, work_ref, note, agent,
-  progress, result, sent_back`. Each release appends, for the reason given
+  progress, result, sent_back, round`. Each release appends, for the reason given
   under `agent`.
 
 Nested keys this binary does not know are round-tripped rather than dropped and
@@ -492,17 +497,15 @@ rather than an instruction, so its asymmetry is intentional rather than an
 oversight.
 
 On a **`claimed`** marker a note write leaves `at` alone, because there `at`
-means *when the claim was taken* and two claims are ranked by the earlier one.
-Moving it would make briefing a worker that is already holding the task lose to
-an untouched copy of the same claim on another device — the briefing would
-vanish on sync, and a one-sided note write would be reported as a conflict.
-Both sides tie on `at` instead, and the canonical-byte tiebreak keeps the
-note-bearing marker, which is the outcome that briefing is for.
+means *when the claim was taken*: it names the claim, and two claims are ranked by the
+earlier one. Both copies then stay one claim, whose members merge like any
+other field, so a briefing written on one device reaches the other.
 
-Across devices the object is merged atomically under one total order: a removal
-(`undelegate`) absorbs everything, a `claimed` marker outranks a non-claimed
-one, two claims resolve to the earlier `at`, and two non-claims to the later
-`at`. See `docs/cli-spec.md` for the full rule and its consequences.
+Across devices one total order picks the marker: a removal (`undelegate`) absorbs
+everything, a task closed with a waiting result keeps that result, then the
+higher `round`, a `claimed` marker over a non-claimed one, the earlier of two
+claims, and the later of two non-claims. Two copies of one claim merge member by
+member. See `docs/cli-spec.md` for the full rule and its consequences.
 
 ## Links
 

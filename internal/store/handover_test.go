@@ -1,6 +1,7 @@
 package store
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -82,7 +83,7 @@ func TestHandoverRoundTrip(t *testing.T) {
 	*now = now.Add(time.Minute)
 	write(t, store, MutationOK, DelegationRequest{Verb: VerbSendBack, Text: "How long is it?"})
 	want = `{"kind":"agent","mode":"research","status":"ready","at":"2026-03-14T15:11:26Z","work_ref":"https://x.y/z","note":"Three quotes","agent":"clara",` +
-		`"sent_back":{"note":"How long is it?","at":"2026-03-14T15:11:26Z"}}`
+		`"sent_back":{"note":"How long is it?","at":"2026-03-14T15:11:26Z"},"round":1}`
 	if got := field(t, store, DelegationField); got != want {
 		t.Fatalf("sent back\n got %s\nwant %s", got, want)
 	}
@@ -244,7 +245,7 @@ func TestAResultIsNeverDropped(t *testing.T) {
 	if got := field(t, store, "body"); got != "- Did [2026-06-10].\n- Result from clara: Go with two" {
 		t.Errorf("rollover notes = %q", got)
 	}
-	if got := field(t, store, DelegationField); got != `{"kind":"agent","mode":"research","status":"ready","at":"2026-03-14T15:09:26Z","note":"Three quotes"}` {
+	if got := field(t, store, DelegationField); got != `{"kind":"agent","mode":"research","status":"ready","at":"2026-03-14T15:09:26Z","note":"Three quotes","round":1}` {
 		t.Errorf("next occurrence = %s", got)
 	}
 }
@@ -400,4 +401,90 @@ func TestCompletingGuardsTheResultRead(t *testing.T) {
 	if first == start || baseline() == first {
 		t.Fatal("the completion baseline ignores the result")
 	}
+}
+
+// The table in docs/cli-spec.md as Daymark's sync sees it: what merges, and
+// what stops for a person with nothing installed.
+func TestSyncOfHandedWork(t *testing.T) {
+	type device func(*testing.T, *Store)
+	do := func(request DelegationRequest) device {
+		return func(t *testing.T, store *Store) { write(t, store, MutationOK, request) }
+	}
+	set := func(field PatchField, value string) device {
+		return func(t *testing.T, store *Store) {
+			if got := patch(t, store, handoverID, field, TextValue(value)); got.Status != MutationOK {
+				t.Fatal(got.Status, got.Errors)
+			}
+		}
+	}
+	accept, rename := set(FieldState, "DONE"), set(FieldTitle, "Renamed")
+	sendBack := do(DelegationRequest{Verb: VerbSendBack, Text: "More"})
+	keepOpen := do(DelegationRequest{Verb: VerbUndelegate})
+	reference := do(DelegationRequest{Verb: VerbWorkRef, WorkRef: "pr/1"})
+	release := do(DelegationRequest{Verb: VerbRelease, Worker: worker})
+	// The line was written before the result, and reaches the others after it.
+	line := func(t *testing.T, store *Store) {
+		text := strings.Replace(readStore(t, store), `"result":{`, `"progress":{"text":"Reading","at":"2026-03-14T15:04:00Z",`+
+			`"worker":"clara/opus/1","claimed_at":"2026-03-14T15:00:00Z"},"result":{`, 1)
+		if err := os.WriteFile(store.org, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	start, _ := handoverStore(t, claimedMarker, "")
+	write(t, start, MutationOK, DelegationRequest{Verb: VerbResult, Text: "Two", Worker: worker})
+	base := start.SyncLibrary(nil).Pair
+	for _, c := range []struct {
+		name        string
+		left, right device
+		want        MutationStatus
+		holds       string
+	}{
+		{"accept, progress", accept, line, MutationOK, `"state":"DONE"`},
+		{"accept, other fields", accept, rename, MutationOK, `"result":{"summary":"Two"`},
+		{"accept, send back", accept, sendBack, MutationConflict, ""},
+		{"accept, release", accept, release, MutationConflict, ""},
+		{"accept, keep open", accept, keepOpen, MutationConflict, ""},
+		{"send back, progress", sendBack, line, MutationOK, `"round":1`},
+		{"send back, other fields", sendBack, rename, MutationOK, `"sent_back":{"note":"More"`},
+		{"send back, work reference", sendBack, reference, MutationConflict, ""},
+		{"keep open, progress", keepOpen, line, MutationOK, `- Result from clara: Two`},
+		{"keep open, send back", keepOpen, sendBack, MutationConflict, ""},
+		{"work reference, progress", reference, line, MutationOK, `"work_ref":"pr/1"`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			for _, sides := range [][2]device{{c.left, c.right}, {c.right, c.left}} {
+				stores := [2]*Store{}
+				for index, change := range sides {
+					stores[index], _ = writerFixture(t, base.Live)
+					now := pinnedNow.Add(time.Minute)
+					stores[index].options.Now = func() time.Time { return now }
+					change(t, stores[index])
+				}
+				local := stores[0].SyncLibrary(nil).Pair
+				got := stores[0].SyncLibrary(&SyncMerge{ExpectedRevision: local.Revision, Base: &base, Remote: stores[1].SyncLibrary(nil).Pair})
+				// The other side may have had nothing this one lacks.
+				if got.Status != c.want && !(c.want == MutationOK && got.Status == MutationNoChange) {
+					t.Fatalf("status %v, want %v", got.Status, c.want)
+				}
+				text := readStore(t, stores[0])
+				if c.want == MutationConflict && text != local.Live || !strings.Contains(text, c.holds) {
+					t.Fatalf("library after %v:\n%s", got.Status, text)
+				}
+			}
+		})
+	}
+}
+
+// The round follows the delegation through a new mode or person, and no
+// surface's marker mentions it.
+func TestTheRoundOutlivesARestatedDelegation(t *testing.T) {
+	store, _ := handoverStore(t, claimedMarker, "")
+	write(t, store, MutationOK, DelegationRequest{Verb: VerbResult, Text: "Two", Worker: worker})
+	write(t, store, MutationOK, DelegationRequest{Verb: VerbSendBack, Text: "More"})
+	write(t, store, MutationOK, DelegationRequest{Verb: VerbDelegate, Kind: "agent", Mode: "implement"})
+	write(t, store, MutationOK, DelegationRequest{Verb: VerbDelegate, Kind: "human", Assignee: "pat@example.com"})
+	if got := field(t, store, DelegationField); !strings.HasSuffix(got, `"round":1}`) {
+		t.Fatalf("marker = %s", got)
+	}
+	clean(t, store)
 }

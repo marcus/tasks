@@ -286,7 +286,7 @@ func resolveRecord(id string, base, ours, theirs *entry, events *eventLog) *entr
 		return nil
 	}
 	if ours == nil {
-		if sameEntry(theirs, base) || reorderedOnly(theirs, base) {
+		if sameEntry(theirs, base) || displayOnly(theirs, base) {
 			events.add(Event{ID: id, Decision: DecisionDeletedByOurs})
 			return nil
 		}
@@ -294,7 +294,7 @@ func resolveRecord(id string, base, ours, theirs *entry, events *eventLog) *entr
 		return theirs.clone()
 	}
 	if theirs == nil {
-		if sameEntry(ours, base) || reorderedOnly(ours, base) {
+		if sameEntry(ours, base) || displayOnly(ours, base) {
 			events.add(Event{ID: id, Decision: DecisionDeletedByTheirs})
 			return nil
 		}
@@ -307,22 +307,19 @@ func resolveRecord(id string, base, ours, theirs *entry, events *eventLog) *entr
 	return mergeRecord(id, base, ours, theirs, events, DecisionMergedFields)
 }
 
-// reorderedOnly reports whether side differs from base only in its view
-// ranks and the update stamp a reorder writes (ADR 0019). A delete or an
-// archive on the other side then wins: an order is display data, not an edit
-// worth keeping a removed task for. Any other changed field keeps the task.
-func reorderedOnly(side, base *entry) bool {
-	displayOnly := func(key string) bool { return key == viewranks.Field || key == "updated" }
-	for key, value := range side.values {
-		if displayOnly(key) {
+// displayOnly reports whether side differs from base only in display data: its
+// view ranks with the update stamp a reorder writes (ADR 0019), and the progress
+// line of an agent (ADR 0021). A delete or an archive on the other side then
+// wins, because neither is an edit worth keeping a removed task for. Any other
+// changed field keeps the task.
+func displayOnly(side, base *entry) bool {
+	for _, key := range orderedUnion(side.keys, base.keys) {
+		left, right := valueOf(side, key), valueOf(base, key)
+		if key == viewranks.Field || key == "updated" || side.has(key) == base.has(key) && sameValue(left, right) {
 			continue
 		}
-		if other, ok := base.values[key]; !ok || !sameValue(value, other) {
-			return false
-		}
-	}
-	for key := range base.values {
-		if _, ok := side.values[key]; !ok && !displayOnly(key) {
+		if key != delegationField || nilValue(left) || nilValue(right) ||
+			!sameDelegation(record.LiveDelegation(left), record.LiveDelegation(right)) {
 			return false
 		}
 	}
@@ -422,6 +419,7 @@ func mergeRecord(id string, base, ours, theirs *entry, events *eventLog, decisio
 	// Runs after both, because the rule reads the resolved state and rewrites
 	// the resolved delegation.
 	settleDelegationState(merged, event)
+	keepResults(merged, base, ours, theirs, event)
 	merged.assign("updated", stampValue(updatestamp.Max(stampOf(ours), stampOf(theirs))))
 
 	events.add(*event)

@@ -11,13 +11,13 @@ import (
 
 const DelegationField = "delegation"
 
-// note, then agent, then the three hand-over members are APPENDED last so every record written before they
+// note, then agent, then the four hand-over members are APPENDED last so every record written before they
 // existed keeps its exact byte layout. Older binaries preserve an unknown
 // delegation member and emit it after the known ones in source order, which
 // puts agent in exactly this place, so an old and a new writer agree byte for
 // byte.
 var DelegationKeyOrder = []string{"kind", "mode", "status", "assignee", "at", "work_ref", "note", "agent",
-	ProgressField, ResultField, SentBackField}
+	ProgressField, ResultField, SentBackField, RoundField}
 
 const (
 	delegationAssigneeLimit = 200

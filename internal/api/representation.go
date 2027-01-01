@@ -447,6 +447,9 @@ func writeDelegation(w *jsonout.Writer, raw json.RawMessage) {
 		known[key] = true
 	}
 	emit := func(key string) {
+		if key == record.RoundField {
+			return // the merge's own bookkeeping
+		}
 		if record.IsHandoverField(key) {
 			if value := record.HandoverJSON(raw, key); value != nil {
 				w.Key(key)

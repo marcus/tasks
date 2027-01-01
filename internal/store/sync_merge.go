@@ -188,6 +188,15 @@ func preservesSyncEdits(base, local, remote, merged []record.Record) bool {
 			if key == record.LineKey || key == "updated" {
 				continue
 			}
+			if key == DelegationField {
+				side := func(row record.Record) merge.DelegationSide {
+					return merge.DelegationSide{State: row.String("state"), Marker: fieldRaw(row, key)}
+				}
+				if !merge.DelegationSettled(side(old), side(here), side(there), fieldRaw(row, key)) {
+					return false
+				}
+				continue
+			}
 			want := left[key]
 			switch {
 			// The rolled side's next occurrence keeps its own checklist, even

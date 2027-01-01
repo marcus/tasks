@@ -305,7 +305,7 @@ func TestRecurrenceRollCarriesTheNamedAgent(t *testing.T) {
 `)
 	mustOK(t, patch(t, store, "aa000010", FieldState, TextValue("DONE")))
 	stored := line(t, store, "aa000010")
-	if !strings.Contains(stored, `"status":"ready","at":"2026-03-14T15:09:26Z","agent":"clara"}`) {
+	if !strings.Contains(stored, `"status":"ready","at":"2026-03-14T15:09:26Z","agent":"clara","round":1}`) {
 		t.Fatalf("the roll lost the reservation: %s", stored)
 	}
 }

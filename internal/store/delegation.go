@@ -615,6 +615,11 @@ func (s *Store) planDelegate(target *record.Record, request DelegationRequest) d
 	if sent := existing[record.SentBackField]; sent != nil && kind == "agent" && existing.text("kind") == kind {
 		candidate[record.SentBackField] = sent
 	}
+	// The round outlives a restated delegation, to a person too: without it the
+	// untouched copy on another device would outrank this one.
+	if round := record.DelegationRound(orderedDelegation(existing, nil)); round > 0 {
+		candidate[record.RoundField] = record.RawInt(round)
+	}
 	// Two delegations describe the same state when only the transition stamp
 	// differs: re-delegating at the current mode must not burn an undo slot.
 	if existing != nil && settledDelegation(existing, candidate) {

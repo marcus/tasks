@@ -269,6 +269,11 @@ func nestedObject(key string, raw json.RawMessage) (json.RawMessage, error) {
 				field.Value = object
 			}
 		}
+		if key == DelegationField && field.Key == RoundField {
+			if round, ok := roundValue(field.Value); ok {
+				field.Value = RawInt(round)
+			}
+		}
 		if err := encodeValue(&out, field.Key, field.Value); err != nil {
 			return nil, err
 		}

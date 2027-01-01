@@ -30,6 +30,14 @@ const (
 	ReasonClaimHolds   = "claim_holds"
 	ReasonEarlierClaim = "earlier_claim"
 	ReasonLaterIntent  = "later_intent"
+	// The owner ended the other side's claim with a send back or an acceptance.
+	ReasonLaterRound = "later_round"
+	// One claim, edited differently on both sides.
+	ReasonSameClaim = "same_claim"
+	// The task was completed with this result, whatever the other side did.
+	ReasonAcceptedResult = "accepted_result"
+
+	ResultFiled = "result_filed"
 
 	ClearedOnNonTask  = "cleared_on_non_task"
 	ClearedOnProposal = "cleared_on_proposal"
@@ -43,6 +51,8 @@ type DelegationEvent struct {
 	Reason  string
 	Holder  string
 	Cleared string
+	// Filed says a result that would have been lost was added to the notes.
+	Filed bool
 }
 
 // Event is one record's decision.
@@ -97,6 +107,9 @@ func FormatEvent(event Event) string {
 		}
 		if event.Delegation.Cleared != "" {
 			parts = append(parts, event.Delegation.Cleared)
+		}
+		if event.Delegation.Filed {
+			parts = append(parts, ResultFiled)
 		}
 		details = append(details, "delegation="+strings.Join(parts, "+"))
 		if event.Delegation.Holder != "" {

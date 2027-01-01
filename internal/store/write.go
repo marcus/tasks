@@ -670,6 +670,9 @@ func rollDelegationForward(target *record.Record, context patchContext) {
 	if kind == "human" {
 		rolled.set("status", DelegationDelegated)
 	} else {
+		if markerStatus(existing) == DelegationClaimed {
+			rolled.nextRound()
+		}
 		rolled.endClaim()
 		delete(rolled, record.SentBackField)
 	}

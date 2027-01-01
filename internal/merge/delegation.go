@@ -2,78 +2,252 @@ package merge
 
 import (
 	"encoding/json"
+	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/marcus/tasks/internal/record"
 )
 
-// mergeDelegation resolves the delegation marker as ONE atomic value: the
-// merged record takes exactly one side's whole object, so a claim can never be
-// spliced together from two devices.
-//
-// The winner is picked by a SINGLE total order over the two values, never by
-// asking which side is "ours" or which record was written last. That matters
-// because the merge is applied pairwise: an earlier rule that ordered claims by
-// `at` but everything else by record-level last-write-wins is non-associative,
-// and three devices could converge on DIFFERENT holders depending on the order
-// their clones happened to sync. A maximum over one total order is associative
-// and commutative, which is what makes "exactly one worker holds a claim" hold
-// across multi-device merges. The order is:
-//
-//   - removal absorbs everything: if either side dropped a marker the base
-//     carried, the merge drops it. Owner revocation (undelegate) is the
-//     always-wins override, and the escape hatch for every rule below;
-//   - a `claimed` marker beats any non-claimed one, so a live claim is never
-//     silently downgraded by a concurrent edit that did not go through
-//     revocation;
-//   - two claims: earlier `at`, then the lexicographically smaller assignee,
-//     then canonical bytes — first claim wins;
-//   - two non-claimed markers: later `at`, then canonical bytes — the most
-//     recent owner intent.
-func mergeDelegation(merged *entry, base, ours, theirs *entry, event *Event) {
-	baseValue := valueOf(base, delegationField)
-	oursValue := valueOf(ours, delegationField)
-	theirsValue := valueOf(theirs, delegationField)
-	if sameValue(oursValue, theirsValue) {
-		merged.assign(delegationField, oursValue)
-		return
-	}
-
-	removed := !nilValue(baseValue) && (nilValue(oursValue) || nilValue(theirsValue))
-	var winner json.RawMessage
-	if !removed {
-		winner = delegationMax(oursValue, theirsValue)
-	}
-	// A change only one side made is reported as a conflict only when the order
-	// OVERRULES it — a released claim the other device still holds, say.
-	// Confirming a one-sided edit is the ordinary field rule, and silent.
-	other := oursValue
-	if sameValue(oursValue, baseValue) {
-		other = theirsValue
-	}
-	if (sameValue(oursValue, baseValue) || sameValue(theirsValue, baseValue)) && sameValue(winner, other) {
-		merged.assign(delegationField, winner)
-		return
-	}
-
-	event.Conflicts = append(event.Conflicts, delegationField)
-	reason := ReasonRemovalWins
-	if !removed {
-		reason = delegationReason(oursValue, theirsValue)
-	}
-	event.Delegation = &DelegationEvent{Reason: reason, Holder: delegationAssignee(winner)}
-	merged.assign(delegationField, winner)
+// DelegationSide is what one side says about a task's delegation. Its state is
+// part of that: completing a task accepts the result waiting on it.
+type DelegationSide struct {
+	State  string
+	Marker json.RawMessage
 }
 
-// delegationMax is the greater of two markers under the total order documented
-// above. nil — a side with no marker, with none in the base to have removed —
-// ranks below every object, so a concurrent add still wins over "absent".
-func delegationMax(left, right json.RawMessage) json.RawMessage {
-	if nilValue(right) {
-		return left
+type delegationChoice struct {
+	marker   json.RawMessage
+	conflict bool
+	reason   string
+}
+
+// chooseDelegation is the one rule for two copies of a marker, used by the Git
+// merge and, through DelegationSettled, by sync. docs/cli-spec.md states it.
+//
+// Who holds the task is picked by a SINGLE total order over the two values,
+// never by asking which side changed it or which record was written last. The
+// merge is applied pairwise and its base changes as devices merge, so a rule
+// that read either could make three devices converge on DIFFERENT holders
+// depending on the order they happened to sync. The base only detects a
+// removal, reports conflicts, and settles plain members within one claim.
+//
+// Progress is display data. It never makes or joins a conflict.
+func chooseDelegation(base, ours, theirs DelegationSide) delegationChoice {
+	if sameValue(ours.Marker, theirs.Marker) {
+		return delegationChoice{marker: ours.Marker}
 	}
-	if nilValue(left) {
+	live := func(side DelegationSide) DelegationSide {
+		if !nilValue(side.Marker) {
+			side.Marker = record.LiveDelegation(side.Marker)
+		}
+		return side
+	}
+	base, ours, theirs = live(base), live(ours), live(theirs)
+	oursChanged := !sameDelegation(ours.Marker, base.Marker)
+	theirsChanged := !sameDelegation(theirs.Marker, base.Marker)
+
+	// A completed task keeps the result that was accepted, and its worker. Only
+	// a removal overrides that, and it contradicts the acceptance.
+	for _, pair := range [][2]DelegationSide{{ours, theirs}, {theirs, ours}} {
+		done, open := pair[0], pair[1]
+		if base.State == "" || terminalStates[base.State] || !terminalStates[done.State] || terminalStates[open.State] ||
+			record.HandoverOf(done.Marker).Result == nil || nilValue(base.Marker) && nilValue(open.Marker) {
+			continue
+		}
+		if nilValue(open.Marker) {
+			return delegationChoice{conflict: true, reason: ReasonRemovalWins}
+		}
+		if sameClaim(ours.Marker, theirs.Marker) {
+			break
+		}
+		return delegationChoice{marker: done.Marker, reason: ReasonAcceptedResult,
+			conflict: !sameDelegation(open.Marker, base.Marker)}
+	}
+
+	switch {
+	case !nilValue(base.Marker) && (nilValue(ours.Marker) || nilValue(theirs.Marker)):
+		return delegationChoice{conflict: oursChanged && theirsChanged, reason: ReasonRemovalWins}
+	case nilValue(ours.Marker):
+		return delegationChoice{marker: theirs.Marker}
+	case nilValue(theirs.Marker):
+		return delegationChoice{marker: ours.Marker}
+	case sameClaim(ours.Marker, theirs.Marker):
+		marker, conflict := mergeClaim(base.Marker, ours.Marker, theirs.Marker)
+		return delegationChoice{marker: marker, conflict: conflict, reason: ReasonSameClaim}
+	}
+	winner := delegationMax(ours.Marker, theirs.Marker)
+	choice := delegationChoice{marker: winner, reason: delegationReason(ours.Marker, theirs.Marker)}
+	// A change only one side made is a conflict only when the order OVERRULES
+	// it, as when the other device still holds the claim that was released.
+	switch {
+	case oursChanged && theirsChanged:
+		choice.conflict = !sameDelegation(ours.Marker, theirs.Marker)
+	case oursChanged:
+		choice.conflict = !sameDelegation(winner, ours.Marker)
+	case theirsChanged:
+		choice.conflict = !sameDelegation(winner, theirs.Marker)
+	}
+	return choice
+}
+
+// DelegationSettled reports whether merged is the marker the rule gives and no
+// edit was overruled to get it.
+func DelegationSettled(base, ours, theirs DelegationSide, merged json.RawMessage) bool {
+	choice := chooseDelegation(base, ours, theirs)
+	if choice.conflict || nilValue(merged) || nilValue(choice.marker) {
+		return !choice.conflict && nilValue(merged) && nilValue(choice.marker)
+	}
+	return sameValue(record.LiveDelegation(merged), record.LiveDelegation(choice.marker))
+}
+
+// sameDelegation compares two live markers apart from their progress lines.
+func sameDelegation(left, right json.RawMessage) bool {
+	return sameValue(record.WithoutProgress(left), record.WithoutProgress(right))
+}
+
+// sameClaim reports two copies of one claim: same round, worker and instant.
+func sameClaim(left, right json.RawMessage) bool {
+	return delegationClaimed(left) && delegationClaimed(right) &&
+		record.DelegationRound(left) == record.DelegationRound(right) &&
+		delegationString(left, "assignee") == delegationString(right, "assignee") &&
+		delegationString(left, "at") == delegationString(right, "at")
+}
+
+// mergeClaim merges two copies of one claim member by member, like a task's
+// other fields: nothing in here can change who holds it. Two different changes
+// are a conflict settled by the values, not by the newer record, so that three
+// devices agree whatever order they merge in.
+func mergeClaim(base, ours, theirs json.RawMessage) (json.RawMessage, bool) {
+	before, left, right := delegationMembers(base), delegationMembers(ours), delegationMembers(theirs)
+	conflict := false
+	kept := []record.Field{}
+	for _, key := range orderedUnion(left.keys, right.keys) {
+		was, here, there := before.values[key], left.values[key], right.values[key]
+		value := here
+		switch {
+		case sameValue(here, there):
+		case key == record.ProgressField:
+			if laterMember(there, here) {
+				value = there
+			}
+		case key == record.ResultField:
+			// A claim hands in once, so a side without one has not seen it yet.
+			if !nilValue(here) && !nilValue(there) {
+				conflict = true
+			}
+			if laterMember(there, here) {
+				value = there
+			}
+		case sameValue(here, was):
+			value = there
+		case sameValue(there, was):
+		default:
+			conflict = true
+			if nilValue(here) || !nilValue(there) && canonical(there) < canonical(here) {
+				value = there
+			}
+		}
+		if !nilValue(value) {
+			kept = append(kept, record.Field{Key: key, Value: value})
+		}
+	}
+	merged := record.ObjectRaw(kept)
+	if text, err := record.NestedCanonical(delegationField, merged); err == nil {
+		merged = json.RawMessage(text)
+	}
+	return merged, conflict
+}
+
+func delegationMembers(raw json.RawMessage) *entry {
+	members := newEntry()
+	if fields, err := record.Fields(raw); err == nil {
+		for _, field := range fields {
+			members.set(field.Key, field.Value)
+		}
+	}
+	return members
+}
+
+// laterMember orders two progress lines or results by their stamp, then bytes.
+func laterMember(left, right json.RawMessage) bool {
+	if nilValue(left) || nilValue(right) {
+		return nilValue(right)
+	}
+	if byAt := strings.Compare(delegationString(left, "at"), delegationString(right, "at")); byAt != 0 {
+		return byAt > 0
+	}
+	return canonical(left) > canonical(right)
+}
+
+func mergeDelegation(merged *entry, base, ours, theirs *entry, event *Event) {
+	side := func(of *entry) DelegationSide {
+		return DelegationSide{State: of.str("state"), Marker: valueOf(of, delegationField)}
+	}
+	choice := chooseDelegation(side(base), side(ours), side(theirs))
+	merged.assign(delegationField, choice.marker)
+	if choice.conflict {
+		event.Conflicts = append(event.Conflicts, delegationField)
+		event.Delegation = &DelegationEvent{Reason: choice.reason, Holder: delegationAssignee(choice.marker)}
+	}
+}
+
+// keepResults files a result the merge would otherwise drop: one that a side or
+// the base holds and that is neither on the merged marker nor in the merged
+// notes gets the entry a local write would have made, and is a conflict.
+func keepResults(merged *entry, base, ours, theirs *entry, event *Event) {
+	if base != nil && (displayOnly(ours, base) || displayOnly(theirs, base)) {
+		return // one side decided alone, and its own notes are the record
+	}
+	kept := ""
+	if result := record.HandoverOf(merged.get(delegationField)).Result; result != nil {
+		kept = record.ResultEntry(*result)
+	}
+	body := merged.str("body")
+	missing := []string{}
+	for _, side := range []*entry{base, ours, theirs} {
+		result := record.HandoverOf(valueOf(side, delegationField)).Result
+		if result == nil {
+			continue
+		}
+		if entry := record.ResultEntry(*result); entry != kept && !strings.Contains("\n"+body+"\n", "\n"+entry+"\n") {
+			missing = append(missing, entry)
+		}
+	}
+	if len(missing) == 0 {
+		return
+	}
+	sort.Strings(missing)
+	for _, entry := range orderedUnion(missing) {
+		if body != "" {
+			body += "\n"
+		}
+		body += entry
+	}
+	merged.assign("body", record.RawString(body))
+	event.Conflicts = append(event.Conflicts, delegationField)
+	if event.Delegation == nil {
+		event.Delegation = &DelegationEvent{}
+	}
+	event.Delegation.Filed = true
+}
+
+// delegationMax is the greater of two markers under one total order, which is
+// what makes the choice associative and commutative:
+//
+//   - the higher round;
+//   - a `claimed` marker over any other, so a live claim is never silently
+//     downgraded by an edit that did not go through revocation;
+//   - two claims: earlier `at`, then the smaller assignee, first claim wins;
+//   - two others: later `at`, the most recent owner intent;
+//   - then canonical bytes, without progress.
+func delegationMax(left, right json.RawMessage) json.RawMessage {
+	// The owner's send back, or an accepted occurrence, ends every claim of an
+	// earlier round.
+	if byRound := record.DelegationRound(left) - record.DelegationRound(right); byRound != 0 {
+		if byRound > 0 {
+			return left
+		}
 		return right
 	}
 	leftClaimed := delegationClaimed(left)
@@ -108,13 +282,16 @@ func delegationMax(left, right json.RawMessage) json.RawMessage {
 	}
 	// Canonical bytes make the order total: two objects that tie on every
 	// meaningful key still resolve the same way on both devices.
-	if delegationBytes(left) <= delegationBytes(right) {
+	if delegationBytes(record.WithoutProgress(left)) <= delegationBytes(record.WithoutProgress(right)) {
 		return left
 	}
 	return right
 }
 
 func delegationReason(oursValue, theirsValue json.RawMessage) string {
+	if record.DelegationRound(oursValue) != record.DelegationRound(theirsValue) {
+		return ReasonLaterRound
+	}
 	oursClaimed := delegationClaimed(oursValue)
 	if oursClaimed != delegationClaimed(theirsValue) {
 		return ReasonClaimHolds

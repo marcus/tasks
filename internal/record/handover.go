@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -17,6 +18,38 @@ const (
 	ResultField   = "result"
 	SentBackField = "sent_back"
 )
+
+// RoundField counts how often the owner ended a claim and kept the delegation.
+// Only the multi-device merge reads it, so no surface publishes it.
+const RoundField = "round"
+
+// roundValue reads a stored round, in either spelling: an older Tasks turns
+// the number into a string. ok is false for anything but a whole number from 1.
+func roundValue(raw json.RawMessage) (int, bool) {
+	text := strings.Trim(string(bytes.TrimSpace(raw)), `"`)
+	round, err := strconv.Atoi(text)
+	return round, err == nil && round > 0 && strconv.Itoa(round) == text
+}
+
+// DelegationRound is a marker's round, 0 when it has none that is usable.
+func DelegationRound(marker json.RawMessage) int {
+	if !bytes.Contains(marker, []byte(`"round"`)) {
+		return 0
+	}
+	fields, err := parseFields(bytes.TrimSpace(marker))
+	if err != nil {
+		return 0
+	}
+	for _, field := range fields {
+		if field.Key == RoundField {
+			if round, ok := roundValue(field.Value); ok {
+				return round
+			}
+			return 0
+		}
+	}
+	return 0
+}
 
 // ProgressLimit bounds the one-line progress text. A result and a send-back
 // note share the briefing's limit (DelegationNoteLimit).
@@ -229,6 +262,51 @@ func WithoutProgress(raw json.RawMessage) json.RawMessage {
 	return ObjectRaw(kept)
 }
 
+// LiveDelegation is the marker as the merge compares it: canonical spelling,
+// without a progress line or a result left over from another claim.
+func LiveDelegation(raw json.RawMessage) json.RawMessage {
+	text, err := NestedCanonical(DelegationField, raw)
+	if err != nil {
+		return raw
+	}
+	fields, err := parseFields([]byte(text))
+	if err != nil {
+		return raw
+	}
+	now := HandoverOf(json.RawMessage(text))
+	kept := make([]Field, 0, len(fields))
+	for _, field := range fields {
+		if field.Key == ProgressField && now.Progress == nil || field.Key == ResultField && now.Result == nil {
+			if _, _, usable := canonicalHandover(field.Key, field.Value); usable {
+				continue
+			}
+		}
+		kept = append(kept, field)
+	}
+	return ObjectRaw(kept)
+}
+
+// ResultEntry is the list entry a result leaves in the task's notes. It has no
+// date, so every device writes the same text for the same result.
+func ResultEntry(result HandoverNote) string {
+	worker := result.Worker
+	if name := AgentFromIdentity(worker); name != "" {
+		worker = name
+	}
+	return NoteEntry("- Result from " + worker + ": " + result.Text)
+}
+
+// NoteEntry indents the later lines of a list entry under its first.
+func NoteEntry(entry string) string {
+	lines := strings.Split(entry, "\n")
+	for index := 1; index < len(lines); index++ {
+		if lines[index] != "" {
+			lines[index] = "  " + lines[index]
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 // ObjectRaw joins fields into one object, values as given.
 func ObjectRaw(fields []Field) json.RawMessage {
 	var out bytes.Buffer
@@ -279,6 +357,15 @@ func handoverWarnings(object map[string]any) []string {
 		}
 		warnings = append(warnings, fmt.Sprintf(
 			"delegation.%s is not a usable {%s, at} object; it is ignored and the record is kept as it is", key, handoverText[key]))
+	}
+	if value, present := object[RoundField]; present && !delegationAbsent(value) {
+		encoded, err := json.Marshal(value)
+		if err == nil {
+			_, present = roundValue(encoded)
+		}
+		if err != nil || !present {
+			warnings = append(warnings, "delegation.round is not a whole number; it is ignored and the record is kept as it is")
+		}
 	}
 	return warnings
 }

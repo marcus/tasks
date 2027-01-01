@@ -435,7 +435,7 @@ the human-readable tour of that contract.
   `merge=tasksjsonl` driver.
 - Field-level 3-way merge by stable id. Independent edits combine.
   Same-field conflicts use the `updated` stamp.
-- Delegation merges as one atomic value, never a spliced two-owner
+- Delegation takes one side's holder whole, never a spliced two-owner
   claim.
 - A refused merge writes both sides inside ordinary conflict
   markers and logs the reason. Git cannot stage a clean-looking

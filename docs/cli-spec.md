@@ -246,59 +246,84 @@ verifying `.gitattributes` selects `merge=tasksjsonl`. This is intentionally
 not an HTTP capability: it is local Git transport plumbing, not user-visible
 task behavior. See the root README for setup and audit-log details.
 
-The `delegation` marker is merged as **one atomic value** — the merged record
-takes exactly one side's whole object, never a mix, which is what makes a
-spliced two-owner claim impossible. The winner is chosen by a single total
-order over the two values, *not* by "which side changed it" or by
-last-write-wins; the base is consulted only to detect a removal. In order:
+The `delegation` marker is merged by one rule, shared with Daymark's sync. Who
+holds the task is chosen by a single total order over the two values, *not* by
+"which side changed it" or by last-write-wins, and the winning marker is taken
+whole, which is what makes a spliced two-owner claim impossible. The base only
+detects a removal, reports conflicts, and settles plain members of one claim. In
+order:
 
-1. **removal absorbs** — if either side dropped a marker the base carried, the
+1. **removal absorbs**: if either side dropped a marker the base carried, the
    merge drops it. Owner `undelegate` is the always-wins override and the
    escape hatch for every rule below;
-2. a **`claimed`** marker beats any non-claimed one, so a live claim is never
+2. **an accepted result stays accepted**: when one side closed a task with a
+   waiting result and the other still has a marker, the closing side's marker is
+   kept, so a completion never credits another worker or an answer nobody read;
+3. the **higher `round`**: a send back, or the accepted occurrence of a recurring
+   task, beats the claim it ended and every earlier one;
+4. a **`claimed`** marker beats any non-claimed one, so a live claim is never
    silently downgraded to `ready` by a concurrent edit that did not go through
    revocation;
-3. **two claims** — earlier `at`, then the lexicographically smaller
-   `assignee`, then canonical bytes: the first claim wins, and the loser
-   discovers it at its next worker-matched operation;
-4. **two non-claims** — later `at`, then canonical bytes: the most recent owner
-   intent.
+5. **two claims**: earlier `at`, then the lexicographically smaller `assignee`:
+   the first claim wins, and the loser discovers it at its next worker-matched
+   operation;
+6. **two non-claims**: later `at`, the most recent owner intent;
+7. then canonical bytes.
 
-The `mode` and the `note` are **members** of that one value, never fields of
-their own, so they inherit every rule above and add none: the merged record
-takes one side's whole marker, and a note is never spliced onto the other side's
-delegation — a briefing that belonged to the delegation the merge discarded
-would brief the wrong work. Concretely: two devices that write different notes
-on an otherwise unclaimed marker resolve by later `at`, then canonical bytes,
-so the losing briefing is dropped whole — a note write restamps `at` on an
+**Two copies of one claim** (same `round`, `assignee` and `at`) cannot disagree
+about the holder, so their members merge like a task's other fields. A change one
+side made to `mode`, `agent`, `work_ref` or `note` wins; two different changes are
+a conflict, settled by the values. A `result` comes from whichever side has it.
+
+**Progress** is display data: the later line wins and it never makes or joins a
+conflict. A side that differs from the base only in a progress line does not
+keep a task the other side deleted or archived.
+
+**A result is never lost to a merge.** If the base or a side holds a result that is
+neither on the merged marker nor in the merged notes, the merge adds the same
+`- Result from <agent>: <summary>` entry a local write would have, and reports a
+conflict.
+
+| One device | The other | Merged | Conflict |
+| --- | --- | --- | --- |
+| accept | progress, or other fields | done, accepted result | no |
+| accept | sent back, released, claimed again, or a new result | done, accepted result; any other result in the notes | yes |
+| accept | `undelegate` | done, no delegation, result in the notes | yes |
+| send back | progress, or other fields | sent back | no |
+| send back | briefing or work reference changed | sent back | yes |
+| send back | sent back with another note | the later one | yes |
+| `undelegate` | progress, or other fields | no delegation | no |
+| `undelegate` | any other marker change | no delegation, result in the notes | yes |
+| delete or archive | progress | deleted or archived | no |
+| delete or archive | a new result | kept | yes |
+
+On a conflict the Git driver takes the merged column and logs it; Daymark's sync
+installs nothing and pauses for review.
+
+Outside one claim the `mode` and the `note` stay **members** of one value: a note is
+never spliced onto the other side's delegation, because a briefing that
+belonged to the delegation the merge discarded would brief the wrong work. Two
+devices that write different notes on an unclaimed marker resolve by later `at`,
+so the losing briefing is dropped whole. A note write restamps `at` on an
 unclaimed marker precisely so "most recent intent" is reachable for it, and a
 later *clear* therefore beats an earlier edit rather than tying with it. On a
-`claimed` marker a note write does NOT restamp, because there `at` is claim
-time and the earlier claim wins: briefing a worker that already holds the task
-ties on `at` and is kept by the byte tiebreak, rather than losing to an
-untouched copy of the same claim elsewhere. A `claimed` marker carrying an
-older note still outranks a fresher note on a `ready` one, because a note is
-owner intent and a claim is a fact about a worker holding the task; a `mode` on
-a human delegation merges exactly like a mode on an agent one, so a mode and an
-`assignee` from opposite sides can never be combined into a delegation nobody
-stated; and `undelegate` still absorbs everything, note and mode included.
+`claimed` marker a note write does NOT restamp, because there `at` is claim time
+and names the claim.
 
-Being a maximum over one total order, this is associative and commutative,
-which is what makes "exactly one worker holds a claim" survive multi-device
-merges. (The earlier rule — one-sided change wins, then last-write-wins — was
-not: two devices syncing in different orders could converge on different claim
-holders.) A merge event names the reason: `removal_wins`, `claim_holds`,
-`earlier_claim`, or `later_intent`. Afterwards the marker is reconciled with
-the rest of the merged record, which can additionally clear it with
-`cleared_on_non_task`, `cleared_on_proposal`, or `cleared_on_close` (a merely
-`ready` marker on a task the other side closed — the same normalization a local
-close performs). `last_write` no longer appears for this field.
+Choosing the holder is a maximum over one total order, so orders of merging that
+report no conflict agree. A merge event names the reason: `removal_wins`,
+`accepted_result`, `later_round`, `claim_holds`, `earlier_claim`, `later_intent` or
+`same_claim`, with `result_filed` when a result was added to the notes. Afterwards
+the marker is reconciled with the rest of the merged record, which can
+additionally clear it with `cleared_on_non_task`, `cleared_on_proposal`, or
+`cleared_on_close` (a merely `ready` marker on a task the other side closed, the
+same normalization a local close performs).
 
-**Known residual.** A *third* device that concurrently closes the task can
-still diverge, because the `state` merge's own rule (one-sided change wins →
-terminal state wins → last-write-wins) is not associative, and the
-`cleared_on_close` reconciliation reads the merged state. That predates
-delegation and is a property of state merging, not of the delegation order.
+**Known residual.** Three devices that merge in different orders can still end
+apart when a merge on the way reports a conflict: on whether the task is still
+delegated, because an `undelegate` may meet a marker that another merge already
+settled, and on a task a third device closes, because the `state` merge's own rule
+is not associative. Every such merge reports the conflict.
 
 **TUI interaction.** `Tab` always focuses the agent prompt, including while a
 read-only task panel is open. `p` inserts the selected task's stable id into
@@ -972,14 +997,17 @@ it is doing and hand its work in; the owner then accepts it or returns it.
   entries have no date, so two devices filing one result write the same text.
 - The next claim keeps `sent_back`, so the worker reads it beside the briefing.
   A new `delegate` to the same kind keeps it too; one to a person drops it.
+- `send-back`, and accepting a claimed recurring task, add one to
+  `delegation.round` in the file, which is how the decision beats the claim it
+  ended on another device. Only the merge reads it and no surface prints it.
 
 The engine does not stop a worker from completing a task itself, because a
 completion does not say who made it. The agent contract does: an agent hands in a
 result and leaves the completion to the owner unless the briefing says otherwise.
 
-Single pickup is guaranteed on *this* device. Across devices the whole marker is
-merged as one atomic value under a single total order (see Multi-device Git
-merge plumbing above), and only `undelegate` — a removal — always wins there. In particular an owner's
+Single pickup is guaranteed on *this* device. Across devices the holder is
+chosen by a single total order (see Multi-device Git merge plumbing above), and
+only `undelegate`, a removal, always wins there. In particular an owner's
 `release --force` racing a worker's concurrent write on another device **loses**
 the merge, because a `claimed` marker outranks a non-claimed one; a one-sided
 release can be overturned when the devices meet. Use `undelegate` when you mean

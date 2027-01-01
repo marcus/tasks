@@ -48,11 +48,27 @@ worker, claimed_at}`, `result {summary, at, worker, claimed_at}` and
 - **A result is written once per claim.** The owner decides on what they read,
   and two devices can never hold two versions of one answer.
 
+- **The merge keeps its order, led by a `round`.** A claim outranks unclaimed work
+  across devices, so a send back would lose to the claim it ended. Letting the
+  side that changed win fixes that and breaks something worse: merge bases
+  change as devices merge, and three devices could then settle on different
+  holders. `round` counts the owner's decisions inside the value itself, so the
+  order still needs no base. Two copies of one claim merge member by member,
+  because nothing in them can change the holder.
+- **Accepting is final in a merge.** A task closed with a result keeps that result
+  and worker against anything but an `undelegate`.
+
 ## Consequences
 
 - Engines from 1.22 to 1.28 spell the objects as JSON strings after a claim, a
   work reference or a briefing write. Both spellings are read.
 - Such an engine rolls a recurring task forward without filing the result.
+- Every engine that writes or merges a library must run 1.29 before an agent hands
+  in work there. An older merge overturns a send back.
+- Three devices can still disagree on whether a task is delegated after merges
+  that reported a conflict. The conflict is what stops them.
+- An `undelegate` followed by a new `delegate` starts again at round 0, so an older
+  copy with a higher round wins over it, with a conflict.
 - A percentage, a history of progress lines and attachments were left out. An
   agent does not know a percentage, and the work itself belongs behind
   `work_ref`.

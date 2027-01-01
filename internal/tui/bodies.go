@@ -286,7 +286,7 @@ func delegationOf(item store.Item) map[string]string {
 	}
 	out := map[string]string{}
 	for key, value := range raw {
-		if text, ok := value.(string); ok && !record.IsHandoverField(key) {
+		if text, ok := value.(string); ok && !record.IsHandoverField(key) && key != record.RoundField {
 			out[key] = text
 		}
 	}

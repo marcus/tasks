@@ -20,6 +20,12 @@ func (m marker) endClaim() {
 	delete(m, record.ResultField)
 }
 
+// nextRound marks that the owner ended a claim and kept the delegation, which
+// is what lets that decision outrank the claim on another device.
+func (m marker) nextRound() {
+	m[record.RoundField] = record.RawInt(record.DelegationRound(orderedDelegation(m, nil)) + 1)
+}
+
 // heldClaim refuses a write that only the claim the caller names may make, or
 // nil. The worker id alone is not enough: the same agent can hold the task
 // again after a send back, and a delayed retry must not answer the new round.
@@ -136,7 +142,7 @@ func (s *Store) planSendBack(target *record.Record, note string) delegationPlan 
 		return delegationPlan{status: MutationInvalid, errors: problems}
 	}
 	fileResult(target)
-	appendNote(target, "- Sent back: "+note)
+	appendNote(target, record.NoteEntry("- Sent back: "+note))
 
 	candidate := existing.clone()
 	if candidate.text("agent") == "" {
@@ -145,6 +151,7 @@ func (s *Store) planSendBack(target *record.Record, note string) delegationPlan 
 		}
 	}
 	candidate.endClaim()
+	candidate.nextRound()
 	// Later than the claim it ends, so neither that claim's identity nor the
 	// `ready` stamp a wake looks for can come round again.
 	stamp := record.HandoverStamp(s.now(), "", &record.HandoverNote{At: existing.text("at")})
@@ -155,28 +162,13 @@ func (s *Store) planSendBack(target *record.Record, note string) delegationPlan 
 }
 
 // fileResult copies a waiting result into the task's notes. Every write that
-// takes one off the marker calls it first, so a result is never lost. The entry
-// has no date, so that every device writes the same text for the same result.
+// takes one off the marker calls it first, so a result is never lost.
 func fileResult(target *record.Record) {
-	result := handoverOf(*target).Result
-	if result == nil {
-		return
+	if result := handoverOf(*target).Result; result != nil {
+		appendNote(target, record.ResultEntry(*result))
 	}
-	worker := result.Worker
-	if name := record.AgentFromIdentity(worker); name != "" {
-		worker = name
-	}
-	appendNote(target, "- Result from "+worker+": "+result.Text)
 }
 
-// appendNote adds one list entry to the notes, its later lines indented under
-// the first.
 func appendNote(target *record.Record, entry string) {
-	lines := strings.Split(entry, "\n")
-	for index := 1; index < len(lines); index++ {
-		if lines[index] != "" {
-			lines[index] = "  " + lines[index]
-		}
-	}
-	target.SetOptional("body", record.RawString(appendBodyLine(target.String("body"), strings.Join(lines, "\n"))))
+	target.SetOptional("body", record.RawString(appendBodyLine(target.String("body"), entry)))
 }
